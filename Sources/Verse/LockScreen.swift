@@ -65,17 +65,6 @@ final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
             return super.hitTest(point)
         }
 
-        // Bottom playback controls zone (positioned safely above the password area)
-        let bottomControlsZone = NSRect(
-            x: bounds.midX - 200,
-            y: 200,
-            width: 400,
-            height: 80
-        )
-        if bottomControlsZone.contains(point) {
-            return super.hitTest(point)
-        }
-
         // Background area: return nil so clicking anywhere else passes through
         // to wake the screen or interact with loginwindow
         return nil
@@ -732,13 +721,6 @@ struct LockScreenFullScreenView: View {
                     }
                     Spacer()
                 }
-
-                // 7. Discreet Playback Controls Bar (Safe from bottom password box)
-                VStack {
-                    Spacer()
-                    LockScreenPlaybackControls()
-                        .padding(.bottom, 225) // Sits comfortably above macOS password/avatar
-                }
             }
         }
         .ignoresSafeArea()
@@ -808,11 +790,11 @@ struct StarLyricsConstellationView: View {
                         // Rendered in massive bold glowing white text anchored to the active node position
                         if let activeNode = activeNode {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(activeWord)
+                                Text(activeWord.lowercased())
                                     .font(.system(size: heroFontSize(word: activeWord, in: sz), weight: .black, design: .default))
                                     .foregroundStyle(Color.white)
-                                    .shadow(color: Color.white.opacity(0.85), radius: 14)
-                                    .shadow(color: accent.opacity(0.6), radius: 28)
+                                    .shadow(color: Color.white.opacity(0.92), radius: 14)
+                                    .shadow(color: accent.opacity(0.65), radius: 30)
                             }
                             .position(heroWordPosition(nodePt: activeNode.pt, in: sz))
                             .animation(.spring(response: 0.42, dampingFraction: 0.78), value: activeWordIdx)
@@ -833,18 +815,17 @@ struct StarLyricsConstellationView: View {
 
     private func heroFontSize(word: String, in sz: CGSize) -> CGFloat {
         if word.count > 10 {
-            return min(46, sz.height * 0.075)
+            return min(52, sz.height * 0.082)
         } else if word.count > 6 {
-            return min(54, sz.height * 0.088)
+            return min(60, sz.height * 0.096)
         } else {
-            return min(64, sz.height * 0.10)
+            return min(68, sz.height * 0.11)
         }
     }
 
     private func heroWordPosition(nodePt: CGPoint, in sz: CGSize) -> CGPoint {
-        let isLeft = nodePt.x < sz.width * 0.55
-        let posX = isLeft ? min(sz.width * 0.75, nodePt.x + 48) : max(sz.width * 0.25, nodePt.x - 48)
-        let posY = min(sz.height * 0.68, nodePt.y + 40)
+        let posX = min(sz.width * 0.76, max(sz.width * 0.24, nodePt.x))
+        let posY = min(sz.height * 0.66, nodePt.y + 36)
         return CGPoint(x: posX, y: posY)
     }
 
@@ -950,14 +931,14 @@ struct StarLyricsConstellationView: View {
             let isLeadingToCurrent = nodes[i + 1].isCurrent
             if isLeadingToCurrent {
                 // Glowing active energy path leading to active word
-                c.stroke(path, with: .color(accent.opacity(0.45)), lineWidth: 3.5)
+                c.stroke(path, with: .color(accent.opacity(0.60)), lineWidth: 3.8)
                 c.stroke(path, with: .linearGradient(
-                    Gradient(colors: [accent.opacity(0.85), Color.white.opacity(0.95)]),
+                    Gradient(colors: [accent.opacity(0.9), Color.white.opacity(0.98)]),
                     startPoint: p0,
                     endPoint: p1
-                ), lineWidth: 1.6)
+                ), lineWidth: 1.8)
             } else {
-                c.stroke(path, with: .color(Color.white.opacity(0.28)), lineWidth: 1.1)
+                c.stroke(path, with: .color(Color.white.opacity(0.38)), lineWidth: 1.2)
             }
         }
 
@@ -970,11 +951,11 @@ struct StarLyricsConstellationView: View {
                     let dx = p1.x - p0.x
                     let dy = p1.y - p0.y
                     let dist = sqrt(dx * dx + dy * dy)
-                    if dist < size.width * 0.36 {
+                    if dist < size.width * 0.38 {
                         var chord = Path()
                         chord.move(to: p0)
                         chord.addLine(to: p1)
-                        c.stroke(chord, with: .color(Color.white.opacity(0.14)), lineWidth: 0.8)
+                        c.stroke(chord, with: .color(Color.white.opacity(0.22)), lineWidth: 0.9)
                     }
                 }
             }
@@ -986,13 +967,13 @@ struct StarLyricsConstellationView: View {
             let pt = node.pt
 
             // Small circular vertex dot
-            c.fill(Path(ellipseIn: CGRect(x: pt.x - 2, y: pt.y - 2, width: 4, height: 4)),
-                   with: .color(Color.white.opacity(0.88)))
+            c.fill(Path(ellipseIn: CGRect(x: pt.x - 2.5, y: pt.y - 2.5, width: 5, height: 5)),
+                   with: .color(Color.white.opacity(0.95)))
 
             // 4-point diamond star sparkle on select nodes
             if node.hasDiamondStar {
-                let flareLen: CGFloat = 13 + 3 * CGFloat(sin(t * 2.2 + Double(node.id % 100)))
-                let flareW: CGFloat = 1.8
+                let flareLen: CGFloat = 15 + 4 * CGFloat(sin(t * 2.2 + Double(node.id % 100)))
+                let flareW: CGFloat = 2.0
 
                 var hStar = Path()
                 hStar.move(to: CGPoint(x: pt.x - flareLen, y: pt.y))
@@ -1000,7 +981,7 @@ struct StarLyricsConstellationView: View {
                 hStar.addLine(to: CGPoint(x: pt.x + flareLen, y: pt.y))
                 hStar.addLine(to: CGPoint(x: pt.x, y: pt.y + flareW))
                 hStar.closeSubpath()
-                c.fill(hStar, with: .color(Color.white.opacity(0.85)))
+                c.fill(hStar, with: .color(Color.white.opacity(0.92)))
 
                 var vStar = Path()
                 vStar.move(to: CGPoint(x: pt.x, y: pt.y - flareLen))
@@ -1008,7 +989,7 @@ struct StarLyricsConstellationView: View {
                 vStar.addLine(to: CGPoint(x: pt.x, y: pt.y + flareLen))
                 vStar.addLine(to: CGPoint(x: pt.x + flareW, y: pt.y))
                 vStar.closeSubpath()
-                c.fill(vStar, with: .color(Color.white.opacity(0.85)))
+                c.fill(vStar, with: .color(Color.white.opacity(0.92)))
             }
         }
     }
@@ -1018,9 +999,9 @@ struct StarLyricsConstellationView: View {
             // Active word is drawn in high-res hero typography in SwiftUI ZStack
             if node.isCurrent { continue }
 
-            let text = Text(node.text)
+            let text = Text(node.text.lowercased())
                 .font(.system(size: 15, weight: .semibold, design: .default))
-                .foregroundColor(Color.white.opacity(node.isPast ? 0.72 : 0.48))
+                .foregroundColor(Color.white.opacity(node.isPast ? 0.75 : 0.52))
 
             let at = CGPoint(x: node.pt.x, y: node.pt.y + 12)
             c.drawLayer { l in
@@ -1083,11 +1064,11 @@ struct DiagonalPrismRayView: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-            let sweep = sin(t * 0.35) * 55
+            let sweep = sin(t * 0.35) * 65
 
             GeometryReader { geo in
                 let sz = geo.size
-                let len = max(sz.width, sz.height) * 2.2
+                let len = max(sz.width, sz.height) * 2.4
 
                 ZStack {
                     // 1. Soft atmospheric light leak / diffuse glow
@@ -1096,55 +1077,55 @@ struct DiagonalPrismRayView: View {
                             LinearGradient(
                                 colors: [
                                     Color.clear,
-                                    Color.white.opacity(0.07),
+                                    Color.white.opacity(0.10),
                                     Color.clear
                                 ],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
                         )
-                        .frame(width: 90, height: len)
-                        .blur(radius: 20)
+                        .frame(width: 110, height: len)
+                        .blur(radius: 24)
 
                     // 2. Chromatic aberration fringes (Cyan on top-left, Magenta on bottom-right)
                     Rectangle()
                         .fill(
                             LinearGradient(
                                 colors: [
-                                    Color(red: 0.25, green: 0.85, blue: 1.0).opacity(0.0),
-                                    Color(red: 0.25, green: 0.85, blue: 1.0).opacity(0.55),
+                                    Color(red: 0.20, green: 0.85, blue: 1.0).opacity(0.0),
+                                    Color(red: 0.20, green: 0.85, blue: 1.0).opacity(0.68),
                                     Color.clear
                                 ],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
                         )
-                        .frame(width: 8, height: len)
+                        .frame(width: 10, height: len)
                         .offset(x: -4)
-                        .blur(radius: 2.5)
+                        .blur(radius: 2.2)
 
                     Rectangle()
                         .fill(
                             LinearGradient(
                                 colors: [
                                     Color.clear,
-                                    Color(red: 1.0, green: 0.25, blue: 0.75).opacity(0.55),
-                                    Color(red: 1.0, green: 0.25, blue: 0.75).opacity(0.0)
+                                    Color(red: 1.0, green: 0.20, blue: 0.75).opacity(0.68),
+                                    Color(red: 1.0, green: 0.20, blue: 0.75).opacity(0.0)
                                 ],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
                         )
-                        .frame(width: 8, height: len)
+                        .frame(width: 10, height: len)
                         .offset(x: 4)
-                        .blur(radius: 2.5)
+                        .blur(radius: 2.2)
 
                     // 3. Central bright white laser ray core
                     Rectangle()
-                        .fill(Color.white.opacity(0.92))
-                        .frame(width: 3.5, height: len)
-                        .shadow(color: Color.white.opacity(0.9), radius: 6)
-                        .shadow(color: Color(red: 0.25, green: 0.85, blue: 1.0).opacity(0.7), radius: 12)
+                        .fill(Color.white.opacity(0.96))
+                        .frame(width: 4.2, height: len)
+                        .shadow(color: Color.white.opacity(0.95), radius: 8)
+                        .shadow(color: Color(red: 0.20, green: 0.85, blue: 1.0).opacity(0.8), radius: 16)
                 }
                 .rotationEffect(.degrees(-48))
                 .position(x: sz.width * 0.58 + sweep, y: sz.height * 0.44)
@@ -1160,8 +1141,8 @@ struct CelestialAstrolabeFrame: View {
     var body: some View {
         GeometryReader { geo in
             let sz = geo.size
-            let inset: CGFloat = 34
-            let bracketLen: CGFloat = 26
+            let inset: CGFloat = 32
+            let bracketLen: CGFloat = 28
 
             ZStack {
                 // Outer boundary frame
@@ -1192,7 +1173,7 @@ struct CelestialAstrolabeFrame: View {
                     p.addLine(to: CGPoint(x: sz.width - inset, y: sz.height - inset))
                     p.addLine(to: CGPoint(x: sz.width - inset, y: sz.height - inset - bracketLen))
                 }
-                .stroke(Color.white.opacity(0.42), lineWidth: 1.5)
+                .stroke(Color.white.opacity(0.45), lineWidth: 1.5)
 
                 // Midpoint edge tick marks
                 Path { p in
@@ -1213,7 +1194,28 @@ struct CelestialAstrolabeFrame: View {
                     p.move(to: CGPoint(x: sz.width - inset - tickLen, y: midY))
                     p.addLine(to: CGPoint(x: sz.width - inset + tickLen, y: midY))
                 }
-                .stroke(Color.white.opacity(0.28), lineWidth: 1)
+                .stroke(Color.white.opacity(0.30), lineWidth: 1)
+
+                // Subtle astronomical coordinates labels at corners
+                VStack {
+                    HStack {
+                        Text("✦ ASTRO-GRAPH 2.2")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundStyle(Color.white.opacity(0.24))
+                            .padding(.leading, inset + 8)
+                            .padding(.top, inset + 6)
+                        Spacer()
+                    }
+                    Spacer()
+                    HStack {
+                        Text("DEC +42° 18'")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundStyle(Color.white.opacity(0.24))
+                            .padding(.leading, inset + 8)
+                            .padding(.bottom, inset + 6)
+                        Spacer()
+                    }
+                }
             }
         }
         .allowsHitTesting(false)
@@ -1236,10 +1238,10 @@ struct LockScreenBackgroundView: View {
                         .resizable()
                         .scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
-                        .grayscale(0.92)
-                        .brightness(-0.25)
-                        .contrast(1.2)
-                        .blur(radius: 8)
+                        .grayscale(1.0)
+                        .contrast(1.24)
+                        .brightness(-0.16)
+                        .blur(radius: 1.5)
                         .clipped()
                 } else {
                     LinearGradient(
@@ -1257,15 +1259,15 @@ struct LockScreenBackgroundView: View {
                 RadialGradient(
                     colors: [
                         Color.clear,
-                        Color.black.opacity(0.85)
+                        Color.black.opacity(0.82)
                     ],
                     center: .center,
-                    startRadius: 200,
-                    endRadius: max(geo.size.width, geo.size.height) * 0.75
+                    startRadius: 180,
+                    endRadius: max(geo.size.width, geo.size.height) * 0.72
                 )
 
                 // Subtle dark scrim
-                Color.black.opacity(0.42)
+                Color.black.opacity(0.32)
             }
         }
         .ignoresSafeArea()
