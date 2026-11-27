@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Initialize background managers and hardware monitors
         ScreenWakeManager.shared.evaluate()
         _ = LockScreenController.shared
+        _ = FaceUnlockManager.shared
         _ = TypingBuddy.shared
         _ = WallpaperManager.shared
         _ = AirPodsMonitor.shared

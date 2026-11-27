@@ -138,7 +138,8 @@ final class NowPlaying: ObservableObject {
     // MARK: controls
 
     func command(_ cmd: String) {
-        guard let app = track?.source else { return }
+        let app = track?.source ?? (running("com.spotify.client") ? "Spotify" : (running("com.apple.Music") ? "Music" : nil))
+        guard let app = app else { return }
         _ = run("tell application \"\(app)\" to \(cmd)")
         poll()
     }

@@ -14,6 +14,8 @@ final class LockScreenController: ObservableObject {
 
     private var lockPanel: NSPanel?
     private var bag = Set<AnyCancellable>()
+    private var lockReorderTimer: Timer?
+    private var heartbeatTimer: Timer?
 
     enum LockDisplayMode: String, CaseIterable {
         case record = "turntable"
@@ -51,8 +53,6 @@ final class LockScreenController: ObservableObject {
         return false
     }
 
-    private var lockTimer: Timer?
-
     init() {
         let savedStyle = UserDefaults.standard.string(forKey: "lockScreenStyle") ?? "turntable"
         self.mode = LockDisplayMode(rawValue: savedStyle) ?? .record
@@ -77,38 +77,39 @@ final class LockScreenController: ObservableObject {
             .store(in: &bag)
 
         if isLocked {
-            startLockTimer()
+            updatePanelVisibility()
+            startLockReorderTimer()
         }
     }
 
     private func setupSystemObservers() {
         let dnc = DistributedNotificationCenter.default()
 
-        // 1. Distributed notifications with suspensionBehavior: .deliverImmediately
-        dnc.addObserver(self, selector: #selector(handleScreenLocked),
+        // 1. Distributed notifications
+        dnc.addObserver(self, selector: #selector(handleScreenLockedNotification(_:)),
                         name: NSNotification.Name("com.apple.screenIsLocked"), object: nil,
                         suspensionBehavior: .deliverImmediately)
-        dnc.addObserver(self, selector: #selector(handleScreenUnlocked),
+        dnc.addObserver(self, selector: #selector(handleScreenUnlockedNotification(_:)),
                         name: NSNotification.Name("com.apple.screenIsUnlocked"), object: nil,
                         suspensionBehavior: .deliverImmediately)
 
         // 2. Screensaver triggers
-        dnc.addObserver(self, selector: #selector(handleScreenLocked),
+        dnc.addObserver(self, selector: #selector(handleScreenLockedNotification(_:)),
                         name: NSNotification.Name("com.apple.screensaver.didstart"), object: nil,
                         suspensionBehavior: .deliverImmediately)
-        dnc.addObserver(self, selector: #selector(handleScreenUnlocked),
+        dnc.addObserver(self, selector: #selector(handleScreenUnlockedNotification(_:)),
                         name: NSNotification.Name("com.apple.screensaver.didstop"), object: nil,
                         suspensionBehavior: .deliverImmediately)
 
         // 3. Workspace Console Session changes (Fires when screen locks / switches to loginwindow)
         let wnc = NSWorkspace.shared.notificationCenter
-        wnc.addObserver(self, selector: #selector(handleScreenLocked),
+        wnc.addObserver(self, selector: #selector(handleWorkspaceSessionResignActive(_:)),
                         name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
-        wnc.addObserver(self, selector: #selector(handleSessionActive),
+        wnc.addObserver(self, selector: #selector(handleWorkspaceSessionBecomeActive(_:)),
                         name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
-        wnc.addObserver(self, selector: #selector(handleScreenSleep),
+        wnc.addObserver(self, selector: #selector(handleScreensDidSleep(_:)),
                         name: NSWorkspace.screensDidSleepNotification, object: nil)
-        wnc.addObserver(self, selector: #selector(handleScreenWake),
+        wnc.addObserver(self, selector: #selector(handleScreensDidWake(_:)),
                         name: NSWorkspace.screensDidWakeNotification, object: nil)
 
         // 4. Darwin Notification Center (Low-level C notification dispatch)
@@ -141,70 +142,111 @@ final class LockScreenController: ObservableObject {
             nil,
             .deliverImmediately
         )
+
+        // 5. Continuous heartbeat timer to guarantee transitions are never missed
+        setupHeartbeat()
     }
 
-    @objc func handleScreenLocked() {
-        isLocked = true
-        updatePanelVisibility()
-        // Re-assert front as macOS loginwindow transitions into view
-        for delay in [0.1, 0.3, 0.6, 1.0, 1.8, 2.5] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self, self.isLocked else { return }
-                self.updatePanelVisibility()
-                self.lockPanel?.orderFrontRegardless()
+    private func setupHeartbeat() {
+        heartbeatTimer?.invalidate()
+        let t = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self = self else { return }
+                let systemLocked = Self.isSystemLocked
+                if systemLocked && !self.isLocked {
+                    self.handleScreenLocked()
+                } else if !systemLocked && self.isLocked {
+                    self.handleScreenUnlocked()
+                } else if self.isLocked && self.shouldShow {
+                    self.lockPanel?.orderFrontRegardless()
+                }
             }
         }
-        startLockTimer()
+        t.tolerance = 0.3
+        heartbeatTimer = t
     }
 
-    @objc func handleSessionActive() {
-        if isLocked {
+    @objc func handleWorkspaceSessionResignActive(_ notification: Notification? = nil) {
+        handleScreenLocked()
+    }
+
+    @objc func handleWorkspaceSessionBecomeActive(_ notification: Notification? = nil) {
+        if !Self.isSystemLocked {
+            handleScreenUnlocked()
+        } else {
             updatePanelVisibility()
             lockPanel?.orderFrontRegardless()
         }
     }
 
-    @objc func handleScreenSleep() {
-        // Display sleep during lock - maintain state
+    @objc func handleScreensDidSleep(_ notification: Notification? = nil) {
+        // Display asleep during lock
     }
 
-    @objc func handleScreenWake() {
-        if isLocked {
-            updatePanelVisibility()
-            for delay in [0.1, 0.4, 0.8] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    guard let self, self.isLocked else { return }
-                    self.updatePanelVisibility()
-                    self.lockPanel?.orderFrontRegardless()
-                }
-            }
+    @objc func handleScreensDidWake(_ notification: Notification? = nil) {
+        if Self.isSystemLocked || isLocked {
+            handleScreenLocked()
         }
     }
 
-    @objc func handleScreenUnlocked() {
+    @objc func handleScreenLockedNotification(_ notification: Notification? = nil) {
+        handleScreenLocked()
+    }
+
+    @objc func handleScreenUnlockedNotification(_ notification: Notification? = nil) {
+        handleScreenUnlocked()
+    }
+
+    func handleScreenLocked() {
+        guard !isLocked else {
+            updatePanelVisibility()
+            lockPanel?.orderFrontRegardless()
+            return
+        }
+        isLocked = true
+        updatePanelVisibility()
+        startLockReorderTimer()
+    }
+
+    func handleScreenUnlocked() {
+        guard isLocked else { return }
         isLocked = false
-        stopLockTimer()
+        stopLockReorderTimer()
         if !isPreviewing {
             lockPanel?.orderOut(nil)
         }
     }
 
-    private func startLockTimer() {
-        lockTimer?.invalidate()
-        let t = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.isLocked else { return }
-                // Re-assert front layer above loginwindow while screen is locked
+    private func startLockReorderTimer() {
+        stopLockReorderTimer()
+
+        // Rapid burst of re-assertions to stay in front of loginwindow during lock animations
+        for delay in [0.05, 0.15, 0.3, 0.6, 1.0, 1.5, 2.2, 3.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self = self, self.isLocked else { return }
+                self.updatePanelVisibility()
                 self.lockPanel?.orderFrontRegardless()
             }
         }
-        t.tolerance = 0.5
-        lockTimer = t
+
+        let t = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self = self else { return }
+                if !Self.isSystemLocked && self.isLocked {
+                    self.handleScreenUnlocked()
+                    return
+                }
+                guard self.isLocked else { return }
+                self.lockPanel?.orderFrontRegardless()
+            }
+        }
+        t.tolerance = 0.3
+        lockReorderTimer = t
     }
 
-    private func stopLockTimer() {
-        lockTimer?.invalidate()
-        lockTimer = nil
+    private func stopLockReorderTimer() {
+        lockReorderTimer?.invalidate()
+        lockReorderTimer = nil
     }
 
     func lockScreenImmediately() {
@@ -230,44 +272,61 @@ final class LockScreenController: ObservableObject {
         updatePanelVisibility()
     }
 
-    func updatePanelVisibility() {
+    var shouldShow: Bool {
         let enabled = UserDefaults.standard.object(forKey: "lockScreenEnabled") as? Bool ?? true
-        let shouldShow = enabled && (isLocked || isPreviewing)
+        return enabled && (isLocked || isPreviewing)
+    }
 
+    func updatePanelVisibility() {
         guard shouldShow else {
             lockPanel?.orderOut(nil)
             return
         }
 
-        guard let screen = NSScreen.screens.first ?? NSScreen.main else { return }
+        // Target primary display (origin == .zero has the lock screen clock and login UI)
+        guard let screen = NSScreen.screens.first(where: { $0.frame.origin == .zero })
+                ?? NSScreen.main
+                ?? NSScreen.screens.first else { return }
 
-        let shieldLevel = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
+        // Window level strictly above CGShieldingWindowLevel() so loginwindow doesn't hide it
+        let targetLevel = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 2)
 
         if lockPanel == nil {
-            let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            let p = NSPanel(
+                contentRect: .zero,
+                styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered,
+                defer: false
+            )
             p.isOpaque = false
             p.backgroundColor = .clear
             p.hasShadow = false
-            p.level = shieldLevel
+            // CRITICAL: WindowServer permission to show at loginwindow/lockscreen
+            p.canBecomeVisibleWithoutLogin = true
+            p.level = targetLevel
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            p.sharingType = .none
             p.hidesOnDeactivate = false
             p.canHide = false
+            p.isMovable = false
+            p.isMovableByWindowBackground = false
             p.isReleasedWhenClosed = false
-            p.isMovableByWindowBackground = true
             p.isExcludedFromWindowsMenu = true
+            p.ignoresMouseEvents = false
 
             let host = NSHostingView(rootView: LockScreenPlayerView())
             p.contentView = host
             lockPanel = p
+        } else {
+            lockPanel?.canBecomeVisibleWithoutLogin = true
+            lockPanel?.level = targetLevel
         }
 
-        lockPanel?.level = shieldLevel
-
         let sf = screen.frame
-        let w: CGFloat = 390
-        let h: CGFloat = 490
-        // Center below the lock screen clock (approx 36% below the top edge)
-        let y = max(60, sf.midY - h / 2 - 35)
+        let w: CGFloat = 380
+        let h: CGFloat = 460
+        // Positioned neatly between the lock screen clock and user login avatar
+        let y = max(80, sf.midY - h / 2 + 25)
         let frame = NSRect(x: sf.midX - w / 2, y: y, width: w, height: h)
 
         lockPanel?.setFrame(frame, display: true)
@@ -347,13 +406,58 @@ struct LockScreenPlayerView: View {
             }
             .frame(width: 320)
 
-            // Center Interactive Content (Vinyl, Art, or Lyrics)
+            // Center Interactive Content (Vinyl Turntable, Art, or Lyrics)
             ZStack {
                 switch lock.mode {
                 case .record:
                     VStack(spacing: 10) {
-                        RecordView(size: 240)
-                            .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
+                        ZStack {
+                            // Frosted glass turntable deck
+                            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                .fill(Color.black.opacity(0.45))
+                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                        .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                                )
+                                .frame(width: 280, height: 250)
+
+                            // Spinning Vinyl
+                            RecordView(size: 215)
+                                .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
+
+                            // Tactile Tonearm
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color(white: 0.95), Color(white: 0.7)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                                .frame(width: 5, height: 125)
+                                .rotationEffect(.degrees(np.isPlaying ? 23 : 5), anchor: .top)
+                                .offset(x: 100, y: -58)
+                                .shadow(color: .black.opacity(0.4), radius: 4, x: 2, y: 2)
+                                .animation(.spring(response: 0.7, dampingFraction: 0.7), value: np.isPlaying)
+
+                            // Tonearm pivot base
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [Color(white: 0.85), Color(white: 0.4)],
+                                        center: .center,
+                                        startRadius: 0,
+                                        endRadius: 10
+                                    )
+                                )
+                                .frame(width: 20, height: 20)
+                                .offset(x: 100, y: -116)
+                                .shadow(color: .black.opacity(0.3), radius: 3)
+                        }
+                        .frame(width: 280, height: 250)
+                        .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
+
                         Text("Tap to view artwork")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(.white.opacity(0.45))
