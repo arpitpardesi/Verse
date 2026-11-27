@@ -1932,60 +1932,101 @@ struct Constellation: View, Equatable {
                     return
                 }
 
-                // Empty / idle state
+                // Empty / idle state (No solitary dot)
                 guard index >= 0, index < lines.count else {
                     let center = CGPoint(x: sz.width * 0.5, y: sz.height * 0.5)
-                    let pulse = 0.5 + 0.5 * sin(t * 2.5)
-                    let r = (20 + 8 * CGFloat(pulse)) * CGFloat(k_scale)
-                    c.stroke(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)),
-                             with: .color(s.accent.opacity(0.35 + 0.4 * pulse)), lineWidth: 1.5)
-                    c.fill(Path(ellipseIn: CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12)),
-                           with: .color(Color.white.opacity(0.9)))
-                    let label = Text("♪").font(verseFont(s.font, 28 * CGFloat(k_scale), .bold)).foregroundColor(s.accent)
-                    c.draw(label, at: CGPoint(x: center.x, y: center.y + 24 * CGFloat(k_scale)), anchor: .top)
+                    let label = Text("♪").font(verseFont(s.font, 28 * CGFloat(k_scale), .medium)).foregroundColor(s.accent.opacity(0.45))
+                    c.draw(label, at: center, anchor: .center)
                     return
                 }
 
                 // Active line calculations
                 let curLine = lines[index]
-                let nextTime = index + 1 < lines.count ? lines[index + 1].time : curLine.time + 4.5
-                let lineDur = max(0.6, nextTime - curLine.time)
-                let realPos = animated ? (NowPlaying.shared.position(at: ctx.date) + LyricsStore.shared.totalOffset + 0.25) : pos
+                let nextTime = index + 1 < lines.count ? lines[index + 1].time : curLine.time + 4.0
+                let lineDur = max(1.0, nextTime - curLine.time)
+                let realPos = animated ? (NowPlaying.shared.position(at: ctx.date) + LyricsStore.shared.totalOffset) : pos
                 let elapsed = max(0, realPos - curLine.time)
-                let lineProg = min(1.0, max(0.0, elapsed / (lineDur * 0.95)))
+                let lineProg = min(1.0, max(0.0, elapsed / (lineDur * 0.94)))
 
                 let curWords = wordsOf(curLine.text)
-                let N = max(1, curWords.count)
-                let wordPos = lineProg * Double(N)
-                let curWordIdx = min(N - 1, max(0, Int(wordPos)))
-                let wordFraction = wordPos - Double(curWordIdx)
+                let totalWords = max(1, curWords.count)
+                let wordPos = lineProg * Double(totalWords)
+                let curWordIdx = min(totalWords - 1, max(0, Int(wordPos)))
 
-                // Build 2D scattered constellation stars (non-linear low-discrepancy distribution)
-                let spread = 0.6 + 0.4 * s.scatter
+                // Deterministic seed helper
+                func seedOf(_ l: Int, _ w: Int, _ t: String) -> Int {
+                    var h = (l * 997) ^ (w * 101)
+                    for b in t.utf8 { h = (h &* 31) &+ Int(b) }
+                    return abs(h)
+                }
+
                 struct StarNode {
                     let id: Int
                     let text: String
                     let pt: CGPoint
-                    let d: Double
-                    let age: Int
                     let isCurrent: Bool
+                    let isPast: Bool
+                    let hasDiamondStar: Bool
+                }
+
+                func posOf(_ l: Int, _ w: Int, _ count: Int, _ text: String) -> CGPoint {
+                    let seed = seedOf(l, w, text)
+                    let u = Double(w) / Double(max(1, count - 1))
+                    let jx = Double(seed % 1000) / 1000.0
+                    let jy = Double((seed / 1000) % 1000) / 1000.0
+
+                    let minX = sz.width * 0.16
+                    let maxX = sz.width * 0.84
+                    let baseX = minX + (maxX - minX) * (CGFloat(u) * 0.76 + CGFloat(jx) * 0.24)
+
+                    let tier = l % 3
+                    let baseY: CGFloat
+                    switch tier {
+                    case 0:
+                        let wave = sin(u * .pi * 2.0) * 0.05
+                        baseY = sz.height * (0.44 + CGFloat(wave) + 0.10 * CGFloat(jy))
+                    case 1:
+                        baseY = sz.height * (0.32 + 0.09 * CGFloat(jy))
+                    default:
+                        baseY = sz.height * (0.56 + 0.09 * CGFloat(jy))
+                    }
+                    return CGPoint(x: baseX, y: baseY)
                 }
 
                 var stars: [StarNode] = []
-                let startLine = max(0, index - 2)
-                if startLine <= index {
-                    for L in startLine...index {
-                        let ws = wordsOf(lines[L].text)
-                        for (k, w) in ws.enumerated() {
-                            if L == index && k > curWordIdx { break }
-                            let n = Double(L * 16 + k + 1)
-                            let rx = (0.5 + n * 0.7548776662466927).truncatingRemainder(dividingBy: 1)
-                            let ry = (0.5 + n * 0.5698402909980532).truncatingRemainder(dividingBy: 1)
-                            let nx = 0.08 + 0.84 * (0.5 + (rx - 0.5) * spread)
-                            let ny = 0.10 + 0.80 * (0.5 + (ry - 0.5) * spread)
-                            let pt = CGPoint(x: nx * sz.width, y: ny * sz.height)
-                            let dVal = (jit(L + 5, k + 9) + 1) / 2
-                            stars.append(StarNode(id: L * 1000 + k, text: w, pt: pt, d: dVal, age: index - L, isCurrent: (L == index && k == curWordIdx)))
+
+                // Previous line (up to 4 words)
+                if index > 0 && index - 1 < lines.count {
+                    let prevWords = wordsOf(lines[index - 1].text)
+                    let takeCount = min(4, prevWords.count)
+                    let startIdx = max(0, prevWords.count - takeCount)
+                    if takeCount > 0 && startIdx < prevWords.count {
+                        for k in startIdx..<prevWords.count {
+                            let w = prevWords[k]
+                            let pt = posOf(index - 1, k - startIdx, takeCount, w)
+                            let seed = seedOf(index - 1, k, w)
+                            stars.append(StarNode(id: (index - 1) * 1000 + k, text: w, pt: pt, isCurrent: false, isPast: true, hasDiamondStar: (seed % 4 == 0)))
+                        }
+                    }
+                }
+
+                // Current line (all words)
+                for (k, w) in curWords.enumerated() {
+                    let pt = posOf(index, k, curWords.count, w)
+                    let seed = seedOf(index, k, w)
+                    stars.append(StarNode(id: index * 1000 + k, text: w, pt: pt, isCurrent: (k == curWordIdx), isPast: (k < curWordIdx), hasDiamondStar: (seed % 4 == 0)))
+                }
+
+                // Next line (up to 4 words)
+                if index + 1 < lines.count {
+                    let nextWords = wordsOf(lines[index + 1].text)
+                    let takeCount = min(4, nextWords.count)
+                    if takeCount > 0 {
+                        for k in 0..<takeCount {
+                            let w = nextWords[k]
+                            let pt = posOf(index + 1, k, takeCount, w)
+                            let seed = seedOf(index + 1, k, w)
+                            stars.append(StarNode(id: (index + 1) * 1000 + k, text: w, pt: pt, isCurrent: false, isPast: false, hasDiamondStar: (seed % 5 == 0)))
                         }
                     }
                 }
@@ -1994,55 +2035,38 @@ struct Constellation: View, Equatable {
 
                 // 2. Draw Constellation Connecting Lines in 2D space
                 if stars.count > 1 {
-                    for i in 1..<stars.count {
-                        let isLastSegment = (i == stars.count - 1 && stars[i].isCurrent)
-                        let fade = max(0.1, 1.0 - 0.28 * Double(stars[i].age))
+                    for i in 0..<(stars.count - 1) {
+                        let p0 = stars[i].pt
+                        let p1 = stars[i + 1].pt
 
-                        if isLastSegment {
-                            // Actively drawing glowing energy beam to current word!
-                            let drawP = min(1.0, max(0.0, wordFraction / 0.35))
-                            let smoothDraw = drawP * drawP * (3.0 - 2.0 * drawP)
-                            let p0 = stars[i - 1].pt
-                            let p1 = stars[i].pt
-                            let head = CGPoint(x: p0.x + (p1.x - p0.x) * CGFloat(smoothDraw),
-                                               y: p0.y + (p1.y - p0.y) * CGFloat(smoothDraw))
+                        var path = Path(); path.move(to: p0); path.addLine(to: p1)
+                        let isLeading = stars[i + 1].isCurrent
 
-                            var beam = Path(); beam.move(to: p0); beam.addLine(to: head)
-                            // Outer beam glow
-                            c.stroke(beam, with: .color(s.accent.opacity(0.40)), lineWidth: 3.5 * CGFloat(k_scale))
-                            // Core beam
-                            c.stroke(beam, with: .linearGradient(
-                                Gradient(colors: [s.accent.opacity(0.8), Color.white.opacity(0.95)]),
-                                startPoint: p0, endPoint: head), lineWidth: 1.6 * CGFloat(k_scale))
-
-                            // Traveling photon spark
-                            if smoothDraw < 0.98 {
-                                c.fill(Path(ellipseIn: CGRect(x: head.x - 3.5, y: head.y - 3.5, width: 7, height: 7)),
-                                       with: .color(Color.white))
-                                c.fill(Path(ellipseIn: CGRect(x: head.x - 7, y: head.y - 7, width: 14, height: 14)),
-                                       with: .color(s.accent.opacity(0.6)))
-                            }
-
-                            // Faint guide for the rest of this active segment
-                            if smoothDraw < 1.0 {
-                                var rem = Path(); rem.move(to: head); rem.addLine(to: p1)
-                                c.stroke(rem, with: .color(Color.white.opacity(0.12)),
-                                         style: StrokeStyle(lineWidth: 0.9 * CGFloat(k_scale), dash: [4, 4]))
-                            }
+                        if isLeading {
+                            c.stroke(path, with: .color(s.accent.opacity(0.55)), lineWidth: 3.2 * CGFloat(k_scale))
+                            c.stroke(path, with: .linearGradient(
+                                Gradient(colors: [s.accent.opacity(0.85), Color.white.opacity(0.98)]),
+                                startPoint: p0, endPoint: p1
+                            ), lineWidth: 1.8 * CGFloat(k_scale))
                         } else {
-                            // Completed previous line
-                            var a = Path(); a.move(to: stars[i - 1].pt); a.addLine(to: stars[i].pt)
-                            c.stroke(a, with: .color(s.accent.opacity(0.48 * fade)), lineWidth: 1.3 * CGFloat(k_scale))
+                            c.stroke(path, with: .color(Color.white.opacity(0.35)), lineWidth: 1.1 * CGFloat(k_scale))
                         }
+                    }
 
-                        // Constellation Triangulation Chords (2 and 3 stars back)
-                        if i >= 2 {
-                            var b = Path(); b.move(to: stars[i - 2].pt); b.addLine(to: stars[i].pt)
-                            c.stroke(b, with: .color(s.accent.opacity(0.20 * fade)), lineWidth: 0.9 * CGFloat(k_scale))
-                        }
-                        if i >= 3 {
-                            var dPath = Path(); dPath.move(to: stars[i - 3].pt); dPath.addLine(to: stars[i].pt)
-                            c.stroke(dPath, with: .color(s.accent.opacity(0.11 * fade)), lineWidth: 0.7 * CGFloat(k_scale))
+                    // Chords and Triangulations for celestial network effect
+                    if stars.count >= 3 {
+                        for i in 0..<(stars.count - 2) {
+                            for j in (i + 2)..<stars.count {
+                                let p0 = stars[i].pt
+                                let p1 = stars[j].pt
+                                let dx = p1.x - p0.x
+                                let dy = p1.y - p0.y
+                                let dist = sqrt(dx * dx + dy * dy)
+                                if dist < sz.width * 0.32 {
+                                    var chord = Path(); chord.move(to: p0); chord.addLine(to: p1)
+                                    c.stroke(chord, with: .color(Color.white.opacity(0.18)), lineWidth: 0.8 * CGFloat(k_scale))
+                                }
+                            }
                         }
                     }
                 }
@@ -2050,121 +2074,85 @@ struct Constellation: View, Equatable {
                 // 3. Draw Stars and Labels
                 for star in stars {
                     let p = star.pt
-                    let fade = max(0.1, 1.0 - 0.28 * Double(star.age))
 
                     if star.isCurrent {
-                        // --- THE ACTIVE HERO STAR ---
-                        let bloom = CGFloat(sin(t * 3.2) * 0.14 + 1.0)
-                        let heroScale = CGFloat(k_scale) * bloom
+                        // --- THE ACTIVE HERO RETICLE & TYPOGRAPHY ---
+                        // Outer reticle ring
+                        let reticleR: CGFloat = 21.0 * CGFloat(k_scale)
+                        c.stroke(Path(ellipseIn: CGRect(x: p.x - reticleR, y: p.y - reticleR, width: reticleR * 2, height: reticleR * 2)),
+                                 with: .color(Color.white.opacity(0.92)), lineWidth: 1.4 * CGFloat(k_scale))
+                        // Halo glow
+                        c.stroke(Path(ellipseIn: CGRect(x: p.x - (reticleR + 1), y: p.y - (reticleR + 1), width: (reticleR + 1) * 2, height: (reticleR + 1) * 2)),
+                                 with: .color(Color.white.opacity(0.28)), lineWidth: 3.0 * CGFloat(k_scale))
 
-                        // 1. Concentric Gravitational Pulse Waves
-                        let ringPhase1 = (t * 1.8).truncatingRemainder(dividingBy: 1.0)
-                        let r1 = (11.0 + 36.0 * CGFloat(ringPhase1)) * heroScale
-                        let op1 = 0.75 * (1.0 - ringPhase1)
-                        c.stroke(Path(ellipseIn: CGRect(x: p.x - r1, y: p.y - r1, width: r1 * 2, height: r1 * 2)),
-                                 with: .color(s.accent.opacity(op1)), lineWidth: 1.5)
+                        // Crosshair horizontal ticks
+                        let tickLen: CGFloat = 28.0 * CGFloat(k_scale)
+                        let tickInner: CGFloat = 7.0 * CGFloat(k_scale)
+                        var hTicks = Path()
+                        hTicks.move(to: CGPoint(x: p.x - tickLen, y: p.y)); hTicks.addLine(to: CGPoint(x: p.x - tickInner, y: p.y))
+                        hTicks.move(to: CGPoint(x: p.x + tickInner, y: p.y)); hTicks.addLine(to: CGPoint(x: p.x + tickLen, y: p.y))
+                        c.stroke(hTicks, with: .color(Color.white.opacity(0.92)), lineWidth: 1.3 * CGFloat(k_scale))
 
-                        let ringPhase2 = (t * 1.8 + 0.5).truncatingRemainder(dividingBy: 1.0)
-                        let r2 = (11.0 + 36.0 * CGFloat(ringPhase2)) * heroScale
-                        let op2 = 0.50 * (1.0 - ringPhase2)
-                        c.stroke(Path(ellipseIn: CGRect(x: p.x - r2, y: p.y - r2, width: r2 * 2, height: r2 * 2)),
-                                 with: .color(s.accent.opacity(op2)), lineWidth: 1.2)
+                        // Crosshair vertical ticks
+                        var vTicks = Path()
+                        vTicks.move(to: CGPoint(x: p.x, y: p.y - tickLen)); vTicks.addLine(to: CGPoint(x: p.x, y: p.y - tickInner))
+                        vTicks.move(to: CGPoint(x: p.x, y: p.y + tickInner)); vTicks.addLine(to: CGPoint(x: p.x, y: p.y + tickLen))
+                        c.stroke(vTicks, with: .color(Color.white.opacity(0.92)), lineWidth: 1.3 * CGFloat(k_scale))
 
-                        // 2. Multi-layer Stellar Aura
-                        let haloR: CGFloat = 32.0 * heroScale
-                        c.fill(Path(ellipseIn: CGRect(x: p.x - haloR, y: p.y - haloR, width: haloR * 2, height: haloR * 2)),
-                               with: .radialGradient(Gradient(colors: [s.accent.opacity(0.35), .clear]),
-                                                     center: p, startRadius: 0, endRadius: haloR))
+                        // Center 4-point diamond celestial star
+                        let fLen: CGFloat = 10.0 * CGFloat(k_scale)
+                        let fW: CGFloat = 2.0 * CGFloat(k_scale)
+                        var cStar = Path()
+                        cStar.move(to: CGPoint(x: p.x - fLen, y: p.y)); cStar.addLine(to: CGPoint(x: p.x, y: p.y - fW))
+                        cStar.addLine(to: CGPoint(x: p.x + fLen, y: p.y)); cStar.addLine(to: CGPoint(x: p.x, y: p.y + fW)); cStar.closeSubpath()
+                        cStar.move(to: CGPoint(x: p.x, y: p.y - fLen)); cStar.addLine(to: CGPoint(x: p.x - fW, y: p.y))
+                        cStar.addLine(to: CGPoint(x: p.x, y: p.y + fLen)); cStar.addLine(to: CGPoint(x: p.x + fW, y: p.y)); cStar.closeSubpath()
+                        c.fill(cStar, with: .color(Color.white))
 
-                        let midR: CGFloat = 15.0 * heroScale
-                        c.fill(Path(ellipseIn: CGRect(x: p.x - midR, y: p.y - midR, width: midR * 2, height: midR * 2)),
-                               with: .color(s.accent.opacity(0.65)))
+                        // Active Hero Typography: massive bold lowercase text positioned beside reticle
+                        let isLeft = p.x < sz.width * 0.5
+                        let heroOffset: CGFloat = isLeft ? (reticleR + 18) : -(reticleR + 18)
+                        let anchor: UnitPoint = isLeft ? .leading : .trailing
+                        let at = CGPoint(x: p.x + heroOffset, y: p.y)
 
-                        let coreR: CGFloat = 5.5 * heroScale
-                        c.fill(Path(ellipseIn: CGRect(x: p.x - coreR, y: p.y - coreR, width: coreR * 2, height: coreR * 2)),
-                               with: .color(Color.white.opacity(0.98)))
-
-                        // 3. Diffraction Spikes (Celestial Cross Flare)
-                        let spkLen: CGFloat = (26.0 + 4.0 * sin(t * 2.6)) * heroScale
-                        let spkW: CGFloat = 1.8 * heroScale
-
-                        var hSpk = Path()
-                        hSpk.move(to: CGPoint(x: p.x - spkLen, y: p.y))
-                        hSpk.addLine(to: CGPoint(x: p.x, y: p.y - spkW))
-                        hSpk.addLine(to: CGPoint(x: p.x + spkLen, y: p.y))
-                        hSpk.addLine(to: CGPoint(x: p.x, y: p.y + spkW))
-                        hSpk.closeSubpath()
-                        c.fill(hSpk, with: .color(Color.white.opacity(0.92)))
-
-                        var vSpk = Path()
-                        vSpk.move(to: CGPoint(x: p.x, y: p.y - spkLen))
-                        vSpk.addLine(to: CGPoint(x: p.x - spkW, y: p.y))
-                        vSpk.addLine(to: CGPoint(x: p.x, y: p.y + spkLen))
-                        vSpk.addLine(to: CGPoint(x: p.x + spkW, y: p.y))
-                        vSpk.closeSubpath()
-                        c.fill(vSpk, with: .color(Color.white.opacity(0.92)))
-
-                        let diagLen = spkLen * 0.44
-                        let diagW = spkW * 0.75
-                        let cos45 = CGFloat(0.7071)
-                        let sin45 = CGFloat(0.7071)
-                        var d1 = Path()
-                        d1.move(to: CGPoint(x: p.x - diagLen * cos45, y: p.y - diagLen * sin45))
-                        d1.addLine(to: CGPoint(x: p.x + diagW * sin45, y: p.y - diagW * cos45))
-                        d1.addLine(to: CGPoint(x: p.x + diagLen * cos45, y: p.y + diagLen * sin45))
-                        d1.addLine(to: CGPoint(x: p.x - diagW * sin45, y: p.y + diagW * cos45))
-                        d1.closeSubpath()
-                        c.fill(d1, with: .color(Color.white.opacity(0.55)))
-
-                        var d2 = Path()
-                        d2.move(to: CGPoint(x: p.x - diagLen * cos45, y: p.y + diagLen * sin45))
-                        d2.addLine(to: CGPoint(x: p.x + diagW * sin45, y: p.y + diagW * cos45))
-                        d2.addLine(to: CGPoint(x: p.x + diagLen * cos45, y: p.y - diagLen * sin45))
-                        d2.addLine(to: CGPoint(x: p.x - diagW * sin45, y: p.y - diagW * cos45))
-                        d2.closeSubpath()
-                        c.fill(d2, with: .color(Color.white.opacity(0.55)))
-
-                        // Label placement (intelligent boundary awareness)
-                        let onRight = p.x < sz.width * 0.72
-                        let r = 11.0 * heroScale
-                        let at = CGPoint(x: p.x + (onRight ? r + 9 : -(r + 9)), y: p.y)
-                        let anchor: UnitPoint = onRight ? .leading : .trailing
-
-                        let fs = min(sz.height * 0.11, 44) * CGFloat(k_scale)
-                        let label = Text(s.t(star.text)).font(verseFont(s.font, fs, .heavy)).foregroundColor(s.accent)
+                        let fs = min(sz.height * 0.10, 52) * CGFloat(k_scale)
+                        let label = Text(star.text.lowercased()).font(.system(size: fs, weight: .black, design: .default)).foregroundColor(Color.white)
                         c.drawLayer { l in
-                            l.addFilter(.shadow(color: Color.black.opacity(0.9), radius: 6))
-                            l.addFilter(.shadow(color: s.accent.opacity(0.85), radius: 14))
+                            l.addFilter(.shadow(color: Color.black.opacity(0.85), radius: 6))
+                            l.addFilter(.shadow(color: Color.white.opacity(0.88), radius: 10))
+                            l.addFilter(.shadow(color: s.accent.opacity(0.45), radius: 22))
                             l.draw(label, at: at, anchor: anchor)
                         }
                     } else {
-                        // Past star in constellation
-                        let r: CGFloat = (4.0 + 3.0 * CGFloat(star.d)) * CGFloat(k_scale)
-                        c.fill(Path(ellipseIn: CGRect(x: p.x - r * 1.8, y: p.y - r * 1.8, width: r * 3.6, height: r * 3.6)),
-                               with: .color(s.accent.opacity(0.20 * fade)))
-                        c.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2.0, height: r * 2.0)),
-                               with: .color(Color.white.opacity(0.92 * fade)))
+                        // Non-active constellation node
+                        c.fill(Path(ellipseIn: CGRect(x: p.x - 2.2, y: p.y - 2.2, width: 4.4, height: 4.4)),
+                               with: .color(Color.white.opacity(0.90)))
 
-                        // Micro cross-flare for variety
-                        if star.d > 0.4 {
-                            let spk = r * 1.6
-                            var cross = Path()
-                            cross.move(to: CGPoint(x: p.x - spk, y: p.y)); cross.addLine(to: CGPoint(x: p.x + spk, y: p.y))
-                            cross.move(to: CGPoint(x: p.x, y: p.y - spk)); cross.addLine(to: CGPoint(x: p.x, y: p.y + spk))
-                            c.stroke(cross, with: .color(Color.white.opacity(0.35 * fade)), lineWidth: 0.8)
+                        // 4-point diamond star sparkle on select nodes
+                        if star.hasDiamondStar {
+                            let flareLen: CGFloat = (13 + 3 * sin(t * 2.2 + Double(star.id % 50))) * CGFloat(k_scale)
+                            let flareW: CGFloat = 1.8 * CGFloat(k_scale)
+
+                            var hStar = Path()
+                            hStar.move(to: CGPoint(x: p.x - flareLen, y: p.y)); hStar.addLine(to: CGPoint(x: p.x, y: p.y - flareW))
+                            hStar.addLine(to: CGPoint(x: p.x + flareLen, y: p.y)); hStar.addLine(to: CGPoint(x: p.x, y: p.y + flareW)); hStar.closeSubpath()
+                            c.fill(hStar, with: .color(Color.white.opacity(0.88)))
+
+                            var vStar = Path()
+                            vStar.move(to: CGPoint(x: p.x, y: p.y - flareLen)); vStar.addLine(to: CGPoint(x: p.x - flareW, y: p.y))
+                            vStar.addLine(to: CGPoint(x: p.x, y: p.y + flareLen)); vStar.addLine(to: CGPoint(x: p.x + flareW, y: p.y)); vStar.closeSubpath()
+                            c.fill(vStar, with: .color(Color.white.opacity(0.88)))
                         }
 
-                        // Label placement
-                        let onRight = p.x < sz.width * 0.72
-                        let at = CGPoint(x: p.x + (onRight ? r + 7 : -(r + 7)), y: p.y)
-                        let anchor: UnitPoint = onRight ? .leading : .trailing
+                        // Surrounding word label
+                        let text = Text(star.text.lowercased())
+                            .font(.system(size: 14 * CGFloat(k_scale), weight: .semibold, design: .default))
+                            .foregroundColor(Color.white.opacity(star.isPast ? 0.70 : 0.46))
 
-                        let fs = (13 + 17 * CGFloat(star.d * star.d)) * CGFloat(k_scale)
-                        let label = Text(s.t(star.text)).font(verseFont(s.font, fs, .bold))
-                            .foregroundColor(s.accent.opacity((0.55 + 0.35 * star.d) * fade))
+                        let at = CGPoint(x: p.x, y: p.y + 11)
                         c.drawLayer { l in
-                            l.addFilter(.shadow(color: Color.black.opacity(0.6), radius: 4))
-                            l.draw(label, at: at, anchor: anchor)
+                            l.addFilter(.shadow(color: Color.black.opacity(0.7), radius: 4))
+                            l.draw(text, at: at, anchor: .top)
                         }
                     }
                 }
