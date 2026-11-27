@@ -323,27 +323,49 @@ struct LockScreenTab: View {
                         }
                     }
 
-                    HStack(spacing: 12) {
-                        Button {
-                            lock.togglePreview()
-                        } label: {
-                            Label(lock.isPreviewing ? "Dismiss Desktop Preview" : "Preview Lock Screen Widget",
-                                  systemImage: lock.isPreviewing ? "eye.slash" : "eye")
-                        }
-                        .buttonStyle(.borderedProminent)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 12) {
+                            Button {
+                                lock.togglePreview()
+                            } label: {
+                                Label(lock.isPreviewing ? "Dismiss Desktop Preview" : "Preview on Desktop",
+                                      systemImage: lock.isPreviewing ? "eye.slash" : "macwindow")
+                            }
+                            .buttonStyle(.bordered)
 
-                        Button {
-                            lock.lockScreenImmediately()
-                        } label: {
-                            Label("Lock Mac Screen", systemImage: "lock.fill")
+                            Button {
+                                lock.lockScreenImmediately()
+                            } label: {
+                                Label("Lock Mac to Test (⌃⌘Q)", systemImage: "lock.fill")
+                            }
+                            .buttonStyle(.borderedProminent)
                         }
-                        .buttonStyle(.bordered)
+
+                        if lock.isPreviewing {
+                            Text("Preview is currently open on your desktop. Click 'Dismiss Desktop Preview' to close it, or click 'Lock Mac to Test' to view it on your lock screen.")
+                                .font(.caption)
+                                .foregroundStyle(Color.accentColor)
+                        } else {
+                            Text("Click 'Preview on Desktop' to interact with the widget right now, or 'Lock Mac to Test' to lock your Mac and see it under the clock.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
-
-                    Text("Appears automatically under your macOS lock screen clock whenever music is playing. Click anywhere on the lock screen widget to cycle between turntable, artwork, and lyrics.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    .padding(.top, 4)
                 }
+            }
+
+            Section("Needle Desktop Turntable") {
+                Toggle("Show rotating vinyl player on Desktop (Needle style)", isOn: Binding(
+                    get: { UserDefaults.standard.bool(forKey: K.record) },
+                    set: {
+                        UserDefaults.standard.set($0, forKey: K.record)
+                        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
+                    }
+                ))
+                Text("Pins an interactive tactile turntable with spinning vinyl and swinging tonearm directly to your desktop wallpaper.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Face Unlock (Beta)") {

@@ -2,6 +2,17 @@ import SwiftUI
 import AppKit
 import Combine
 
+@_silgen_name("notify_register_dispatch")
+private func notify_register_dispatch(
+    _ name: UnsafePointer<CChar>,
+    _ out_token: UnsafeMutablePointer<Int32>,
+    _ queue: DispatchQueue,
+    _ handler: @escaping @convention(block) (Int32) -> Void
+) -> UInt32
+
+@_silgen_name("notify_cancel")
+private func notify_cancel(_ token: Int32) -> UInt32
+
 /// Lock Screen integration matching Needle:
 /// Displays an interactive record player, artwork, or live lyrics under the macOS lock screen clock.
 @MainActor
@@ -16,6 +27,7 @@ final class LockScreenController: ObservableObject {
     private var bag = Set<AnyCancellable>()
     private var lockReorderTimer: Timer?
     private var heartbeatTimer: Timer?
+    private var notifyTokens: [Int32] = []
 
     enum LockDisplayMode: String, CaseIterable {
         case record = "turntable"
@@ -83,17 +95,35 @@ final class LockScreenController: ObservableObject {
     }
 
     private func setupSystemObservers() {
-        let dnc = DistributedNotificationCenter.default()
+        // 1. Native Darwin LibNotify C dispatch directly onto main queue
+        var t1: Int32 = 0
+        if notify_register_dispatch("com.apple.screenIsLocked", &t1, .main, { [weak self] _ in
+            self?.handleScreenLocked()
+        }) == 0 { notifyTokens.append(t1) }
 
-        // 1. Distributed notifications
+        var t2: Int32 = 0
+        if notify_register_dispatch("com.apple.screenIsUnlocked", &t2, .main, { [weak self] _ in
+            self?.handleScreenUnlocked()
+        }) == 0 { notifyTokens.append(t2) }
+
+        var t3: Int32 = 0
+        if notify_register_dispatch("com.apple.loginwindow.sessionLocked", &t3, .main, { [weak self] _ in
+            self?.handleScreenLocked()
+        }) == 0 { notifyTokens.append(t3) }
+
+        var t4: Int32 = 0
+        if notify_register_dispatch("com.apple.loginwindow.sessionUnlocked", &t4, .main, { [weak self] _ in
+            self?.handleScreenUnlocked()
+        }) == 0 { notifyTokens.append(t4) }
+
+        // 2. Distributed notifications
+        let dnc = DistributedNotificationCenter.default()
         dnc.addObserver(self, selector: #selector(handleScreenLockedNotification(_:)),
                         name: NSNotification.Name("com.apple.screenIsLocked"), object: nil,
                         suspensionBehavior: .deliverImmediately)
         dnc.addObserver(self, selector: #selector(handleScreenUnlockedNotification(_:)),
                         name: NSNotification.Name("com.apple.screenIsUnlocked"), object: nil,
                         suspensionBehavior: .deliverImmediately)
-
-        // 2. Screensaver triggers
         dnc.addObserver(self, selector: #selector(handleScreenLockedNotification(_:)),
                         name: NSNotification.Name("com.apple.screensaver.didstart"), object: nil,
                         suspensionBehavior: .deliverImmediately)
@@ -101,7 +131,7 @@ final class LockScreenController: ObservableObject {
                         name: NSNotification.Name("com.apple.screensaver.didstop"), object: nil,
                         suspensionBehavior: .deliverImmediately)
 
-        // 3. Workspace Console Session changes (Fires when screen locks / switches to loginwindow)
+        // 3. Workspace Console Session changes
         let wnc = NSWorkspace.shared.notificationCenter
         wnc.addObserver(self, selector: #selector(handleWorkspaceSessionResignActive(_:)),
                         name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
@@ -112,38 +142,7 @@ final class LockScreenController: ObservableObject {
         wnc.addObserver(self, selector: #selector(handleScreensDidWake(_:)),
                         name: NSWorkspace.screensDidWakeNotification, object: nil)
 
-        // 4. Darwin Notification Center (Low-level C notification dispatch)
-        CFNotificationCenterAddObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            Unmanaged.passUnretained(self).toOpaque(),
-            { _, observer, _, _, _ in
-                guard let observer = observer else { return }
-                let mySelf = Unmanaged<LockScreenController>.fromOpaque(observer).takeUnretainedValue()
-                Task { @MainActor in
-                    mySelf.handleScreenLocked()
-                }
-            },
-            "com.apple.screenIsLocked" as CFString,
-            nil,
-            .deliverImmediately
-        )
-
-        CFNotificationCenterAddObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            Unmanaged.passUnretained(self).toOpaque(),
-            { _, observer, _, _, _ in
-                guard let observer = observer else { return }
-                let mySelf = Unmanaged<LockScreenController>.fromOpaque(observer).takeUnretainedValue()
-                Task { @MainActor in
-                    mySelf.handleScreenUnlocked()
-                }
-            },
-            "com.apple.screenIsUnlocked" as CFString,
-            nil,
-            .deliverImmediately
-        )
-
-        // 5. Continuous heartbeat timer to guarantee transitions are never missed
+        // 4. Continuous heartbeat timer to guarantee transitions are never missed
         setupHeartbeat()
     }
 
@@ -163,6 +162,7 @@ final class LockScreenController: ObservableObject {
             }
         }
         t.tolerance = 0.3
+        RunLoop.main.add(t, forMode: .common)
         heartbeatTimer = t
     }
 
@@ -220,8 +220,8 @@ final class LockScreenController: ObservableObject {
     private func startLockReorderTimer() {
         stopLockReorderTimer()
 
-        // Rapid burst of re-assertions to stay in front of loginwindow during lock animations
-        for delay in [0.05, 0.15, 0.3, 0.6, 1.0, 1.5, 2.2, 3.0] {
+        // Rapid burst of re-assertions to stay in front of loginwindow/screensaver layer
+        for delay in [0.03, 0.1, 0.25, 0.5, 0.9, 1.4, 2.0, 3.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self = self, self.isLocked else { return }
                 self.updatePanelVisibility()
@@ -241,6 +241,7 @@ final class LockScreenController: ObservableObject {
             }
         }
         t.tolerance = 0.3
+        RunLoop.main.add(t, forMode: .common)
         lockReorderTimer = t
     }
 
@@ -250,6 +251,9 @@ final class LockScreenController: ObservableObject {
     }
 
     func lockScreenImmediately() {
+        // Prepare panel state immediately before display server transitions
+        handleScreenLocked()
+
         // Try SACLockScreenImmediate dynamically from login.framework
         if let handle = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY) {
             defer { dlclose(handle) }
@@ -257,14 +261,12 @@ final class LockScreenController: ObservableObject {
             if let sym = dlsym(handle, "SACLockScreenImmediate") {
                 let fn = unsafeBitCast(sym, to: LockFunc.self)
                 _ = fn()
-                handleScreenLocked()
                 return
             }
         }
         // Fallback: keystroke Command-Control-Q via System Events
         let script = "tell application \"System Events\" to keystroke \"q\" using {command down, control down}"
         NSAppleScript(source: script)?.executeAndReturnError(nil)
-        handleScreenLocked()
     }
 
     func togglePreview() {
@@ -288,8 +290,8 @@ final class LockScreenController: ObservableObject {
                 ?? NSScreen.main
                 ?? NSScreen.screens.first else { return }
 
-        // Window level strictly above CGShieldingWindowLevel() so loginwindow doesn't hide it
-        let targetLevel = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 2)
+        // Window level specifically tailored for screenSaver / lock screen surface: level 1001
+        let targetLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)) + 1)
 
         if lockPanel == nil {
             let p = NSPanel(
@@ -304,7 +306,7 @@ final class LockScreenController: ObservableObject {
             // CRITICAL: WindowServer permission to show at loginwindow/lockscreen
             p.canBecomeVisibleWithoutLogin = true
             p.level = targetLevel
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
             p.sharingType = .none
             p.hidesOnDeactivate = false
             p.canHide = false
@@ -359,7 +361,7 @@ struct LockScreenPlayerView: View {
                 if lock.isPreviewing {
                     HStack(spacing: 6) {
                         Circle().fill(Color.green).frame(width: 6, height: 6)
-                        Text("Lock Screen Preview")
+                        Text("Desktop Preview")
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white)
                     }
