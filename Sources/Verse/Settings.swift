@@ -305,7 +305,7 @@ struct LockScreenTab: View {
     @AppStorage("lockScreenLayout") private var lockScreenLayout = "fullscreen"
     @AppStorage("lockScreenTheme") private var lockScreenTheme = "stars"
     @AppStorage("lockScreenEdgeLight") private var lockScreenEdgeLight = true
-    @AppStorage("lockScreenBackground") private var lockScreenBackground = "transparent"
+    @AppStorage("lockScreenBackground") private var lockScreenBackground = "artwork"
     @ObservedObject private var lock = LockScreenController.shared
     @ObservedObject private var faceUnlock = FaceUnlockManager.shared
     @State private var passwordInput: String = ""

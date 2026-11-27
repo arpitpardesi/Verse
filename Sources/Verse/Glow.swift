@@ -290,20 +290,20 @@ enum GlowRenderer {
 
             // 1. Deep atmospheric outer bloom
             c.drawLayer { l in
-                l.opacity = min(0.65, power * 0.70)
-                l.stroke(path, with: conic, lineWidth: w * (3.8 + 1.8 * CGFloat(pulse)))
+                l.opacity = min(0.72, power * 0.78)
+                l.stroke(path, with: conic, lineWidth: max(32.0, w * (4.5 + 2.8 * CGFloat(pulse))))
             }
 
             // 2. Focused vibrant mid aura
             c.drawLayer { l in
-                l.opacity = min(0.85, power * 0.95)
-                l.stroke(path, with: conic, lineWidth: w * (1.8 + 0.8 * CGFloat(pulse)))
+                l.opacity = min(0.90, power * 1.05)
+                l.stroke(path, with: conic, lineWidth: max(14.0, w * (2.0 + 1.2 * CGFloat(pulse))))
             }
 
             // 3. Crisp radiant core edge line
             c.drawLayer { l in
-                l.opacity = min(1.0, power * 1.35)
-                l.stroke(path, with: .color(Color.white.opacity(0.95)), lineWidth: max(1.6, w * 0.45))
+                l.opacity = min(1.0, power * 1.45)
+                l.stroke(path, with: .color(Color.white.opacity(0.96)), lineWidth: max(2.2, w * 0.50))
             }
 
         case "ripple":
@@ -373,18 +373,18 @@ enum GlowRenderer {
                 angle: .degrees(t * 35)
             )
 
-            // Multi-tier luminous edge glow (atmospheric outer bloom, mid aura, crisp core)
+            // Multi-tier luminous edge glow (deep atmospheric outer bloom, mid aura, crisp radiant core)
             c.drawLayer { l in
-                l.opacity = min(0.60, power * 0.65)
-                l.stroke(path, with: grad, lineWidth: CGFloat(width) * (3.6 + 1.6 * CGFloat(pulse)))
+                l.opacity = min(0.70, power * 0.75)
+                l.stroke(path, with: grad, lineWidth: max(32.0, CGFloat(width) * (4.2 + 2.5 * CGFloat(pulse))))
             }
             c.drawLayer { l in
-                l.opacity = min(0.85, power * 0.90)
-                l.stroke(path, with: grad, lineWidth: CGFloat(width) * (1.6 + 0.8 * CGFloat(pulse)))
+                l.opacity = min(0.90, power * 1.00)
+                l.stroke(path, with: grad, lineWidth: max(14.0, CGFloat(width) * (1.8 + 1.0 * CGFloat(pulse))))
             }
             c.drawLayer { l in
-                l.opacity = min(1.0, power * 1.30)
-                l.stroke(path, with: .color(Color.white.opacity(0.92)), lineWidth: max(1.5, CGFloat(width) * 0.40))
+                l.opacity = min(1.0, power * 1.40)
+                l.stroke(path, with: .color(Color.white.opacity(0.95)), lineWidth: max(2.2, CGFloat(width) * 0.45))
             }
         }
     }
