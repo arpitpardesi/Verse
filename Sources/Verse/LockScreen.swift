@@ -771,58 +771,60 @@ struct StarLyricsConstellationView: View {
 
             GeometryReader { geo in
                 let sz = geo.size
+                if sz.width > 50 && sz.height > 50 {
+                    // 1. Calculate active line & word positions
+                    let curLine = (index >= 0 && index < lines.count) ? lines[index] : nil
+                    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : ((curLine?.time ?? curTime) + 4.0)
+                    let duration = max(1.2, nextTime - (curLine?.time ?? curTime))
+                    let elapsed = max(0, curTime - (curLine?.time ?? curTime))
+                    let lineProgress = min(1.0, max(0.0, elapsed / (duration * 0.94)))
 
-                // 1. Calculate active line & word positions
-                let curLine = (index >= 0 && index < lines.count) ? lines[index] : nil
-                let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : ((curLine?.time ?? curTime) + 4.0)
-                let duration = max(1.2, nextTime - (curLine?.time ?? curTime))
-                let elapsed = max(0, curTime - (curLine?.time ?? curTime))
-                let lineProgress = min(1.0, max(0.0, elapsed / (duration * 0.94)))
+                    let rawWords = curLine?.text.split(separator: " ").map(String.init) ?? []
+                    let curWords = rawWords.isEmpty ? ["♪"] : rawWords
+                    let totalWords = curWords.count
+                    let wordProgress = lineProgress * Double(totalWords)
+                    let activeWordIdx = min(totalWords - 1, max(0, Int(wordProgress)))
+                    let activeWord = curWords[activeWordIdx]
 
-                let curWords = curLine?.text.split(separator: " ").map(String.init) ?? ["♪"]
-                let totalWords = max(1, curWords.count)
-                let wordProgress = lineProgress * Double(totalWords)
-                let activeWordIdx = min(totalWords - 1, max(0, Int(wordProgress)))
-                let activeWord = curWords[activeWordIdx]
+                    // Gather constellation nodes:
+                    // Previous line (up to 4 words), Current line (all words), Next line (up to 4 words)
+                    let nodes = buildNodes(lines: lines, index: index, curWords: curWords, activeWordIdx: activeWordIdx, in: sz)
+                    let activeNode = nodes.first(where: { $0.isCurrent }) ?? nodes.first
 
-                // Gather constellation nodes:
-                // Previous line (up to 4 words), Current line (all words), Next line (up to 4 words)
-                let nodes = buildNodes(lines: lines, index: index, curWords: curWords, activeWordIdx: activeWordIdx, in: sz)
-                let activeNode = nodes.first(where: { $0.isCurrent }) ?? nodes.first
+                    ZStack {
+                        // Canvas for constellation lines, chords, star sparkles, and node markers
+                        Canvas { c, canvasSize in
+                            // Draw connecting lines between nodes
+                            drawConstellationLines(c: c, nodes: nodes, activeWordIdx: activeWordIdx, accent: accent, size: canvasSize, t: t)
 
-                ZStack {
-                    // Canvas for constellation lines, chords, star sparkles, and node markers
-                    Canvas { c, canvasSize in
-                        // Draw connecting lines between nodes
-                        drawConstellationLines(c: c, nodes: nodes, activeWordIdx: activeWordIdx, accent: accent, size: canvasSize, t: t)
+                            // Draw node vertices and diamond star sparkles
+                            drawNodeVertices(c: c, nodes: nodes, accent: accent, size: canvasSize, t: t)
 
-                        // Draw node vertices and diamond star sparkles
-                        drawNodeVertices(c: c, nodes: nodes, accent: accent, size: canvasSize, t: t)
-
-                        // Draw non-active words at their node coordinates
-                        drawSurroundingWords(c: c, nodes: nodes, accent: accent, size: canvasSize)
-                    }
-
-                    // Active Hero Typography:
-                    // Rendered in massive bold glowing white text anchored to the active node position
-                    if let activeNode = activeNode {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(activeWord)
-                                .font(.system(size: heroFontSize(word: activeWord, in: sz), weight: .black, design: .default))
-                                .foregroundStyle(Color.white)
-                                .shadow(color: Color.white.opacity(0.85), radius: 14)
-                                .shadow(color: accent.opacity(0.6), radius: 28)
+                            // Draw non-active words at their node coordinates
+                            drawSurroundingWords(c: c, nodes: nodes, accent: accent, size: canvasSize)
                         }
-                        .position(heroWordPosition(nodePt: activeNode.pt, in: sz))
-                        .animation(.spring(response: 0.42, dampingFraction: 0.78), value: activeWordIdx)
-                        .transition(.scale(scale: 0.88).combined(with: .opacity))
-                    }
 
-                    // Traveling Crosshair Reticle (Target Ring)
-                    if let activeNode = activeNode {
-                        CrosshairReticleView(accent: accent)
-                            .position(activeNode.pt)
-                            .animation(.spring(response: 0.45, dampingFraction: 0.78), value: activeWordIdx)
+                        // Active Hero Typography:
+                        // Rendered in massive bold glowing white text anchored to the active node position
+                        if let activeNode = activeNode {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(activeWord)
+                                    .font(.system(size: heroFontSize(word: activeWord, in: sz), weight: .black, design: .default))
+                                    .foregroundStyle(Color.white)
+                                    .shadow(color: Color.white.opacity(0.85), radius: 14)
+                                    .shadow(color: accent.opacity(0.6), radius: 28)
+                            }
+                            .position(heroWordPosition(nodePt: activeNode.pt, in: sz))
+                            .animation(.spring(response: 0.42, dampingFraction: 0.78), value: activeWordIdx)
+                            .transition(.scale(scale: 0.88).combined(with: .opacity))
+                        }
+
+                        // Traveling Crosshair Reticle (Target Ring)
+                        if let activeNode = activeNode {
+                            CrosshairReticleView(accent: accent)
+                                .position(activeNode.pt)
+                                .animation(.spring(response: 0.45, dampingFraction: 0.78), value: activeWordIdx)
+                        }
                     }
                 }
             }
@@ -854,18 +856,20 @@ struct StarLyricsConstellationView: View {
             let prevWords = lines[index - 1].text.split(separator: " ").map(String.init)
             let takeCount = min(4, prevWords.count)
             let startIdx = max(0, prevWords.count - takeCount)
-            for k in startIdx..<prevWords.count {
-                let w = prevWords[k]
-                let pt = nodePosition(lineOffset: -1, wordIdx: k - startIdx, totalWords: takeCount, word: w, in: sz)
-                let seed = abs((-1 * 1000 + k).hashValue ^ w.hashValue)
-                result.append(ConstellationWordNode(
-                    id: (index - 1) * 1000 + k,
-                    text: w,
-                    pt: pt,
-                    isCurrent: false,
-                    isPast: true,
-                    hasDiamondStar: (seed % 5 == 0)
-                ))
+            if takeCount > 0 && startIdx < prevWords.count {
+                for k in startIdx..<prevWords.count {
+                    let w = prevWords[k]
+                    let pt = nodePosition(lineOffset: -1, wordIdx: k - startIdx, totalWords: takeCount, word: w, in: sz)
+                    let seed = abs((-1 * 1000 + k).hashValue ^ w.hashValue)
+                    result.append(ConstellationWordNode(
+                        id: (index - 1) * 1000 + k,
+                        text: w,
+                        pt: pt,
+                        isCurrent: false,
+                        isPast: true,
+                        hasDiamondStar: (seed % 5 == 0)
+                    ))
+                }
             }
         }
 
@@ -887,18 +891,20 @@ struct StarLyricsConstellationView: View {
         if index + 1 < lines.count {
             let nextWords = lines[index + 1].text.split(separator: " ").map(String.init)
             let takeCount = min(4, nextWords.count)
-            for k in 0..<takeCount {
-                let w = nextWords[k]
-                let pt = nodePosition(lineOffset: 1, wordIdx: k, totalWords: takeCount, word: w, in: sz)
-                let seed = abs((1 * 1000 + k).hashValue ^ w.hashValue)
-                result.append(ConstellationWordNode(
-                    id: (index + 1) * 1000 + k,
-                    text: w,
-                    pt: pt,
-                    isCurrent: false,
-                    isPast: false,
-                    hasDiamondStar: (seed % 6 == 0)
-                ))
+            if takeCount > 0 {
+                for k in 0..<takeCount {
+                    let w = nextWords[k]
+                    let pt = nodePosition(lineOffset: 1, wordIdx: k, totalWords: takeCount, word: w, in: sz)
+                    let seed = abs((1 * 1000 + k).hashValue ^ w.hashValue)
+                    result.append(ConstellationWordNode(
+                        id: (index + 1) * 1000 + k,
+                        text: w,
+                        pt: pt,
+                        isCurrent: false,
+                        isPast: false,
+                        hasDiamondStar: (seed % 6 == 0)
+                    ))
+                }
             }
         }
 
@@ -956,18 +962,20 @@ struct StarLyricsConstellationView: View {
         }
 
         // 2. Chords and Triangulations for celestial network effect
-        for i in 0..<nodes.count {
-            for j in (i + 2)..<nodes.count {
-                let p0 = nodes[i].pt
-                let p1 = nodes[j].pt
-                let dx = p1.x - p0.x
-                let dy = p1.y - p0.y
-                let dist = sqrt(dx * dx + dy * dy)
-                if dist < size.width * 0.36 {
-                    var chord = Path()
-                    chord.move(to: p0)
-                    chord.addLine(to: p1)
-                    c.stroke(chord, with: .color(Color.white.opacity(0.14)), lineWidth: 0.8)
+        if nodes.count >= 3 {
+            for i in 0..<(nodes.count - 2) {
+                for j in (i + 2)..<nodes.count {
+                    let p0 = nodes[i].pt
+                    let p1 = nodes[j].pt
+                    let dx = p1.x - p0.x
+                    let dy = p1.y - p0.y
+                    let dist = sqrt(dx * dx + dy * dy)
+                    if dist < size.width * 0.36 {
+                        var chord = Path()
+                        chord.move(to: p0)
+                        chord.addLine(to: p1)
+                        c.stroke(chord, with: .color(Color.white.opacity(0.14)), lineWidth: 0.8)
+                    }
                 }
             }
         }
