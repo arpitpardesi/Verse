@@ -78,7 +78,8 @@ final class SkyLightManager {
 }
 
 /// Lock Screen integration matching Needle:
-/// Renders an interactive record player, artwork, or lyrics composition under the macOS lock screen clock.
+/// Displays a live, animated, interactive record player, album artwork, or Cotodama kinetic lyrics
+/// directly on the macOS lock screen under the system clock.
 @MainActor
 final class LockScreenController: ObservableObject {
     static let shared = LockScreenController()
@@ -92,9 +93,6 @@ final class LockScreenController: ObservableObject {
     private var heartbeatTimer: Timer?
     private var lockReorderTimer: Timer?
     private var notifyTokens: [Int32] = []
-    private var originalWallpaperURL: URL?
-    private let savedWallpaperKey = "verseSavedOriginalWallpaperURL"
-    private var isRenderingWallpaper = false
 
     enum LockDisplayMode: String, CaseIterable {
         case record = "turntable"
@@ -137,7 +135,6 @@ final class LockScreenController: ObservableObject {
         self.mode = LockDisplayMode(rawValue: savedStyle) ?? .record
         self.isLocked = Self.isSystemLocked
 
-        restoreOriginalWallpaperIfSaved()
         setupSystemObservers()
 
         // React to playback changes
@@ -145,11 +142,7 @@ final class LockScreenController: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                if self.isLocked {
-                    self.applyLockScreenWallpaper()
-                    self.updatePanelVisibility()
-                }
-                if self.isPreviewing { self.updatePanelVisibility() }
+                self.updatePanelVisibility()
             }
             .store(in: &bag)
 
@@ -157,11 +150,7 @@ final class LockScreenController: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                if self.isLocked {
-                    self.applyLockScreenWallpaper()
-                    self.updatePanelVisibility()
-                }
-                if self.isPreviewing { self.updatePanelVisibility() }
+                self.updatePanelVisibility()
             }
             .store(in: &bag)
 
@@ -169,13 +158,11 @@ final class LockScreenController: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                if self.isLocked { self.applyLockScreenWallpaper() }
                 self.updatePanelVisibility()
             }
             .store(in: &bag)
 
         if isLocked {
-            applyLockScreenWallpaper()
             updatePanelVisibility()
             startLockReorderTimer()
         }
@@ -268,7 +255,6 @@ final class LockScreenController: ObservableObject {
     func handleScreenLocked() {
         guard !isLocked else { return }
         isLocked = true
-        applyLockScreenWallpaper()
         updatePanelVisibility()
         startLockReorderTimer()
     }
@@ -277,7 +263,6 @@ final class LockScreenController: ObservableObject {
         guard isLocked else { return }
         isLocked = false
         stopLockReorderTimer()
-        restoreOriginalWallpaper()
         if !isPreviewing {
             lockPanel?.orderOut(nil)
         }
@@ -318,100 +303,20 @@ final class LockScreenController: ObservableObject {
         NSAppleScript(source: script)?.executeAndReturnError(nil)
     }
 
+    func restoreOriginalWallpaper() {
+        // Wallpaper is no longer modified or overridden, keeping user's dynamic Aerials pristine
+    }
+
     func togglePreview() {
         isPreviewing.toggle()
         updatePanelVisibility()
     }
 
-    // MARK: - Needle-Style Lock Screen Wallpaper Composition
+    // MARK: - Interactive Overlay Panel (FirstClick Enabled)
 
     private var primaryScreen: NSScreen? {
         NSScreen.screens.first(where: { $0.frame.origin == .zero }) ?? NSScreen.main ?? NSScreen.screens.first
     }
-
-    func applyLockScreenWallpaper() {
-        let enabled = UserDefaults.standard.object(forKey: "lockScreenEnabled") as? Bool ?? true
-        guard enabled, !isRenderingWallpaper else { return }
-        guard let screen = primaryScreen else { return }
-
-        // Save original wallpaper URL if not already captured
-        if originalWallpaperURL == nil {
-            if let currentURL = NSWorkspace.shared.desktopImageURL(for: screen) {
-                if !currentURL.path.contains("LockWallpapers/lock_wallpaper") {
-                    originalWallpaperURL = currentURL
-                    UserDefaults.standard.set(currentURL.absoluteString, forKey: savedWallpaperKey)
-                }
-            }
-        }
-
-        let sf = screen.frame
-        let baseImage = originalWallpaperURL.flatMap { NSImage(contentsOf: $0) }
-        let np = NowPlaying.shared
-
-        isRenderingWallpaper = true
-
-        let composition = LockWallpaperCompositionView(
-            baseImage: baseImage,
-            screenSize: sf.size,
-            mode: mode,
-            track: np.track,
-            artwork: np.artwork,
-            isPlaying: np.isPlaying,
-            colors: np.colors
-        )
-
-        let renderer = ImageRenderer(content: composition)
-        renderer.scale = 2.0 // Render at Retina 2x fidelity
-
-        guard let renderedImage = renderer.nsImage else {
-            isRenderingWallpaper = false
-            return
-        }
-
-        let dir = supportDir().appendingPathComponent("LockWallpapers")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let fileURL = dir.appendingPathComponent("lock_wallpaper.png")
-
-        if let tiff = renderedImage.tiffRepresentation,
-           let rep = NSBitmapImageRep(data: tiff),
-           let data = rep.representation(using: .png, properties: [:]) {
-            try? data.write(to: fileURL)
-
-            do {
-                try NSWorkspace.shared.setDesktopImageURL(fileURL, for: screen, options: [:])
-            } catch {
-                print("LockScreenController: failed to set wallpaper: \(error)")
-            }
-        }
-
-        isRenderingWallpaper = false
-    }
-
-    func restoreOriginalWallpaper() {
-        guard let screen = primaryScreen else { return }
-        let targetURL = originalWallpaperURL ?? (UserDefaults.standard.string(forKey: savedWallpaperKey).flatMap { URL(string: $0) })
-        guard let url = targetURL else { return }
-
-        do {
-            try NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
-        } catch {
-            print("LockScreenController: failed to restore wallpaper: \(error)")
-        }
-
-        originalWallpaperURL = nil
-        UserDefaults.standard.removeObject(forKey: savedWallpaperKey)
-    }
-
-    func restoreOriginalWallpaperIfSaved() {
-        if let savedStr = UserDefaults.standard.string(forKey: savedWallpaperKey),
-           let url = URL(string: savedStr),
-           let screen = primaryScreen {
-            try? NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
-            UserDefaults.standard.removeObject(forKey: savedWallpaperKey)
-        }
-    }
-
-    // MARK: - Interactive Overlay Panel (FirstClick Enabled)
 
     func updatePanelVisibility() {
         let enabled = UserDefaults.standard.object(forKey: "lockScreenEnabled") as? Bool ?? true
@@ -463,8 +368,8 @@ final class LockScreenController: ObservableObject {
 
         let sf = screen.frame
         let w: CGFloat = 380
-        let h: CGFloat = 460
-        // Exact pixel alignment matching the 46% position from top in LockWallpaperCompositionView
+        let h: CGFloat = 470
+        // Positioned in the sweet spot under the macOS lock screen clock (46% from top)
         let centerYFromBottom = sf.height * (1.0 - 0.46)
         let y = max(80, centerYFromBottom - h / 2)
         let frame = NSRect(x: sf.midX - w / 2, y: y, width: w, height: h)
@@ -484,215 +389,12 @@ final class LockScreenController: ObservableObject {
             case .lyrics: mode = .record
             }
         }
-        if isLocked {
-            applyLockScreenWallpaper()
-        }
+        UserDefaults.standard.set(mode.rawValue, forKey: "lockScreenStyle")
+        updatePanelVisibility()
     }
 }
 
-// MARK: - Needle-Style Lock Screen Wallpaper Composition
-
-struct LockWallpaperCompositionView: View {
-    let baseImage: NSImage?
-    let screenSize: CGSize
-    let mode: LockScreenController.LockDisplayMode
-    let track: Track?
-    let artwork: NSImage?
-    let isPlaying: Bool
-    let colors: [Color]
-
-    var tint: Color { colors.first ?? .pink }
-
-    var body: some View {
-        ZStack {
-            // 1. Base Wallpaper Background
-            if let img = baseImage {
-                Image(nsImage: img)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: screenSize.width, height: screenSize.height)
-                    .clipped()
-            } else {
-                Color.black
-            }
-
-            // Subtle dark focus vignette behind player area for high readability
-            RadialGradient(
-                colors: [Color.black.opacity(0.38), Color.clear],
-                center: .center,
-                startRadius: 60,
-                endRadius: 380
-            )
-            .frame(width: screenSize.width, height: screenSize.height)
-
-            // 2. The Lock Screen Player Widget (positioned directly under macOS clock)
-            VStack(spacing: 12) {
-                // Visual Display
-                switch mode {
-                case .record:
-                    VStack(spacing: 8) {
-                        ZStack {
-                            // Frosted glass turntable deck
-                            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                                .fill(Color.black.opacity(0.52))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                                        .stroke(Color.white.opacity(0.20), lineWidth: 1)
-                                )
-                                .frame(width: 270, height: 240)
-
-                            // Vinyl
-                            StaticRecordView(artwork: artwork, tint: tint, size: 205)
-                                .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
-
-                            // Tonearm resting on record
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(white: 0.95), Color(white: 0.7)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
-                                .frame(width: 5, height: 120)
-                                .rotationEffect(.degrees(isPlaying ? 23 : 5), anchor: .top)
-                                .offset(x: 95, y: -55)
-                                .shadow(color: .black.opacity(0.4), radius: 4, x: 2, y: 2)
-
-                            // Tonearm pivot
-                            Circle()
-                                .fill(
-                                    RadialGradient(
-                                        colors: [Color(white: 0.85), Color(white: 0.4)],
-                                        center: .center,
-                                        startRadius: 0,
-                                        endRadius: 10
-                                    )
-                                )
-                                .frame(width: 18, height: 18)
-                                .offset(x: 95, y: -112)
-                        }
-                        .frame(width: 270, height: 240)
-                        .shadow(color: .black.opacity(0.5), radius: 24, y: 10)
-                    }
-
-                case .artwork:
-                    VStack(spacing: 8) {
-                        if let art = artwork {
-                            Image(nsImage: art)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 240, height: 240)
-                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                        .stroke(Color.white.opacity(0.20), lineWidth: 1)
-                                )
-                                .shadow(color: tint.opacity(0.45), radius: 28, y: 8)
-                                .shadow(color: .black.opacity(0.5), radius: 16, y: 8)
-                        } else {
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .fill(tint.opacity(0.8))
-                                .frame(width: 240, height: 240)
-                                .overlay(
-                                    Image(systemName: "music.note")
-                                        .font(.system(size: 60))
-                                        .foregroundStyle(.white)
-                                )
-                        }
-                    }
-
-                case .lyrics:
-                    VStack(spacing: 8) {
-                        VStack(spacing: 10) {
-                            Text(track?.title ?? "Enjoying the Music")
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-                                .multilineTextAlignment(.center)
-                                .shadow(color: tint.opacity(0.7), radius: 8)
-
-                            Text(track?.artist ?? "Verse Music Player")
-                                .font(.system(size: 13, weight: .medium, design: .rounded))
-                                .foregroundStyle(.white.opacity(0.65))
-                        }
-                        .padding(24)
-                        .frame(width: 310, height: 240)
-                        .background(Color.black.opacity(0.52), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .stroke(Color.white.opacity(0.20), lineWidth: 1)
-                        )
-                        .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
-                    }
-                }
-
-                // Track title & artist
-                VStack(spacing: 2) {
-                    Text(track?.title ?? "Nothing Playing")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    Text(track?.artist ?? "Open Spotify or Apple Music")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(1)
-                }
-                .shadow(color: .black.opacity(0.85), radius: 8)
-
-                // Playback capsule
-                HStack(spacing: 24) {
-                    Image(systemName: "backward.fill")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.85))
-
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
-                        .background(tint.opacity(0.85), in: Circle())
-                        .shadow(color: tint.opacity(0.5), radius: 6)
-
-                    Image(systemName: "forward.fill")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.85))
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 6)
-                .background(Color.black.opacity(0.45), in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.20), lineWidth: 0.8))
-                .shadow(color: .black.opacity(0.4), radius: 8)
-            }
-            // Positioned at midX and vertically centered in the sweet spot under the lock screen clock
-            .position(x: screenSize.width / 2, y: screenSize.height * 0.46)
-        }
-        .frame(width: screenSize.width, height: screenSize.height)
-    }
-}
-
-struct StaticRecordView: View {
-    let artwork: NSImage?
-    let tint: Color
-    let size: CGFloat
-
-    var body: some View {
-        ZStack {
-            Circle().fill(RadialGradient(colors: [Color(white: 0.16), .black], center: .center, startRadius: 0, endRadius: size / 2))
-            ForEach(0..<7, id: \.self) { i in
-                Circle().stroke(Color.white.opacity(0.06), lineWidth: 1).padding(size * (0.04 + 0.05 * CGFloat(i)))
-            }
-            if let a = artwork {
-                Image(nsImage: a).resizable().scaledToFill().frame(width: size * 0.38, height: size * 0.38).clipShape(Circle())
-            } else {
-                Circle().fill(tint).frame(width: size * 0.38, height: size * 0.38)
-            }
-            Circle().fill(Color.black).frame(width: size * 0.04, height: size * 0.04)
-            Circle().fill(AngularGradient(colors: [.clear, .white.opacity(0.14), .clear, .white.opacity(0.14), .clear], center: .center))
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-// MARK: - Interactive Overlay Player (FirstClick Enabled)
+// MARK: - Interactive Overlay Player (FirstClick Enabled with COTODAMA Lyric Sync)
 
 struct LockScreenPlayerView: View {
     @ObservedObject var lock = LockScreenController.shared
@@ -727,7 +429,7 @@ struct LockScreenPlayerView: View {
                             withAnimation(.spring(response: 0.3, dampingFraction: 0.72)) {
                                 lock.mode = m
                             }
-                            if lock.isLocked { lock.applyLockScreenWallpaper() }
+                            UserDefaults.standard.set(m.rawValue, forKey: "lockScreenStyle")
                         } label: {
                             Image(systemName: m.icon)
                                 .font(.system(size: 11, weight: .semibold))
@@ -756,7 +458,7 @@ struct LockScreenPlayerView: View {
             }
             .frame(width: 320)
 
-            // Center Interactive Content (Vinyl Turntable, Art, or Lyrics)
+            // Center Interactive Content (Vinyl Turntable, Art, or COTODAMA Lyrics Engine)
             Button {
                 lock.cycleMode()
             } label: {
@@ -767,19 +469,26 @@ struct LockScreenPlayerView: View {
                             ZStack {
                                 // Frosted glass turntable deck
                                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                                    .fill(Color.black.opacity(0.45))
+                                    .fill(Color.black.opacity(0.52))
                                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 28, style: .continuous)
-                                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                                            .stroke(
+                                                LinearGradient(
+                                                    colors: [Color.white.opacity(0.25), Color.white.opacity(0.08)],
+                                                    startPoint: .topLeading,
+                                                    endPoint: .bottomTrailing
+                                                ),
+                                                lineWidth: 1
+                                            )
                                     )
                                     .frame(width: 280, height: 250)
 
-                                // Spinning Vinyl
+                                // Spinning Vinyl Record (synced to audio timeline)
                                 RecordView(size: 215)
                                     .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
 
-                                // Tactile Tonearm
+                                // Tactile Tonearm with physical spring mechanics
                                 Capsule()
                                     .fill(
                                         LinearGradient(
@@ -822,7 +531,7 @@ struct LockScreenPlayerView: View {
                             CoverView(art: np.artwork, size: 240, radius: 24)
                                 .shadow(color: tint.opacity(0.4), radius: 24, y: 8)
                                 .shadow(color: .black.opacity(0.4), radius: 14, y: 6)
-                            Text("Tap to view synced lyrics")
+                            Text("Tap to view Cotodama lyrics")
                                 .font(.system(size: 11, weight: .medium, design: .rounded))
                                 .foregroundStyle(.white.opacity(0.45))
                         }
@@ -830,43 +539,69 @@ struct LockScreenPlayerView: View {
 
                     case .lyrics:
                         VStack(spacing: 10) {
-                            TimelineView(.periodic(from: .now, by: np.isPlaying ? 0.15 : 2.0)) { ctx in
+                            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !np.isPlaying)) { ctx in
                                 let pos = np.position(at: ctx.date) + lyrics.totalOffset
-                                if case .synced(let lines) = lyrics.state {
-                                    let idx = lineIndex(lines, pos)
-                                    VStack(spacing: 10) {
-                                        if idx >= 0, idx < lines.count {
-                                            Text(lines[idx].text)
-                                                .font(.system(size: 20, weight: .bold, design: .rounded))
-                                                .foregroundStyle(.white)
-                                                .multilineTextAlignment(.center)
-                                                .shadow(color: tint.opacity(0.7), radius: 10)
-                                        }
-                                        if idx + 1 < lines.count {
-                                            Text(lines[idx + 1].text)
-                                                .font(.system(size: 14, weight: .medium, design: .rounded))
-                                                .foregroundStyle(.white.opacity(0.4))
-                                                .multilineTextAlignment(.center)
-                                        }
+                                let style = LStyle(
+                                    font: "rounded",
+                                    scale: 0.68,
+                                    align: .center,
+                                    upper: false,
+                                    accent: tint,
+                                    colors: np.colors.isEmpty ? [tint, .blue, .purple] : np.colors
+                                )
+
+                                ZStack {
+                                    // Ambient Cotodama motion background
+                                    CotodamaEngineBackground(
+                                        tint: tint,
+                                        secondary: np.colors.count > 1 ? np.colors[1] : .blue,
+                                        animated: np.isPlaying
+                                    )
+                                    .opacity(0.35)
+                                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+                                    // Full Cotodama Lyric Sync Engine with dynamic mood adaptation
+                                    if case .synced(let lines) = lyrics.state, !lines.isEmpty {
+                                        let idx = lineIndex(lines, pos)
+                                        CotodamaEngineView(
+                                            lines: lines,
+                                            index: idx,
+                                            pos: pos,
+                                            accent: tint,
+                                            animated: np.isPlaying,
+                                            s: style
+                                        )
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 12)
+                                    } else {
+                                        // Instrumental or preparing: Geometric Visualizer with radar & waveform
+                                        CotodamaGeometricVisualizer(
+                                            tint: tint,
+                                            secondary: np.colors.count > 1 ? np.colors[1] : .blue,
+                                            animated: np.isPlaying,
+                                            standalone: false
+                                        )
+                                        .padding(12)
                                     }
-                                    .padding(24)
-                                    .frame(width: 310, height: 240)
-                                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
-                                } else {
-                                    VStack(spacing: 8) {
-                                        Image(systemName: "music.note")
-                                            .font(.system(size: 34))
-                                            .foregroundStyle(tint)
-                                        Text("Enjoying the music...")
-                                            .font(.system(size: 13, weight: .medium, design: .rounded))
-                                            .foregroundStyle(.white.opacity(0.5))
-                                    }
-                                    .frame(width: 310, height: 240)
-                                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
                                 }
+                                .frame(width: 320, height: 250)
+                                .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                        .stroke(
+                                            LinearGradient(
+                                                colors: [Color.white.opacity(0.24), tint.opacity(0.35), Color.white.opacity(0.08)],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            ),
+                                            lineWidth: 1
+                                        )
+                                )
+                                .shadow(color: tint.opacity(0.35), radius: 18, y: 6)
+                                .shadow(color: .black.opacity(0.45), radius: 12, y: 4)
                             }
+
                             Text("Tap to view vinyl turntable")
                                 .font(.system(size: 11, weight: .medium, design: .rounded))
                                 .foregroundStyle(.white.opacity(0.45))
@@ -895,9 +630,6 @@ struct LockScreenPlayerView: View {
             HStack(spacing: 24) {
                 Button {
                     np.command("previous track")
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        if lock.isLocked { lock.applyLockScreenWallpaper() }
-                    }
                 } label: {
                     Image(systemName: "backward.fill")
                         .font(.system(size: 15))
@@ -909,9 +641,6 @@ struct LockScreenPlayerView: View {
 
                 Button {
                     np.command("playpause")
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        if lock.isLocked { lock.applyLockScreenWallpaper() }
-                    }
                 } label: {
                     Image(systemName: np.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 18, weight: .bold))
@@ -925,9 +654,6 @@ struct LockScreenPlayerView: View {
 
                 Button {
                     np.command("next track")
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        if lock.isLocked { lock.applyLockScreenWallpaper() }
-                    }
                 } label: {
                     Image(systemName: "forward.fill")
                         .font(.system(size: 15))
