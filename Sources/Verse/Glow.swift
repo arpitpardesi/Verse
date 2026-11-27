@@ -268,22 +268,19 @@ enum GlowRenderer {
 
         switch style {
         case "rim":
-            let path = Path(roundedRect: rect, cornerRadius: 24)
-            let speed = 70.0 + 40.0 * smp.level
+            let path = Path(roundedRect: rect.insetBy(dx: 4, dy: 4), cornerRadius: 26)
+            let speed = 40.0 + 30.0 * smp.level
             let angle = (t * speed).truncatingRemainder(dividingBy: 360.0)
-
-            // Background ambient resting rim
-            c.stroke(path, with: .color(col(0).opacity(0.18 * power)), lineWidth: w * 0.8)
 
             // Dynamic circulating gradient wave
             let rimColors = [
-                col(0).opacity(0.1),
-                col(1).opacity(0.35),
+                col(0).opacity(0.20),
+                col(1).opacity(0.55),
+                Color.white.opacity(0.98), // Leading radiant head
                 col(2).opacity(0.85),
-                Color.white.opacity(0.98), // Leading comet head of the wave
-                col(0).opacity(0.95),
-                col(1).opacity(0.35),
-                col(0).opacity(0.1)
+                col(0).opacity(0.60),
+                col(1).opacity(0.30),
+                col(0).opacity(0.20)
             ]
             let conic = GraphicsContext.Shading.conicGradient(
                 Gradient(colors: rimColors),
@@ -291,16 +288,22 @@ enum GlowRenderer {
                 angle: .degrees(angle)
             )
 
-            // Multi-tier bloom layers on the rim (simplified to single tier on Low Power Mode)
-            let rimWidths: [CGFloat] = [w * (1.0 + 0.9 * CGFloat(pulse)), w * (2.4 + 1.2 * CGFloat(pulse)), w * (4.5 + 2.0 * CGFloat(pulse))]
-            let rimOpacities: [Double] = [min(1.0, power * 1.4), min(0.7, power * 0.55), min(0.4, power * 0.28)]
-            let tierCount = PowerOptimizer.shared.isLowPowerMode ? 1 : 3
+            // 1. Deep atmospheric outer bloom
+            c.drawLayer { l in
+                l.opacity = min(0.65, power * 0.70)
+                l.stroke(path, with: conic, lineWidth: w * (3.8 + 1.8 * CGFloat(pulse)))
+            }
 
-            for k in 0..<tierCount {
-                c.drawLayer { l in
-                    l.opacity = rimOpacities[k]
-                    l.stroke(path, with: conic, lineWidth: rimWidths[k])
-                }
+            // 2. Focused vibrant mid aura
+            c.drawLayer { l in
+                l.opacity = min(0.85, power * 0.95)
+                l.stroke(path, with: conic, lineWidth: w * (1.8 + 0.8 * CGFloat(pulse)))
+            }
+
+            // 3. Crisp radiant core edge line
+            c.drawLayer { l in
+                l.opacity = min(1.0, power * 1.35)
+                l.stroke(path, with: .color(Color.white.opacity(0.95)), lineWidth: max(1.6, w * 0.45))
             }
 
         case "ripple":
@@ -363,19 +366,25 @@ enum GlowRenderer {
             }
 
         default: // border
-            let path = Path(roundedRect: rect, cornerRadius: 22)
-            let grad = GraphicsContext.Shading.conicGradient(Gradient(colors: cols + [cols[0]]),
-                                                             center: CGPoint(x: size.width / 2, y: size.height / 2),
-                                                             angle: .degrees(t * 40))
-            let widths: [Double] = [1, 2.6, 4.2, 5.8]
-            let alphas: [Double] = [0.9, 0.35, 0.18, 0.09]
-            for k in 0..<4 {
-                let lw = CGFloat(width * widths[k] * (1 + 0.8 * pulse))
-                let op = min(1, power * alphas[k] * 1.3)
-                c.drawLayer { l in
-                    l.opacity = op
-                    l.stroke(path, with: grad, lineWidth: lw)
-                }
+            let path = Path(roundedRect: rect.insetBy(dx: 4, dy: 4), cornerRadius: 26)
+            let grad = GraphicsContext.Shading.conicGradient(
+                Gradient(colors: cols + [cols[0]]),
+                center: CGPoint(x: size.width / 2, y: size.height / 2),
+                angle: .degrees(t * 35)
+            )
+
+            // Multi-tier luminous edge glow (atmospheric outer bloom, mid aura, crisp core)
+            c.drawLayer { l in
+                l.opacity = min(0.60, power * 0.65)
+                l.stroke(path, with: grad, lineWidth: CGFloat(width) * (3.6 + 1.6 * CGFloat(pulse)))
+            }
+            c.drawLayer { l in
+                l.opacity = min(0.85, power * 0.90)
+                l.stroke(path, with: grad, lineWidth: CGFloat(width) * (1.6 + 0.8 * CGFloat(pulse)))
+            }
+            c.drawLayer { l in
+                l.opacity = min(1.0, power * 1.30)
+                l.stroke(path, with: .color(Color.white.opacity(0.92)), lineWidth: max(1.5, CGFloat(width) * 0.40))
             }
         }
     }

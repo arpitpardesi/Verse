@@ -304,6 +304,8 @@ struct LockScreenTab: View {
     @AppStorage("lockScreenEnabled") private var lockScreenEnabled = true
     @AppStorage("lockScreenLayout") private var lockScreenLayout = "fullscreen"
     @AppStorage("lockScreenTheme") private var lockScreenTheme = "stars"
+    @AppStorage("lockScreenEdgeLight") private var lockScreenEdgeLight = true
+    @AppStorage("lockScreenBackground") private var lockScreenBackground = "transparent"
     @ObservedObject private var lock = LockScreenController.shared
     @ObservedObject private var faceUnlock = FaceUnlockManager.shared
     @State private var passwordInput: String = ""
@@ -335,7 +337,23 @@ struct LockScreenTab: View {
                         }
                     }
 
-                    Text("Tip: You can also switch themes and toggle fullscreen live directly on the lock screen using the floating theme selector capsule.")
+                    Toggle("Show Edge Light on Lock Screen", isOn: $lockScreenEdgeLight)
+                        .onChange(of: lockScreenEdgeLight) { _, val in
+                            lock.edgeLightEnabled = val
+                        }
+
+                    Picker("Background Style", selection: $lockScreenBackground) {
+                        ForEach(LockScreenController.LockScreenBackgroundMode.allCases) { bg in
+                            Text(bg.title).tag(bg.rawValue)
+                        }
+                    }
+                    .onChange(of: lockScreenBackground) { _, val in
+                        if let bg = LockScreenController.LockScreenBackgroundMode(rawValue: val) {
+                            lock.backgroundMode = bg
+                        }
+                    }
+
+                    Text("Tip: You can also switch themes, toggle edge light, and toggle fullscreen live directly on the lock screen using the floating controls.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
