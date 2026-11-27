@@ -14,7 +14,7 @@ private func notify_register_dispatch(
 private func notify_cancel(_ token: Int32) -> UInt32
 
 /// Lock Screen integration matching Needle:
-/// Displays an interactive record player, artwork, or live lyrics under the macOS lock screen clock.
+/// Renders an interactive record player, artwork, or lyrics composition under the macOS lock screen clock.
 @MainActor
 final class LockScreenController: ObservableObject {
     static let shared = LockScreenController()
@@ -25,9 +25,11 @@ final class LockScreenController: ObservableObject {
 
     private var lockPanel: NSPanel?
     private var bag = Set<AnyCancellable>()
-    private var lockReorderTimer: Timer?
     private var heartbeatTimer: Timer?
     private var notifyTokens: [Int32] = []
+    private var originalWallpaperURL: URL?
+    private let savedWallpaperKey = "verseSavedOriginalWallpaperURL"
+    private var isRenderingWallpaper = false
 
     enum LockDisplayMode: String, CaseIterable {
         case record = "turntable"
@@ -70,27 +72,39 @@ final class LockScreenController: ObservableObject {
         self.mode = LockDisplayMode(rawValue: savedStyle) ?? .record
         self.isLocked = Self.isSystemLocked
 
+        restoreOriginalWallpaperIfSaved()
         setupSystemObservers()
 
         // React to playback changes
         NowPlaying.shared.$track
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.updatePanelVisibility() }
+            .sink { [weak self] _ in
+                guard let self else { return }
+                if self.isLocked { self.applyLockScreenWallpaper() }
+                if self.isPreviewing { self.updatePanelVisibility() }
+            }
             .store(in: &bag)
 
         NowPlaying.shared.$isPlaying
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.updatePanelVisibility() }
+            .sink { [weak self] _ in
+                guard let self else { return }
+                if self.isLocked { self.applyLockScreenWallpaper() }
+                if self.isPreviewing { self.updatePanelVisibility() }
+            }
             .store(in: &bag)
 
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.updatePanelVisibility() }
+            .sink { [weak self] _ in
+                guard let self else { return }
+                if self.isLocked { self.applyLockScreenWallpaper() }
+                self.updatePanelVisibility()
+            }
             .store(in: &bag)
 
         if isLocked {
-            updatePanelVisibility()
-            startLockReorderTimer()
+            applyLockScreenWallpaper()
         }
     }
 
@@ -137,10 +151,6 @@ final class LockScreenController: ObservableObject {
                         name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
         wnc.addObserver(self, selector: #selector(handleWorkspaceSessionBecomeActive(_:)),
                         name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
-        wnc.addObserver(self, selector: #selector(handleScreensDidSleep(_:)),
-                        name: NSWorkspace.screensDidSleepNotification, object: nil)
-        wnc.addObserver(self, selector: #selector(handleScreensDidWake(_:)),
-                        name: NSWorkspace.screensDidWakeNotification, object: nil)
 
         // 4. Continuous heartbeat timer to guarantee transitions are never missed
         setupHeartbeat()
@@ -156,8 +166,6 @@ final class LockScreenController: ObservableObject {
                     self.handleScreenLocked()
                 } else if !systemLocked && self.isLocked {
                     self.handleScreenUnlocked()
-                } else if self.isLocked && self.shouldShow {
-                    self.lockPanel?.orderFrontRegardless()
                 }
             }
         }
@@ -173,19 +181,6 @@ final class LockScreenController: ObservableObject {
     @objc func handleWorkspaceSessionBecomeActive(_ notification: Notification? = nil) {
         if !Self.isSystemLocked {
             handleScreenUnlocked()
-        } else {
-            updatePanelVisibility()
-            lockPanel?.orderFrontRegardless()
-        }
-    }
-
-    @objc func handleScreensDidSleep(_ notification: Notification? = nil) {
-        // Display asleep during lock
-    }
-
-    @objc func handleScreensDidWake(_ notification: Notification? = nil) {
-        if Self.isSystemLocked || isLocked {
-            handleScreenLocked()
         }
     }
 
@@ -198,63 +193,23 @@ final class LockScreenController: ObservableObject {
     }
 
     func handleScreenLocked() {
-        guard !isLocked else {
-            updatePanelVisibility()
-            lockPanel?.orderFrontRegardless()
-            return
-        }
+        guard !isLocked else { return }
         isLocked = true
-        updatePanelVisibility()
-        startLockReorderTimer()
+        applyLockScreenWallpaper()
     }
 
     func handleScreenUnlocked() {
         guard isLocked else { return }
         isLocked = false
-        stopLockReorderTimer()
+        restoreOriginalWallpaper()
         if !isPreviewing {
             lockPanel?.orderOut(nil)
         }
     }
 
-    private func startLockReorderTimer() {
-        stopLockReorderTimer()
-
-        // Rapid burst of re-assertions to stay in front of loginwindow/screensaver layer
-        for delay in [0.03, 0.1, 0.25, 0.5, 0.9, 1.4, 2.0, 3.0] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self = self, self.isLocked else { return }
-                self.updatePanelVisibility()
-                self.lockPanel?.orderFrontRegardless()
-            }
-        }
-
-        let t = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self = self else { return }
-                if !Self.isSystemLocked && self.isLocked {
-                    self.handleScreenUnlocked()
-                    return
-                }
-                guard self.isLocked else { return }
-                self.lockPanel?.orderFrontRegardless()
-            }
-        }
-        t.tolerance = 0.3
-        RunLoop.main.add(t, forMode: .common)
-        lockReorderTimer = t
-    }
-
-    private func stopLockReorderTimer() {
-        lockReorderTimer?.invalidate()
-        lockReorderTimer = nil
-    }
-
     func lockScreenImmediately() {
-        // Prepare panel state immediately before display server transitions
         handleScreenLocked()
 
-        // Try SACLockScreenImmediate dynamically from login.framework
         if let handle = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY) {
             defer { dlclose(handle) }
             typealias LockFunc = @convention(c) () -> Int32
@@ -264,7 +219,6 @@ final class LockScreenController: ObservableObject {
                 return
             }
         }
-        // Fallback: keystroke Command-Control-Q via System Events
         let script = "tell application \"System Events\" to keystroke \"q\" using {command down, control down}"
         NSAppleScript(source: script)?.executeAndReturnError(nil)
     }
@@ -274,24 +228,104 @@ final class LockScreenController: ObservableObject {
         updatePanelVisibility()
     }
 
-    var shouldShow: Bool {
-        let enabled = UserDefaults.standard.object(forKey: "lockScreenEnabled") as? Bool ?? true
-        return enabled && (isLocked || isPreviewing)
+    // MARK: - Needle-Style Lock Screen Wallpaper Composition
+
+    private var primaryScreen: NSScreen? {
+        NSScreen.screens.first(where: { $0.frame.origin == .zero }) ?? NSScreen.main ?? NSScreen.screens.first
     }
 
+    func applyLockScreenWallpaper() {
+        let enabled = UserDefaults.standard.object(forKey: "lockScreenEnabled") as? Bool ?? true
+        guard enabled, !isRenderingWallpaper else { return }
+        guard let screen = primaryScreen else { return }
+
+        // Save original wallpaper URL if not already captured
+        if originalWallpaperURL == nil {
+            if let currentURL = NSWorkspace.shared.desktopImageURL(for: screen) {
+                // Ensure we don't save our own generated lock wallpaper as the original
+                if !currentURL.path.contains("LockWallpapers/lock_wallpaper") {
+                    originalWallpaperURL = currentURL
+                    UserDefaults.standard.set(currentURL.absoluteString, forKey: savedWallpaperKey)
+                }
+            }
+        }
+
+        let sf = screen.frame
+        let baseImage = originalWallpaperURL.flatMap { NSImage(contentsOf: $0) }
+        let np = NowPlaying.shared
+
+        isRenderingWallpaper = true
+
+        let composition = LockWallpaperCompositionView(
+            baseImage: baseImage,
+            screenSize: sf.size,
+            mode: mode,
+            track: np.track,
+            artwork: np.artwork,
+            isPlaying: np.isPlaying,
+            colors: np.colors
+        )
+
+        let renderer = ImageRenderer(content: composition)
+        renderer.scale = 2.0 // Render at Retina 2x fidelity
+
+        guard let renderedImage = renderer.nsImage else {
+            isRenderingWallpaper = false
+            return
+        }
+
+        let dir = supportDir().appendingPathComponent("LockWallpapers")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let fileURL = dir.appendingPathComponent("lock_wallpaper.png")
+
+        if let tiff = renderedImage.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let data = rep.representation(using: .png, properties: [:]) {
+            try? data.write(to: fileURL)
+
+            do {
+                try NSWorkspace.shared.setDesktopImageURL(fileURL, for: screen, options: [:])
+            } catch {
+                print("LockScreenController: failed to set wallpaper: \(error)")
+            }
+        }
+
+        isRenderingWallpaper = false
+    }
+
+    func restoreOriginalWallpaper() {
+        guard let screen = primaryScreen else { return }
+        let targetURL = originalWallpaperURL ?? (UserDefaults.standard.string(forKey: savedWallpaperKey).flatMap { URL(string: $0) })
+        guard let url = targetURL else { return }
+
+        do {
+            try NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
+        } catch {
+            print("LockScreenController: failed to restore wallpaper: \(error)")
+        }
+
+        originalWallpaperURL = nil
+        UserDefaults.standard.removeObject(forKey: savedWallpaperKey)
+    }
+
+    func restoreOriginalWallpaperIfSaved() {
+        if let savedStr = UserDefaults.standard.string(forKey: savedWallpaperKey),
+           let url = URL(string: savedStr),
+           let screen = primaryScreen {
+            try? NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
+            UserDefaults.standard.removeObject(forKey: savedWallpaperKey)
+        }
+    }
+
+    // MARK: - Desktop Preview Panel
+
     func updatePanelVisibility() {
-        guard shouldShow else {
+        guard isPreviewing else {
             lockPanel?.orderOut(nil)
             return
         }
 
-        // Target primary display (origin == .zero has the lock screen clock and login UI)
-        guard let screen = NSScreen.screens.first(where: { $0.frame.origin == .zero })
-                ?? NSScreen.main
-                ?? NSScreen.screens.first else { return }
-
-        // Window level specifically tailored for screenSaver / lock screen surface: level 1001
-        let targetLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)) + 1)
+        guard let screen = primaryScreen else { return }
 
         if lockPanel == nil {
             let p = NSPanel(
@@ -303,31 +337,24 @@ final class LockScreenController: ObservableObject {
             p.isOpaque = false
             p.backgroundColor = .clear
             p.hasShadow = false
-            // CRITICAL: WindowServer permission to show at loginwindow/lockscreen
-            p.canBecomeVisibleWithoutLogin = true
-            p.level = targetLevel
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+            p.level = .floating
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             p.sharingType = .none
             p.hidesOnDeactivate = false
             p.canHide = false
-            p.isMovable = false
-            p.isMovableByWindowBackground = false
+            p.isMovable = true
+            p.isMovableByWindowBackground = true
             p.isReleasedWhenClosed = false
             p.isExcludedFromWindowsMenu = true
-            p.ignoresMouseEvents = false
 
             let host = NSHostingView(rootView: LockScreenPlayerView())
             p.contentView = host
             lockPanel = p
-        } else {
-            lockPanel?.canBecomeVisibleWithoutLogin = true
-            lockPanel?.level = targetLevel
         }
 
         let sf = screen.frame
         let w: CGFloat = 380
         let h: CGFloat = 460
-        // Positioned neatly between the lock screen clock and user login avatar
         let y = max(80, sf.midY - h / 2 + 25)
         let frame = NSRect(x: sf.midX - w / 2, y: y, width: w, height: h)
 
@@ -343,10 +370,216 @@ final class LockScreenController: ObservableObject {
             case .lyrics: mode = .record
             }
         }
+        if isLocked {
+            applyLockScreenWallpaper()
+        }
     }
 }
 
-/// Interactive Lock Screen view: clicking flips between Vinyl, Artwork, and Synced Lyrics.
+// MARK: - Needle-Style Lock Screen Wallpaper Composition
+
+struct LockWallpaperCompositionView: View {
+    let baseImage: NSImage?
+    let screenSize: CGSize
+    let mode: LockScreenController.LockDisplayMode
+    let track: Track?
+    let artwork: NSImage?
+    let isPlaying: Bool
+    let colors: [Color]
+
+    var tint: Color { colors.first ?? .pink }
+
+    var body: some View {
+        ZStack {
+            // 1. Base Wallpaper Background
+            if let img = baseImage {
+                Image(nsImage: img)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: screenSize.width, height: screenSize.height)
+                    .clipped()
+            } else {
+                Color.black
+            }
+
+            // Subtle dark focus vignette behind player area for high readability
+            RadialGradient(
+                colors: [Color.black.opacity(0.38), Color.clear],
+                center: .center,
+                startRadius: 60,
+                endRadius: 380
+            )
+            .frame(width: screenSize.width, height: screenSize.height)
+
+            // 2. The Lock Screen Player Widget (positioned directly under macOS clock)
+            VStack(spacing: 12) {
+                // Interactive / Visual Display
+                switch mode {
+                case .record:
+                    VStack(spacing: 8) {
+                        ZStack {
+                            // Frosted glass turntable deck
+                            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                .fill(Color.black.opacity(0.52))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                        .stroke(Color.white.opacity(0.20), lineWidth: 1)
+                                )
+                                .frame(width: 270, height: 240)
+
+                            // Vinyl
+                            StaticRecordView(artwork: artwork, tint: tint, size: 205)
+                                .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
+
+                            // Tonearm resting on record
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color(white: 0.95), Color(white: 0.7)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                                .frame(width: 5, height: 120)
+                                .rotationEffect(.degrees(isPlaying ? 23 : 5), anchor: .top)
+                                .offset(x: 95, y: -55)
+                                .shadow(color: .black.opacity(0.4), radius: 4, x: 2, y: 2)
+
+                            // Tonearm pivot
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [Color(white: 0.85), Color(white: 0.4)],
+                                        center: .center,
+                                        startRadius: 0,
+                                        endRadius: 10
+                                    )
+                                )
+                                .frame(width: 18, height: 18)
+                                .offset(x: 95, y: -112)
+                        }
+                        .frame(width: 270, height: 240)
+                        .shadow(color: .black.opacity(0.5), radius: 24, y: 10)
+                    }
+
+                case .artwork:
+                    VStack(spacing: 8) {
+                        if let art = artwork {
+                            Image(nsImage: art)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 240, height: 240)
+                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                        .stroke(Color.white.opacity(0.20), lineWidth: 1)
+                                )
+                                .shadow(color: tint.opacity(0.45), radius: 28, y: 8)
+                                .shadow(color: .black.opacity(0.5), radius: 16, y: 8)
+                        } else {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .fill(tint.opacity(0.8))
+                                .frame(width: 240, height: 240)
+                                .overlay(
+                                    Image(systemName: "music.note")
+                                        .font(.system(size: 60))
+                                        .foregroundStyle(.white)
+                                )
+                        }
+                    }
+
+                case .lyrics:
+                    VStack(spacing: 8) {
+                        VStack(spacing: 10) {
+                            Text(track?.title ?? "Enjoying the Music")
+                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .multilineTextAlignment(.center)
+                                .shadow(color: tint.opacity(0.7), radius: 8)
+
+                            Text(track?.artist ?? "Verse Music Player")
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.65))
+                        }
+                        .padding(24)
+                        .frame(width: 310, height: 240)
+                        .background(Color.black.opacity(0.52), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .stroke(Color.white.opacity(0.20), lineWidth: 1)
+                        )
+                        .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
+                    }
+                }
+
+                // Track title & artist
+                VStack(spacing: 2) {
+                    Text(track?.title ?? "Nothing Playing")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text(track?.artist ?? "Open Spotify or Apple Music")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(1)
+                }
+                .shadow(color: .black.opacity(0.85), radius: 8)
+
+                // Playback capsule
+                HStack(spacing: 24) {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white.opacity(0.85))
+
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
+                        .background(tint.opacity(0.85), in: Circle())
+                        .shadow(color: tint.opacity(0.5), radius: 6)
+
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 6)
+                .background(Color.black.opacity(0.45), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.20), lineWidth: 0.8))
+                .shadow(color: .black.opacity(0.4), radius: 8)
+            }
+            // Positioned at midX and vertically centered in the sweet spot under the lock screen clock
+            .position(x: screenSize.width / 2, y: screenSize.height * 0.46)
+        }
+        .frame(width: screenSize.width, height: screenSize.height)
+    }
+}
+
+struct StaticRecordView: View {
+    let artwork: NSImage?
+    let tint: Color
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            Circle().fill(RadialGradient(colors: [Color(white: 0.16), .black], center: .center, startRadius: 0, endRadius: size / 2))
+            ForEach(0..<7, id: \.self) { i in
+                Circle().stroke(Color.white.opacity(0.06), lineWidth: 1).padding(size * (0.04 + 0.05 * CGFloat(i)))
+            }
+            if let a = artwork {
+                Image(nsImage: a).resizable().scaledToFill().frame(width: size * 0.38, height: size * 0.38).clipShape(Circle())
+            } else {
+                Circle().fill(tint).frame(width: size * 0.38, height: size * 0.38)
+            }
+            Circle().fill(Color.black).frame(width: size * 0.04, height: size * 0.04)
+            Circle().fill(AngularGradient(colors: [.clear, .white.opacity(0.14), .clear, .white.opacity(0.14), .clear], center: .center))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// MARK: - Interactive Desktop Preview Player
+
 struct LockScreenPlayerView: View {
     @ObservedObject var lock = LockScreenController.shared
     @ObservedObject var np = NowPlaying.shared
@@ -358,18 +591,16 @@ struct LockScreenPlayerView: View {
         VStack(spacing: 12) {
             // Top Bar: Preview pill & Mode Switcher
             HStack {
-                if lock.isPreviewing {
-                    HStack(spacing: 6) {
-                        Circle().fill(Color.green).frame(width: 6, height: 6)
-                        Text("Desktop Preview")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                HStack(spacing: 6) {
+                    Circle().fill(Color.green).frame(width: 6, height: 6)
+                    Text("Desktop Preview")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
 
                 Spacer()
 
@@ -394,17 +625,15 @@ struct LockScreenPlayerView: View {
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.8))
 
-                if lock.isPreviewing {
-                    Button {
-                        lock.togglePreview()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(.white.opacity(0.55))
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.leading, 4)
+                Button {
+                    lock.togglePreview()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.white.opacity(0.55))
                 }
+                .buttonStyle(.plain)
+                .padding(.leading, 4)
             }
             .frame(width: 320)
 

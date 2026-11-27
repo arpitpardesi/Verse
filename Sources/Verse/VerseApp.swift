@@ -69,7 +69,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         layout()
     }
 
-    func applicationWillTerminate(_ n: Notification) { Diary.shared.save() }
+    func applicationWillTerminate(_ n: Notification) {
+        Diary.shared.save()
+        LockScreenController.shared.restoreOriginalWallpaper()
+    }
 
     func makePanel<V: View>(_ view: V, level: NSWindow.Level, ignoresMouse: Bool = false) -> NSPanel {
         let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
