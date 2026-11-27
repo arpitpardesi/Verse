@@ -302,7 +302,8 @@ struct IslandTab: View {
 
 struct LockScreenTab: View {
     @AppStorage("lockScreenEnabled") private var lockScreenEnabled = true
-    @AppStorage("lockScreenStyle") private var lockScreenStyle = "turntable"
+    @AppStorage("lockScreenLayout") private var lockScreenLayout = "fullscreen"
+    @AppStorage("lockScreenTheme") private var lockScreenTheme = "stars"
     @ObservedObject private var lock = LockScreenController.shared
     @ObservedObject private var faceUnlock = FaceUnlockManager.shared
     @State private var passwordInput: String = ""
@@ -312,16 +313,31 @@ struct LockScreenTab: View {
             Section("Lock Screen Player") {
                 Toggle("Show album player on Lock Screen", isOn: $lockScreenEnabled)
                 if lockScreenEnabled {
-                    Picker("Player Style", selection: $lockScreenStyle) {
-                        Text("Turntable (Rotating Vinyl)").tag("turntable")
-                        Text("High-Res Artwork").tag("artwork")
-                        Text("Live Synced Lyrics").tag("lyrics")
+                    Picker("Layout Mode", selection: $lockScreenLayout) {
+                        Text("Full Screen (Immersive Canvas)").tag("fullscreen")
+                        Text("Compact Card (Center Widget)").tag("compact")
                     }
-                    .onChange(of: lockScreenStyle) { _, val in
-                        if let mode = LockScreenController.LockDisplayMode(rawValue: val) {
-                            lock.mode = mode
+                    .onChange(of: lockScreenLayout) { _, val in
+                        if let lay = LockScreenController.LockLayout(rawValue: val) {
+                            lock.layout = lay
+                            lock.updatePanelVisibility()
                         }
                     }
+
+                    Picker("Lyric Theme", selection: $lockScreenTheme) {
+                        ForEach(LockScreenController.LockTheme.allCases) { th in
+                            Text(th.title).tag(th.rawValue)
+                        }
+                    }
+                    .onChange(of: lockScreenTheme) { _, val in
+                        if let th = LockScreenController.LockTheme(rawValue: val) {
+                            lock.theme = th
+                        }
+                    }
+
+                    Text("Tip: You can also switch themes and toggle fullscreen live directly on the lock screen using the floating theme selector capsule.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
 
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 12) {
@@ -346,7 +362,7 @@ struct LockScreenTab: View {
                                 .font(.caption)
                                 .foregroundStyle(Color.accentColor)
                         } else {
-                            Text("Click 'Preview on Desktop' to interact with the widget right now, or 'Lock Mac to Test' to lock your Mac and see it under the clock.")
+                            Text("Click 'Preview on Desktop' to interact with the full-screen canvas right now, or 'Lock Mac to Test' to lock your Mac and see it live.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
