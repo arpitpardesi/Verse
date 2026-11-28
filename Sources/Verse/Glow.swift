@@ -269,19 +269,21 @@ enum GlowRenderer {
 
         switch style {
         case "rim":
-            let path = Path(roundedRect: rect.insetBy(dx: 4, dy: 4), cornerRadius: 26)
+            // Circulating radiant ambient bloom around screen perimeter (no hard stroke/box)
             let speed = 40.0 + 30.0 * smp.level
             let angle = (t * speed).truncatingRemainder(dividingBy: 360.0)
+            let reach = max(42.0, w * (5.0 + 2.5 * CGFloat(pulse)))
+            let alpha = min(0.92, power * 0.95)
 
-            // Dynamic circulating gradient wave
+            // Dynamic circulating gradient
             let rimColors = [
-                col(0).opacity(0.15),
-                col(1).opacity(0.45),
-                Color.white.opacity(0.98), // Leading radiant head
-                col(2).opacity(0.85),
-                col(0).opacity(0.50),
-                col(1).opacity(0.25),
-                col(0).opacity(0.15)
+                col(0).opacity(0.12),
+                col(1).opacity(0.40),
+                Color.white.opacity(0.95), // Leading radiant head
+                col(2).opacity(0.80),
+                col(0).opacity(0.45),
+                col(1).opacity(0.20),
+                col(0).opacity(0.12)
             ]
             let conic = GraphicsContext.Shading.conicGradient(
                 Gradient(colors: rimColors),
@@ -289,25 +291,25 @@ enum GlowRenderer {
                 angle: .degrees(angle)
             )
 
-            // 1. Deep velvety atmospheric outer bloom (smooth Ambilight bleed)
+            // Soft perimeter ambient glow bleed (Ambilight style, borderless)
             c.drawLayer { l in
                 l.addFilter(.blur(radius: max(32.0, w * 4.5)))
-                l.opacity = min(0.85, power * 0.90)
-                l.stroke(path, with: conic, lineWidth: max(48.0, w * (5.5 + 2.5 * CGFloat(pulse))))
+                l.opacity = min(0.88, alpha)
+                // Draw 4 edge bleeds shaded by the dynamic conic wave
+                l.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: reach * 1.3)), with: conic)
+                l.fill(Path(CGRect(x: 0, y: size.height - reach * 1.3, width: size.width, height: reach * 1.3)), with: conic)
+                l.fill(Path(CGRect(x: 0, y: 0, width: reach * 1.3, height: size.height)), with: conic)
+                l.fill(Path(CGRect(x: size.width - reach * 1.3, y: 0, width: reach * 1.3, height: size.height)), with: conic)
             }
 
-            // 2. Focused vibrant mid aura
+            // Focused inner ambient bloom
             c.drawLayer { l in
-                l.addFilter(.blur(radius: max(12.0, w * 1.8)))
-                l.opacity = min(0.92, power * 1.10)
-                l.stroke(path, with: conic, lineWidth: max(18.0, w * (2.2 + 1.0 * CGFloat(pulse))))
-            }
-
-            // 3. Inner soft luster
-            c.drawLayer { l in
-                l.addFilter(.blur(radius: 2.5))
-                l.opacity = min(0.95, power * 1.30)
-                l.stroke(path, with: .color(Color.white.opacity(0.85)), lineWidth: max(2.5, w * 0.45))
+                l.addFilter(.blur(radius: max(14.0, w * 2.0)))
+                l.opacity = min(0.75, alpha * 0.85)
+                l.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: reach * 0.7)), with: conic)
+                l.fill(Path(CGRect(x: 0, y: size.height - reach * 0.7, width: size.width, height: reach * 0.7)), with: conic)
+                l.fill(Path(CGRect(x: 0, y: 0, width: reach * 0.7, height: size.height)), with: conic)
+                l.fill(Path(CGRect(x: size.width - reach * 0.7, y: 0, width: reach * 0.7, height: size.height)), with: conic)
             }
 
         case "ripple":
@@ -369,30 +371,121 @@ enum GlowRenderer {
                                                 endPoint: CGPoint(x: 0, y: size.height - h * 1.1)))
             }
 
-        default: // border
-            let path = Path(roundedRect: rect.insetBy(dx: 4, dy: 4), cornerRadius: 26)
-            let grad = GraphicsContext.Shading.conicGradient(
-                Gradient(colors: cols + [cols[0]]),
-                center: CGPoint(x: size.width / 2, y: size.height / 2),
-                angle: .degrees(t * 35)
-            )
+        default: // border - Pure borderless atmospheric screen glow (Ambilight)
+            // No stroke paths, no boxes, no visible borders: soft perimeter light bloom radiating inward.
+            let reach = max(45.0, CGFloat(width) * (5.5 + 2.5 * CGFloat(pulse)))
+            let alpha = min(0.90, power * 0.92)
 
-            // Multi-tier luminous edge glow (deep atmospheric outer bloom, mid aura, crisp radiant core)
+            let c0 = col(0)
+            let c1 = col(1)
+            let c2 = col(2)
+
+            // 1. Deep atmospheric outer bloom from all 4 edges
             c.drawLayer { l in
-                l.addFilter(.blur(radius: max(34.0, CGFloat(width) * 4.6)))
-                l.opacity = min(0.85, power * 0.88)
-                l.stroke(path, with: grad, lineWidth: max(50.0, CGFloat(width) * (5.6 + 2.6 * CGFloat(pulse))))
+                l.addFilter(.blur(radius: max(32.0, CGFloat(width) * 4.2)))
+                l.opacity = min(0.88, alpha)
+
+                // Top edge bleed
+                l.fill(
+                    Path(CGRect(x: 0, y: 0, width: size.width, height: reach * 1.4)),
+                    with: .linearGradient(
+                        Gradient(colors: [c0.opacity(0.85), c1.opacity(0.35), Color.clear]),
+                        startPoint: CGPoint(x: size.width * 0.5, y: 0),
+                        endPoint: CGPoint(x: size.width * 0.5, y: reach * 1.4)
+                    )
+                )
+
+                // Bottom edge bleed
+                l.fill(
+                    Path(CGRect(x: 0, y: size.height - reach * 1.4, width: size.width, height: reach * 1.4)),
+                    with: .linearGradient(
+                        Gradient(colors: [Color.clear, c2.opacity(0.35), c0.opacity(0.85)]),
+                        startPoint: CGPoint(x: size.width * 0.5, y: size.height - reach * 1.4),
+                        endPoint: CGPoint(x: size.width * 0.5, y: size.height)
+                    )
+                )
+
+                // Left edge bleed
+                l.fill(
+                    Path(CGRect(x: 0, y: 0, width: reach * 1.4, height: size.height)),
+                    with: .linearGradient(
+                        Gradient(colors: [c1.opacity(0.85), c0.opacity(0.35), Color.clear]),
+                        startPoint: CGPoint(x: 0, y: size.height * 0.5),
+                        endPoint: CGPoint(x: reach * 1.4, y: size.height * 0.5)
+                    )
+                )
+
+                // Right edge bleed
+                l.fill(
+                    Path(CGRect(x: size.width - reach * 1.4, y: 0, width: reach * 1.4, height: size.height)),
+                    with: .linearGradient(
+                        Gradient(colors: [Color.clear, c1.opacity(0.35), c2.opacity(0.85)]),
+                        startPoint: CGPoint(x: size.width - reach * 1.4, y: size.height * 0.5),
+                        endPoint: CGPoint(x: size.width, y: size.height * 0.5)
+                    )
+                )
             }
+
+            // 2. Focused mid-depth ambient glow
             c.drawLayer { l in
-                l.addFilter(.blur(radius: max(13.0, CGFloat(width) * 1.9)))
-                l.opacity = min(0.92, power * 1.10)
-                l.stroke(path, with: grad, lineWidth: max(19.0, CGFloat(width) * (2.2 + 1.1 * CGFloat(pulse))))
+                l.addFilter(.blur(radius: max(14.0, CGFloat(width) * 1.9)))
+                l.opacity = min(0.78, alpha * 0.85)
+
+                l.fill(
+                    Path(CGRect(x: 0, y: 0, width: size.width, height: reach * 0.65)),
+                    with: .linearGradient(
+                        Gradient(colors: [Color.white.opacity(0.65), c0.opacity(0.40), Color.clear]),
+                        startPoint: CGPoint(x: size.width * 0.5, y: 0),
+                        endPoint: CGPoint(x: size.width * 0.5, y: reach * 0.65)
+                    )
+                )
+                l.fill(
+                    Path(CGRect(x: 0, y: size.height - reach * 0.65, width: size.width, height: reach * 0.65)),
+                    with: .linearGradient(
+                        Gradient(colors: [Color.clear, c2.opacity(0.40), Color.white.opacity(0.65)]),
+                        startPoint: CGPoint(x: size.width * 0.5, y: size.height - reach * 0.65),
+                        endPoint: CGPoint(x: size.width * 0.5, y: size.height)
+                    )
+                )
+                l.fill(
+                    Path(CGRect(x: 0, y: 0, width: reach * 0.65, height: size.height)),
+                    with: .linearGradient(
+                        Gradient(colors: [Color.white.opacity(0.65), c1.opacity(0.40), Color.clear]),
+                        startPoint: CGPoint(x: 0, y: size.height * 0.5),
+                        endPoint: CGPoint(x: reach * 0.65, y: size.height * 0.5)
+                    )
+                )
+                l.fill(
+                    Path(CGRect(x: size.width - reach * 0.65, y: 0, width: reach * 0.65, height: size.height)),
+                    with: .linearGradient(
+                        Gradient(colors: [Color.clear, c1.opacity(0.40), Color.white.opacity(0.65)]),
+                        startPoint: CGPoint(x: size.width - reach * 0.65, y: size.height * 0.5),
+                        endPoint: CGPoint(x: size.width, y: size.height * 0.5)
+                    )
+                )
             }
-            // 3. Inner soft luster
-            c.drawLayer { l in
-                l.addFilter(.blur(radius: 2.5))
-                l.opacity = min(0.95, power * 1.30)
-                l.stroke(path, with: .color(Color.white.opacity(0.85)), lineWidth: max(2.5, CGFloat(width) * 0.45))
+
+            // 3. Four corner soft radial bleeds
+            let cornerR = reach * 1.8
+            let cornerPts: [(CGPoint, Color)] = [
+                (CGPoint.zero, c0),
+                (CGPoint(x: size.width, y: 0), c1),
+                (CGPoint(x: 0, y: size.height), c1),
+                (CGPoint(x: size.width, y: size.height), c2)
+            ]
+            for (pt, colr) in cornerPts {
+                c.drawLayer { l in
+                    l.addFilter(.blur(radius: max(26.0, CGFloat(width) * 3.5)))
+                    l.fill(
+                        Path(ellipseIn: CGRect(x: pt.x - cornerR, y: pt.y - cornerR, width: cornerR * 2, height: cornerR * 2)),
+                        with: .radialGradient(
+                            Gradient(colors: [colr.opacity(alpha * 0.75), Color.clear]),
+                            center: pt,
+                            startRadius: 0,
+                            endRadius: cornerR
+                        )
+                    )
+                }
             }
         }
     }

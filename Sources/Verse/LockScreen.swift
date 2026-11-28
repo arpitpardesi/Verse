@@ -26,15 +26,6 @@ final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
         return true
     }
 
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        if let controller = LockScreenController.current, controller.isLocked {
-            let blank = NSImage(size: NSSize(width: 1, height: 1))
-            let emptyCursor = NSCursor(image: blank, hotSpot: .zero)
-            addCursorRect(bounds, cursor: emptyCursor)
-        }
-    }
-
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let controller = LockScreenController.current, controller.isLocked else {
             return super.hitTest(point)
@@ -79,59 +70,6 @@ final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
         // Background area: return nil so clicking anywhere else passes through
         // to wake the screen or interact with loginwindow
         return nil
-    }
-}
-
-/// Dynamic SkyLight space manager matching Needle:
-/// Adopts lock screen overlay panels into a dedicated high-priority WindowServer space (absolute level 0x190)
-/// so they remain fully interactive, responsive to mouse clicks, and visible over the macOS lock screen.
-final class SkyLightManager {
-    static let shared = SkyLightManager()
-
-    private var connection: Int32 = 0
-    private var space: Int32 = 0
-    private var addWindowsFn: (@convention(c) (Int32, Int32, CFArray, Int32) -> Int32)?
-    private(set) var isAvailable: Bool = false
-
-    private init() {
-        guard let handle = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_NOW) else {
-            return
-        }
-
-        typealias GetConn = @convention(c) () -> Int32
-        typealias CreateSpace = @convention(c) (Int32, Int32, Int32) -> Int32
-        typealias SetLevel = @convention(c) (Int32, Int32, Int32) -> Int32
-        typealias ShowSpaces = @convention(c) (Int32, CFArray) -> Int32
-        typealias AddWindows = @convention(c) (Int32, Int32, CFArray, Int32) -> Int32
-
-        guard let fnConn = dlsym(handle, "SLSMainConnectionID"),
-              let fnCreate = dlsym(handle, "SLSSpaceCreate"),
-              let fnSetLevel = dlsym(handle, "SLSSpaceSetAbsoluteLevel"),
-              let fnShow = dlsym(handle, "SLSShowSpaces"),
-              let fnAdd = dlsym(handle, "SLSSpaceAddWindowsAndRemoveFromSpaces") else {
-            return
-        }
-
-        let getConn = unsafeBitCast(fnConn, to: GetConn.self)
-        let createSpace = unsafeBitCast(fnCreate, to: CreateSpace.self)
-        let setLevel = unsafeBitCast(fnSetLevel, to: SetLevel.self)
-        let showSpaces = unsafeBitCast(fnShow, to: ShowSpaces.self)
-        self.addWindowsFn = unsafeBitCast(fnAdd, to: AddWindows.self)
-
-        let cid = getConn()
-        self.connection = cid
-        let sp = createSpace(cid, 1, 0)
-        self.space = sp
-        _ = setLevel(cid, sp, 0x190) // 400 - above lock screen desktop space
-        _ = showSpaces(cid, [sp] as CFArray)
-        self.isAvailable = true
-    }
-
-    func adopt(_ window: NSWindow) {
-        guard isAvailable, let add = addWindowsFn else { return }
-        let winNum = Int32(window.windowNumber)
-        guard winNum > 0 else { return }
-        _ = add(connection, space, [winNum] as CFArray, 7)
     }
 }
 
@@ -498,7 +436,6 @@ final class LockScreenController: ObservableObject {
         guard !isLocked else { return }
         isLocked = true
         AudioReactor.shared.start()
-        NSCursor.hide()
         updatePanelVisibility()
         startLockReorderTimer()
     }
@@ -506,7 +443,6 @@ final class LockScreenController: ObservableObject {
     func handleScreenUnlocked() {
         guard isLocked else { return }
         isLocked = false
-        NSCursor.unhide()
         stopLockReorderTimer()
         if !isPreviewing {
             lockPanel?.orderOut(nil)
@@ -520,9 +456,6 @@ final class LockScreenController: ObservableObject {
                 guard let self = self, self.isLocked else { return }
                 self.updatePanelVisibility()
                 self.lockPanel?.orderFrontRegardless()
-                if let p = self.lockPanel {
-                    SkyLightManager.shared.adopt(p)
-                }
             }
         }
     }
@@ -583,7 +516,7 @@ final class LockScreenController: ObservableObject {
         guard let screen = primaryScreen else { return }
 
         let targetLevel = isLocked
-            ? NSWindow.Level(rawValue: 1000)
+            ? NSWindow.Level(Int(CGWindowLevelForKey(.screenSaverWindow)) + 1)
             : .floating
 
         if lockPanel == nil {
@@ -598,7 +531,7 @@ final class LockScreenController: ObservableObject {
             p.hasShadow = false
             p.canBecomeVisibleWithoutLogin = true
             p.level = targetLevel
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             p.sharingType = .none
             p.hidesOnDeactivate = false
             p.canHide = false
@@ -615,6 +548,7 @@ final class LockScreenController: ObservableObject {
         } else {
             lockPanel?.canBecomeVisibleWithoutLogin = true
             lockPanel?.level = targetLevel
+            lockPanel?.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             lockPanel?.isMovable = isPreviewing
             lockPanel?.isMovableByWindowBackground = isPreviewing
         }
@@ -622,9 +556,6 @@ final class LockScreenController: ObservableObject {
         let sf = screen.frame
         lockPanel?.setFrame(sf, display: true)
         lockPanel?.orderFrontRegardless()
-        if isLocked, let panel = lockPanel {
-            SkyLightManager.shared.adopt(panel)
-        }
     }
 
     func cycleTheme() {
@@ -980,6 +911,7 @@ struct StarLyricsConstellationView: View {
         let id: Int
         let text: String
         let pt: CGPoint
+        let angle: Double
         let isCurrent: Bool
         let isPast: Bool
         let hasDiamondStar: Bool
@@ -1013,12 +945,13 @@ struct StarLyricsConstellationView: View {
                 let activeWordIdx = totalWords > 0 ? min(totalWords - 1, max(0, Int(wordProgress))) : 0
                 let activeWord = (totalWords > 0 && activeWordIdx < curWords.count) ? curWords[activeWordIdx] : ""
 
-                let nodes = buildNodes(lines: lines, index: index, curWords: curWords, activeWordIdx: activeWordIdx, in: sz)
+                let clusterCenter = CGPoint(x: sz.width * 0.50, y: sz.height * 0.46)
+                let nodes = buildNodes(curWords: curWords, activeWordIdx: activeWordIdx, center: clusterCenter, in: sz)
                 let activeNode = nodes.first(where: { $0.isCurrent })
                 let activeWordKey = index * 1000 + activeWordIdx
 
                 ZStack {
-                    // Ambient celestial micro-stars (subtle background depth)
+                    // 1. Ambient celestial micro-stars (subtle twinkling background depth)
                     Canvas { c, canvasSize in
                         for i in 1..<28 {
                             let seedX = Double((i * 4919) % 940 + 30) / 1000.0
@@ -1033,46 +966,66 @@ struct StarLyricsConstellationView: View {
                         }
                     }
 
-                    // Constellation Canvas: lines, chords, and word node markers
+                    // 2. Video-matching sparkle star cluster accent in upper-left of constellation
+                    Canvas { c, _ in
+                        let sparkOrigin = CGPoint(x: clusterCenter.x - min(180, sz.width * 0.20), y: clusterCenter.y - min(120, sz.height * 0.14))
+                        let sparkles: [(CGPoint, CGFloat)] = [
+                            (CGPoint(x: sparkOrigin.x, y: sparkOrigin.y), 11),
+                            (CGPoint(x: sparkOrigin.x + 18, y: sparkOrigin.y - 6), 8),
+                            (CGPoint(x: sparkOrigin.x + 36, y: sparkOrigin.y + 4), 9)
+                        ]
+                        for (pt, len) in sparkles {
+                            let pulse = 1.0 + 0.15 * sin(t * 3.0 + Double(pt.x))
+                            let fl = len * CGFloat(pulse)
+                            var star = Path()
+                            star.move(to: CGPoint(x: pt.x - fl, y: pt.y))
+                            star.addLine(to: CGPoint(x: pt.x, y: pt.y - 1.5))
+                            star.addLine(to: CGPoint(x: pt.x + fl, y: pt.y))
+                            star.addLine(to: CGPoint(x: pt.x, y: pt.y + 1.5))
+                            star.closeSubpath()
+
+                            var vStar = Path()
+                            vStar.move(to: CGPoint(x: pt.x, y: pt.y - fl))
+                            vStar.addLine(to: CGPoint(x: pt.x - 1.5, y: pt.y))
+                            vStar.addLine(to: CGPoint(x: pt.x, y: pt.y + fl))
+                            vStar.addLine(to: CGPoint(x: pt.x + 1.5, y: pt.y))
+                            vStar.closeSubpath()
+
+                            c.fill(star, with: .color(Color.white.opacity(0.85)))
+                            c.fill(vStar, with: .color(Color.white.opacity(0.85)))
+                        }
+                    }
+
+                    // 3. Constellation Canvas: faceted crystalline polygon lines, chords & surrounding nodes
                     Canvas { c, canvasSize in
                         drawConstellationLines(c: c, nodes: nodes, activeWordIdx: activeWordIdx, accent: accent, size: canvasSize, t: t)
                         drawNodeVertices(c: c, nodes: nodes, accent: accent, size: canvasSize, t: t)
-                        drawSurroundingWords(c: c, nodes: nodes, accent: accent, size: canvasSize)
+                        drawSurroundingWords(c: c, nodes: nodes, center: clusterCenter, accent: accent, size: canvasSize)
                     }
 
-                    // Active Hero Typography: bold glowing lowercase text positioned beside reticle
+                    // 4. Traveling Celestial Reticle & Hero Typography (Anchored together at active node)
                     if let activeNode = activeNode, !activeWord.isEmpty {
-                        let isLeft = activeNode.pt.x < sz.width * 0.5
                         let fSize = heroFontSize(word: activeWord, in: sz)
-                        let reticleR: CGFloat = 22
-                        let spacing: CGFloat = 16
 
-                        Text(activeWord.lowercased())
-                            .font(.system(size: fSize, weight: .black, design: .default))
-                            .foregroundStyle(Color.white)
-                            .shadow(color: Color.white.opacity(0.88), radius: 12)
-                            .shadow(color: accent.opacity(0.45), radius: 26)
-                            .shadow(color: Color.black.opacity(0.7), radius: 8, y: 3)
-                            .frame(maxWidth: sz.width * 0.44, alignment: isLeft ? .leading : .trailing)
-                            .position(
-                                x: isLeft
-                                    ? min(sz.width * 0.76, activeNode.pt.x + reticleR + spacing + (sz.width * 0.22))
-                                    : max(sz.width * 0.24, activeNode.pt.x - reticleR - spacing - (sz.width * 0.22)),
-                                y: activeNode.pt.y
-                            )
-                            .animation(.spring(response: 0.45, dampingFraction: 0.78), value: activeWordKey)
-                            .id(activeWordKey)
-                            .transition(.scale(scale: 0.92).combined(with: .opacity))
+                        VStack(spacing: 8) {
+                            CrosshairReticleView(accent: accent, t: t)
+
+                            Text(activeWord.lowercased())
+                                .font(.system(size: fSize, weight: .black, design: .default))
+                                .foregroundStyle(Color.white)
+                                .shadow(color: Color.white.opacity(0.92), radius: 14)
+                                .shadow(color: accent.opacity(0.50), radius: 26)
+                                .shadow(color: Color.black.opacity(0.75), radius: 8, y: 3)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                        .position(x: activeNode.pt.x, y: activeNode.pt.y + 24)
+                        .animation(.spring(response: 0.50, dampingFraction: 0.82), value: activeWordKey)
+                        .id(activeWordKey)
+                        .transition(.scale(scale: 0.94).combined(with: .opacity))
                     }
 
-                    // Traveling Celestial Star Reticle (Target Ring)
-                    if let activeNode = activeNode {
-                        CrosshairReticleView(accent: accent, t: t)
-                            .position(activeNode.pt)
-                            .animation(.spring(response: 0.45, dampingFraction: 0.78), value: activeWordKey)
-                    }
-
-                    // If waiting for lyrics or instrumental intro, show subtle ambient indicator
+                    // 5. If waiting for lyrics or instrumental intro, show subtle ambient indicator
                     if nodes.isEmpty {
                         VStack(spacing: 8) {
                             Image(systemName: "sparkles")
@@ -1083,6 +1036,7 @@ struct StarLyricsConstellationView: View {
                                 .foregroundStyle(Color.white.opacity(0.60))
                         }
                         .shadow(color: .black.opacity(0.6), radius: 6)
+                        .position(clusterCenter)
                     }
                 }
             }
@@ -1091,146 +1045,85 @@ struct StarLyricsConstellationView: View {
 
     private func heroFontSize(word: String, in sz: CGSize) -> CGFloat {
         if word.count > 10 {
-            return min(48, sz.height * 0.078)
+            return min(44, sz.height * 0.072)
         } else if word.count > 6 {
-            return min(56, sz.height * 0.092)
+            return min(52, sz.height * 0.086)
         } else {
-            return min(64, sz.height * 0.105)
+            return min(62, sz.height * 0.100)
         }
     }
 
-    private func buildNodes(lines: [LyricLine], index: Int, curWords: [String], activeWordIdx: Int, in sz: CGSize) -> [ConstellationWordNode] {
+    private func buildNodes(curWords: [String], activeWordIdx: Int, center: CGPoint, in sz: CGSize) -> [ConstellationWordNode] {
         var result: [ConstellationWordNode] = []
-        guard !lines.isEmpty && index >= 0 && index < lines.count else {
-            return result
-        }
+        let n = curWords.count
+        guard n > 0 else { return result }
 
-        // Previous line nodes (up to 4 words)
-        if index > 0 && index - 1 < lines.count {
-            let prevWords = lines[index - 1].text.split(separator: " ").map(String.init)
-            let takeCount = min(4, prevWords.count)
-            let startIdx = max(0, prevWords.count - takeCount)
-            if takeCount > 0 && startIdx < prevWords.count {
-                for k in startIdx..<prevWords.count {
-                    let w = prevWords[k]
-                    let pt = nodePosition(absoluteLine: index - 1, wordIdx: k - startIdx, totalWords: takeCount, word: w, in: sz)
-                    let seed = Self.deterministicSeed(index - 1, k, w)
-                    result.append(ConstellationWordNode(
-                        id: (index - 1) * 1000 + k,
-                        text: w,
-                        pt: pt,
-                        isCurrent: false,
-                        isPast: true,
-                        hasDiamondStar: (seed % 4 == 0)
-                    ))
-                }
-            }
-        }
+        let rx = min(210.0, sz.width * 0.22)
+        let ry = min(130.0, sz.height * 0.16)
 
-        // Current line nodes (all words)
         for (k, w) in curWords.enumerated() {
-            let pt = nodePosition(absoluteLine: index, wordIdx: k, totalWords: curWords.count, word: w, in: sz)
+            let angle = (Double(k) / Double(n)) * 2.0 * .pi - .pi / 2.0
             let seed = Self.deterministicSeed(index, k, w)
+            let jx = CGFloat((seed % 60) - 30) * 0.35
+            let jy = CGFloat(((seed / 60) % 60) - 30) * 0.35
+
+            let pt = CGPoint(
+                x: center.x + CGFloat(cos(angle)) * (rx + jx),
+                y: center.y + CGFloat(sin(angle)) * (ry + jy)
+            )
+
             result.append(ConstellationWordNode(
                 id: index * 1000 + k,
                 text: w,
                 pt: pt,
+                angle: angle,
                 isCurrent: (k == activeWordIdx),
                 isPast: (k < activeWordIdx),
-                hasDiamondStar: (seed % 4 == 0)
+                hasDiamondStar: (seed % 3 == 0)
             ))
-        }
-
-        // Next line nodes (up to 4 words)
-        if index + 1 < lines.count {
-            let nextWords = lines[index + 1].text.split(separator: " ").map(String.init)
-            let takeCount = min(4, nextWords.count)
-            if takeCount > 0 {
-                for k in 0..<takeCount {
-                    let w = nextWords[k]
-                    let pt = nodePosition(absoluteLine: index + 1, wordIdx: k, totalWords: takeCount, word: w, in: sz)
-                    let seed = Self.deterministicSeed(index + 1, k, w)
-                    result.append(ConstellationWordNode(
-                        id: (index + 1) * 1000 + k,
-                        text: w,
-                        pt: pt,
-                        isCurrent: false,
-                        isPast: false,
-                        hasDiamondStar: (seed % 5 == 0)
-                    ))
-                }
-            }
         }
 
         return result
     }
 
-    private func nodePosition(absoluteLine: Int, wordIdx: Int, totalWords: Int, word: String, in sz: CGSize) -> CGPoint {
-        let seed = Self.deterministicSeed(absoluteLine, wordIdx, word)
-        let u = Double(wordIdx) / Double(max(1, totalWords - 1))
-        let jx = Double((seed % 1000)) / 1000.0
-        let jy = Double(((seed / 1000) % 1000)) / 1000.0
-
-        let minX = sz.width * 0.16
-        let maxX = sz.width * 0.84
-        let baseX = minX + (maxX - minX) * (CGFloat(u) * 0.76 + CGFloat(jx) * 0.24)
-
-        // Distribute in vertical band away from notch and bottom login area
-        let lineTier = absoluteLine % 3
-        let baseY: CGFloat
-        switch lineTier {
-        case 0:
-            let wave = sin(u * .pi * 2.0) * 0.05
-            baseY = sz.height * (0.42 + CGFloat(wave) + 0.10 * CGFloat(jy))
-        case 1:
-            baseY = sz.height * (0.32 + 0.09 * CGFloat(jy))
-        default:
-            baseY = sz.height * (0.54 + 0.09 * CGFloat(jy))
-        }
-
-        return CGPoint(x: baseX, y: baseY)
-    }
-
     private func drawConstellationLines(c: GraphicsContext, nodes: [ConstellationWordNode], activeWordIdx: Int, accent: Color, size: CGSize, t: Double) {
         guard nodes.count > 1 else { return }
+        let n = nodes.count
 
-        // 1. Sequential paths between adjacent nodes
-        for i in 0..<(nodes.count - 1) {
+        // 1. Faceted perimeter polygon connecting adjacent vertices
+        for i in 0..<n {
+            let nextIdx = (i + 1) % n
             let p0 = nodes[i].pt
-            let p1 = nodes[i + 1].pt
+            let p1 = nodes[nextIdx].pt
 
             var path = Path()
             path.move(to: p0)
             path.addLine(to: p1)
 
-            let isLeadingToCurrent = nodes[i + 1].isCurrent || nodes[i].isCurrent
+            let isLeadingToCurrent = nodes[i].isCurrent || nodes[nextIdx].isCurrent
             if isLeadingToCurrent {
                 // Brighter glowing active energy path leading to active word
-                c.stroke(path, with: .color(accent.opacity(0.60)), lineWidth: 3.0)
+                c.stroke(path, with: .color(accent.opacity(0.65)), lineWidth: 3.2)
                 c.stroke(path, with: .linearGradient(
-                    Gradient(colors: [accent.opacity(0.85), Color.white.opacity(0.98)]),
+                    Gradient(colors: [accent.opacity(0.90), Color.white.opacity(0.98)]),
                     startPoint: p0,
                     endPoint: p1
                 ), lineWidth: 1.8)
             } else {
-                c.stroke(path, with: .color(Color.white.opacity(0.38)), lineWidth: 1.2)
+                c.stroke(path, with: .color(Color.white.opacity(0.40)), lineWidth: 1.2)
             }
         }
 
-        // 2. Subtle local triangulation (ONLY for natural close neighbors, NEVER cutting diagonally across the screen)
-        if nodes.count >= 3 {
-            for i in 0..<(nodes.count - 2) {
+        // 2. Interior triangulation chords forming crystalline 3D facets (for n >= 4)
+        if n >= 4 {
+            for i in 0..<n {
+                let chordTarget = (i + 2) % n
                 let p0 = nodes[i].pt
-                let p2 = nodes[i + 2].pt
-                let dx = p2.x - p0.x
-                let dy = p2.y - p0.y
-                let dist = sqrt(dx * dx + dy * dy)
-                if dist < 170 && abs(dy) < 110 {
-                    var chord = Path()
-                    chord.move(to: p0)
-                    chord.addLine(to: p2)
-                    c.stroke(chord, with: .color(Color.white.opacity(0.16)), lineWidth: 0.8)
-                }
+                let p2 = nodes[chordTarget].pt
+                var chord = Path()
+                chord.move(to: p0)
+                chord.addLine(to: p2)
+                c.stroke(chord, with: .color(Color.white.opacity(0.18)), lineWidth: 0.8)
             }
         }
     }
@@ -1248,8 +1141,8 @@ struct StarLyricsConstellationView: View {
 
             // 4-point diamond star sparkle on select nodes
             if node.hasDiamondStar {
-                let flareLen: CGFloat = 13 + 3 * CGFloat(sin(t * 2.2 + Double(node.id % 50)))
-                let flareW: CGFloat = 1.8
+                let flareLen: CGFloat = 11 + 3 * CGFloat(sin(t * 2.2 + Double(node.id % 50)))
+                let flareW: CGFloat = 1.6
 
                 var hStar = Path()
                 hStar.move(to: CGPoint(x: pt.x - flareLen, y: pt.y))
@@ -1257,7 +1150,7 @@ struct StarLyricsConstellationView: View {
                 hStar.addLine(to: CGPoint(x: pt.x + flareLen, y: pt.y))
                 hStar.addLine(to: CGPoint(x: pt.x, y: pt.y + flareW))
                 hStar.closeSubpath()
-                c.fill(hStar, with: .color(Color.white.opacity(0.88)))
+                c.fill(hStar, with: .color(Color.white.opacity(0.85)))
 
                 var vStar = Path()
                 vStar.move(to: CGPoint(x: pt.x, y: pt.y - flareLen))
@@ -1265,24 +1158,31 @@ struct StarLyricsConstellationView: View {
                 vStar.addLine(to: CGPoint(x: pt.x, y: pt.y + flareLen))
                 vStar.addLine(to: CGPoint(x: pt.x + flareW, y: pt.y))
                 vStar.closeSubpath()
-                c.fill(vStar, with: .color(Color.white.opacity(0.88)))
+                c.fill(vStar, with: .color(Color.white.opacity(0.85)))
             }
         }
     }
 
-    private func drawSurroundingWords(c: GraphicsContext, nodes: [ConstellationWordNode], accent: Color, size: CGSize) {
+    private func drawSurroundingWords(c: GraphicsContext, nodes: [ConstellationWordNode], center: CGPoint, accent: Color, size: CGSize) {
         for node in nodes {
             // Active word is drawn in hero typography in SwiftUI ZStack
             if node.isCurrent { continue }
 
             let text = Text(node.text.lowercased())
-                .font(.system(size: 14, weight: .semibold, design: .default))
-                .foregroundColor(Color.white.opacity(node.isPast ? 0.70 : 0.46))
+                .font(.system(size: 13, weight: .semibold, design: .default))
+                .foregroundColor(Color.white.opacity(node.isPast ? 0.65 : 0.44))
 
-            let at = CGPoint(x: node.pt.x, y: node.pt.y + 11)
+            // Position label outside the vertex dot in the outward direction from center
+            let dx = node.pt.x - center.x
+            let dy = node.pt.y - center.y
+            let dist = max(1.0, sqrt(dx * dx + dy * dy))
+            let outwardX = (dx / dist) * 16.0
+            let outwardY = (dy / dist) * 14.0
+
+            let at = CGPoint(x: node.pt.x + outwardX, y: node.pt.y + outwardY + (dy >= 0 ? 6 : -6))
             c.drawLayer { l in
                 l.addFilter(.shadow(color: Color.black.opacity(0.7), radius: 4))
-                l.draw(text, at: at, anchor: .top)
+                l.draw(text, at: at, anchor: .center)
             }
         }
     }
