@@ -889,13 +889,15 @@ struct LockScreenFullScreenView: View {
                 // 5. Center Dynamic Lyric Theme Content
                 Group {
                     if case .synced(let lines) = lyrics.state, !lines.isEmpty {
-                        let idx = lineIndex(lines, pos)
+                        let starLeadTime: Double = 0.45
+                        let activePos = (lock.theme == .stars) ? (pos + starLeadTime) : pos
+                        let idx = lineIndex(lines, activePos)
                         switch lock.theme {
                         case .stars:
                             StarLyricsConstellationView(
                                 lines: lines,
                                 index: idx,
-                                pos: pos,
+                                pos: activePos,
                                 accent: tint,
                                 animated: np.isPlaying,
                                 s: style,
@@ -1134,7 +1136,7 @@ struct StarLyricsConstellationView: View {
                                     : max(sz.width * 0.20, activeNode.pt.x + heroOffset - (sz.width * 0.20)),
                                 y: activeNode.pt.y
                             )
-                            .animation(.spring(response: 0.45, dampingFraction: 0.78), value: activeWordKey)
+                            .animation(.spring(response: 0.36, dampingFraction: 0.82), value: activeWordKey)
                             .id(activeWordKey)
                             .transition(.scale(scale: 0.92).combined(with: .opacity))
                     }
@@ -1143,7 +1145,7 @@ struct StarLyricsConstellationView: View {
                     if let activeNode = activeNode {
                         CrosshairReticleView(accent: accent, t: t, palette: pal)
                             .position(activeNode.pt)
-                            .animation(.spring(response: 0.45, dampingFraction: 0.78), value: activeWordKey)
+                            .animation(.spring(response: 0.36, dampingFraction: 0.82), value: activeWordKey)
                     }
 
                     // If waiting for lyrics or instrumental intro, show subtle ambient indicator
@@ -1931,7 +1933,8 @@ struct LockScreenCompactCardView: View {
                             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
 
                         if case .synced(let lines) = lyrics.state, !lines.isEmpty {
-                            let pos = np.position() + lyrics.totalOffset
+                            let starLeadTime: Double = 0.45
+                            let pos = np.position() + lyrics.totalOffset + (lock.theme == .stars ? starLeadTime : 0)
                             let idx = lineIndex(lines, pos)
                             let style = LStyle(font: "rounded", scale: 0.82, align: .center, upper: false, accent: tint, colors: np.colors.isEmpty ? [tint, .blue] : np.colors)
                             StarLyricsConstellationView(lines: lines, index: idx, pos: pos, accent: tint, animated: np.isPlaying, s: style)

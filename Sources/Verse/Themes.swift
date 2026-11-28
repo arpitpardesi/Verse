@@ -727,7 +727,10 @@ struct SyncedLyrics: View {
             .animation(.easeInOut(duration: 0.35), value: index)
 
         case .stars:
-            Constellation(lines: lines, index: index, pos: pos, s: s, animated: animated)
+            let starLeadTime: Double = 0.45
+            let starPos = pos + starLeadTime
+            let starIdx = lineIndex(lines, starPos)
+            Constellation(lines: lines, index: starIdx, pos: starPos, s: s, animated: animated)
 
         case .typewriter:
             let full = cur
@@ -1944,7 +1947,8 @@ struct Constellation: View, Equatable {
                 let curLine = lines[index]
                 let nextTime = index + 1 < lines.count ? lines[index + 1].time : curLine.time + 4.0
                 let lineDur = max(1.0, nextTime - curLine.time)
-                let realPos = animated ? (NowPlaying.shared.position(at: ctx.date) + LyricsStore.shared.totalOffset) : pos
+                let starLeadTime: Double = 0.45
+                let realPos = animated ? (NowPlaying.shared.position(at: ctx.date) + LyricsStore.shared.totalOffset + starLeadTime) : (pos + starLeadTime)
                 let elapsed = max(0, realPos - curLine.time)
                 let lineProg = min(1.0, max(0.0, elapsed / (lineDur * 0.94)))
 
