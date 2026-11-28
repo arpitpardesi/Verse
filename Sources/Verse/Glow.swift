@@ -275,13 +275,13 @@ enum GlowRenderer {
 
             // Dynamic circulating gradient wave
             let rimColors = [
-                col(0).opacity(0.20),
-                col(1).opacity(0.55),
+                col(0).opacity(0.15),
+                col(1).opacity(0.45),
                 Color.white.opacity(0.98), // Leading radiant head
                 col(2).opacity(0.85),
-                col(0).opacity(0.60),
-                col(1).opacity(0.30),
-                col(0).opacity(0.20)
+                col(0).opacity(0.50),
+                col(1).opacity(0.25),
+                col(0).opacity(0.15)
             ]
             let conic = GraphicsContext.Shading.conicGradient(
                 Gradient(colors: rimColors),
@@ -289,22 +289,31 @@ enum GlowRenderer {
                 angle: .degrees(angle)
             )
 
-            // 1. Deep atmospheric outer bloom
+            // 1. Deep velvety atmospheric outer bloom (smooth Ambilight bleed)
             c.drawLayer { l in
-                l.opacity = min(0.72, power * 0.78)
-                l.stroke(path, with: conic, lineWidth: max(32.0, w * (4.5 + 2.8 * CGFloat(pulse))))
+                l.addFilter(.blur(radius: max(32.0, w * 4.5)))
+                l.opacity = min(0.85, power * 0.90)
+                l.stroke(path, with: conic, lineWidth: max(48.0, w * (5.5 + 2.5 * CGFloat(pulse))))
             }
 
             // 2. Focused vibrant mid aura
             c.drawLayer { l in
-                l.opacity = min(0.90, power * 1.05)
-                l.stroke(path, with: conic, lineWidth: max(14.0, w * (2.0 + 1.2 * CGFloat(pulse))))
+                l.addFilter(.blur(radius: max(12.0, w * 1.8)))
+                l.opacity = min(0.92, power * 1.10)
+                l.stroke(path, with: conic, lineWidth: max(18.0, w * (2.2 + 1.0 * CGFloat(pulse))))
             }
 
-            // 3. Crisp radiant core edge line
+            // 3. Inner soft luster
+            c.drawLayer { l in
+                l.addFilter(.blur(radius: 3.5))
+                l.opacity = min(0.95, power * 1.30)
+                l.stroke(path, with: .color(Color.white.opacity(0.90)), lineWidth: max(3.5, w * 0.60))
+            }
+
+            // 4. Crisp radiant core edge line
             c.drawLayer { l in
                 l.opacity = min(1.0, power * 1.45)
-                l.stroke(path, with: .color(Color.white.opacity(0.96)), lineWidth: max(2.2, w * 0.50))
+                l.stroke(path, with: .color(Color.white.opacity(0.98)), lineWidth: max(1.5, w * 0.25))
             }
 
         case "ripple":
@@ -376,16 +385,23 @@ enum GlowRenderer {
 
             // Multi-tier luminous edge glow (deep atmospheric outer bloom, mid aura, crisp radiant core)
             c.drawLayer { l in
-                l.opacity = min(0.70, power * 0.75)
-                l.stroke(path, with: grad, lineWidth: max(32.0, CGFloat(width) * (4.2 + 2.5 * CGFloat(pulse))))
+                l.addFilter(.blur(radius: max(34.0, CGFloat(width) * 4.6)))
+                l.opacity = min(0.85, power * 0.88)
+                l.stroke(path, with: grad, lineWidth: max(50.0, CGFloat(width) * (5.6 + 2.6 * CGFloat(pulse))))
             }
             c.drawLayer { l in
-                l.opacity = min(0.90, power * 1.00)
-                l.stroke(path, with: grad, lineWidth: max(14.0, CGFloat(width) * (1.8 + 1.0 * CGFloat(pulse))))
+                l.addFilter(.blur(radius: max(13.0, CGFloat(width) * 1.9)))
+                l.opacity = min(0.92, power * 1.10)
+                l.stroke(path, with: grad, lineWidth: max(19.0, CGFloat(width) * (2.2 + 1.1 * CGFloat(pulse))))
+            }
+            c.drawLayer { l in
+                l.addFilter(.blur(radius: 3.5))
+                l.opacity = min(0.95, power * 1.30)
+                l.stroke(path, with: .color(Color.white.opacity(0.88)), lineWidth: max(3.5, CGFloat(width) * 0.55))
             }
             c.drawLayer { l in
                 l.opacity = min(1.0, power * 1.40)
-                l.stroke(path, with: .color(Color.white.opacity(0.95)), lineWidth: max(2.2, CGFloat(width) * 0.45))
+                l.stroke(path, with: .color(Color.white.opacity(0.96)), lineWidth: max(1.5, CGFloat(width) * 0.25))
             }
         }
     }
