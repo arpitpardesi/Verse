@@ -127,6 +127,7 @@ struct LStyle {
     var colors: [Color] = [.purple, .blue, .pink]
     var scatter = 0.5
     var lean = 0.5
+    var palette: AdaptiveLyricsPalette? = nil
 
     func f(_ size: CGFloat, _ w: Font.Weight = .bold) -> Font { verseFont(font, size * CGFloat(scale), w) }
     func c(_ i: Int) -> Color { colors.isEmpty ? .pink : colors[i % colors.count] }
@@ -134,7 +135,103 @@ struct LStyle {
     var frameAlign: Alignment { align == .leading ? .leading : .center }
 }
 
+/// Dynamic contrast and color adaptation for lyrics and visual elements,
+/// resolving high-contrast legible palettes based on the album artwork luminance,
+/// dominant colors, and background effect mode.
+struct AdaptiveLyricsPalette {
+    let heroColor: Color
+    let secondaryColor: Color
+    let inactiveColor: Color
+    let accentGlow: Color
+    let shadowColor: Color
+    let shadowRadius: CGFloat
+    let isLightBackground: Bool
+    let scrimOpacity: Double
+
+    static func resolve(
+        artwork: NSImage?,
+        colors: [Color],
+        backgroundMode: String = "artwork",
+        effect: String = "cinematic",
+        isLockScreen: Bool = true
+    ) -> AdaptiveLyricsPalette {
+        let primaryAccent = colors.first ?? Color.white
+
+        if backgroundMode == "dark" {
+            return AdaptiveLyricsPalette(
+                heroColor: Color.white,
+                secondaryColor: Color.white.opacity(0.85),
+                inactiveColor: Color.white.opacity(0.48),
+                accentGlow: primaryAccent.opacity(0.70),
+                shadowColor: Color.black.opacity(0.85),
+                shadowRadius: 14,
+                isLightBackground: false,
+                scrimOpacity: 0.0
+            )
+        }
+
+        let rawLum = artwork?.averageLuminance() ?? 0.25
+        let dimFactor: Double
+        switch effect {
+        case "cinematic": dimFactor = 0.65
+        case "aura": dimFactor = 0.70
+        case "blur": dimFactor = 0.75
+        case "mono": dimFactor = 0.60
+        default: dimFactor = 0.72
+        }
+
+        let effectiveLum = rawLum * dimFactor
+        let isLight = effectiveLum > 0.58
+
+        if isLight {
+            let darkInk = Color(red: 0.07, green: 0.07, blue: 0.10)
+            return AdaptiveLyricsPalette(
+                heroColor: darkInk,
+                secondaryColor: darkInk.opacity(0.82),
+                inactiveColor: darkInk.opacity(0.48),
+                accentGlow: primaryAccent.opacity(0.45),
+                shadowColor: Color.white.opacity(0.65),
+                shadowRadius: 10,
+                isLightBackground: true,
+                scrimOpacity: 0.35
+            )
+        } else {
+            return AdaptiveLyricsPalette(
+                heroColor: Color.white,
+                secondaryColor: Color.white.opacity(0.86),
+                inactiveColor: Color.white.opacity(0.48),
+                accentGlow: primaryAccent.opacity(0.65),
+                shadowColor: Color.black.opacity(0.88),
+                shadowRadius: 14,
+                isLightBackground: false,
+                scrimOpacity: 0.12
+            )
+        }
+    }
+}
+
 extension NSImage {
+    /// Computes perceived brightness / luminance (ITU-R BT.709) of the artwork [0.0...1.0].
+    func averageLuminance() -> Double {
+        guard let cg = cgImage(forProposedRect: nil, context: nil, hints: nil) else { return 0.25 }
+        let w = 24, h = 24
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        px.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                      bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        var totalLum: Double = 0
+        for i in 0..<(w * h) {
+            let r = Double(px[i * 4]) / 255.0
+            let g = Double(px[i * 4 + 1]) / 255.0
+            let b = Double(px[i * 4 + 2]) / 255.0
+            totalLum += (0.2126 * r + 0.7152 * g + 0.0722 * b)
+        }
+        return totalLum / Double(w * h)
+    }
+
     /// Picks up to 3 vivid dominant colours from the artwork.
     func dominantColors() -> [Color] {
         guard let cg = cgImage(forProposedRect: nil, context: nil, hints: nil) else { return [] }

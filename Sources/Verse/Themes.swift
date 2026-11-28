@@ -3321,9 +3321,16 @@ struct LyricsView: View {
         return smooth.contains(theme) ? interval : 0.1
     }
     var style: LStyle {
-        LStyle(font: fontStyle, scale: scale, align: alignKey == "left" ? .leading : .center,
-               upper: upper, accent: verseAccent(accent, np.colors), colors: np.colors,
-               scatter: scatter, lean: lean)
+        let pal = AdaptiveLyricsPalette.resolve(
+            artwork: np.artwork,
+            colors: np.colors,
+            backgroundMode: mode,
+            effect: artEffect,
+            isLockScreen: false
+        )
+        return LStyle(font: fontStyle, scale: scale, align: alignKey == "left" ? .leading : .center,
+                      upper: upper, accent: verseAccent(accent, np.colors), colors: np.colors,
+                      scatter: scatter, lean: lean, palette: pal)
     }
 
     var body: some View {
@@ -3337,8 +3344,8 @@ struct LyricsView: View {
             }
             content
         }
-        .foregroundStyle(.white)
-        .shadow(color: .black.opacity(mode == "desktop" ? 0.6 : 0), radius: 8)
+        .foregroundStyle(style.palette?.heroColor ?? .white)
+        .shadow(color: (style.palette?.shadowColor ?? .black).opacity(mode == "desktop" ? 0.7 : 0.5), radius: style.palette?.shadowRadius ?? 8)
     }
 
     @ViewBuilder var content: some View {
