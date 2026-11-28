@@ -401,15 +401,14 @@ final class LockScreenController: ObservableObject {
         let t = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self else { return }
+                // Only use heartbeat to catch missed lock events; NEVER prematurely unlock!
                 let systemLocked = Self.isSystemLocked
                 if systemLocked && !self.isLocked {
                     self.handleScreenLocked()
-                } else if !systemLocked && self.isLocked {
-                    self.handleScreenUnlocked()
                 }
             }
         }
-        t.tolerance = 0.3
+        t.tolerance = 0.5
         RunLoop.main.add(t, forMode: .common)
         heartbeatTimer = t
     }
@@ -419,9 +418,7 @@ final class LockScreenController: ObservableObject {
     }
 
     @objc func handleWorkspaceSessionBecomeActive(_ notification: Notification? = nil) {
-        if !Self.isSystemLocked {
-            handleScreenUnlocked()
-        }
+        handleScreenUnlocked()
     }
 
     @objc func handleScreenLockedNotification(_ notification: Notification? = nil) {
@@ -451,7 +448,7 @@ final class LockScreenController: ObservableObject {
 
     private func startLockReorderTimer() {
         stopLockReorderTimer()
-        for delay in [0.05, 0.15, 0.35, 0.7, 1.2, 2.0] {
+        for delay in [0.05, 0.15, 0.35, 0.7, 1.2, 2.0, 3.5] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self = self, self.isLocked else { return }
                 self.updatePanelVisibility()
@@ -516,7 +513,7 @@ final class LockScreenController: ObservableObject {
         guard let screen = primaryScreen else { return }
 
         let targetLevel = isLocked
-            ? NSWindow.Level(Int(CGWindowLevelForKey(.screenSaverWindow)) + 1)
+            ? NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
             : .floating
 
         if lockPanel == nil {
