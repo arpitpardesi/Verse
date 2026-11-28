@@ -305,15 +305,9 @@ enum GlowRenderer {
 
             // 3. Inner soft luster
             c.drawLayer { l in
-                l.addFilter(.blur(radius: 3.5))
+                l.addFilter(.blur(radius: 2.5))
                 l.opacity = min(0.95, power * 1.30)
-                l.stroke(path, with: .color(Color.white.opacity(0.90)), lineWidth: max(3.5, w * 0.60))
-            }
-
-            // 4. Crisp radiant core edge line
-            c.drawLayer { l in
-                l.opacity = min(1.0, power * 1.45)
-                l.stroke(path, with: .color(Color.white.opacity(0.98)), lineWidth: max(1.5, w * 0.25))
+                l.stroke(path, with: .color(Color.white.opacity(0.85)), lineWidth: max(2.5, w * 0.45))
             }
 
         case "ripple":
@@ -394,14 +388,11 @@ enum GlowRenderer {
                 l.opacity = min(0.92, power * 1.10)
                 l.stroke(path, with: grad, lineWidth: max(19.0, CGFloat(width) * (2.2 + 1.1 * CGFloat(pulse))))
             }
+            // 3. Inner soft luster
             c.drawLayer { l in
-                l.addFilter(.blur(radius: 3.5))
+                l.addFilter(.blur(radius: 2.5))
                 l.opacity = min(0.95, power * 1.30)
-                l.stroke(path, with: .color(Color.white.opacity(0.88)), lineWidth: max(3.5, CGFloat(width) * 0.55))
-            }
-            c.drawLayer { l in
-                l.opacity = min(1.0, power * 1.40)
-                l.stroke(path, with: .color(Color.white.opacity(0.96)), lineWidth: max(1.5, CGFloat(width) * 0.25))
+                l.stroke(path, with: .color(Color.white.opacity(0.85)), lineWidth: max(2.5, CGFloat(width) * 0.45))
             }
         }
     }

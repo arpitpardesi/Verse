@@ -53,80 +53,34 @@ struct ArtBackground: View {
         let accent = colors.first ?? .pink
         switch effect {
         case "cinematic":
-            // The video's exact silver-monochrome high-contrast atmospheric treatment
+            // Crisp, photographic high-contrast monochrome artwork matching the video exactly
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated)) { ctx in
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-                let driftX = sin(t * 0.18) * size.width * 0.02
-                let driftY = cos(t * 0.14) * size.height * 0.015
-                let pulse = 1.0 + 0.025 * sin(t * 0.35)
+                let driftX = sin(t * 0.12) * size.width * 0.012
+                let driftY = cos(t * 0.10) * size.height * 0.010
+                let pulse = 1.0 + 0.018 * sin(t * 0.25)
 
                 ZStack {
                     Color.black
 
-                    // High-contrast silver monochrome artwork
+                    // 1. Crystal-clear, razor-sharp photographic album artwork (Zero blur, high definition)
                     fill(art, size)
-                        .grayscale(0.92)
-                        .contrast(1.28)
-                        .brightness(-0.06)
+                        .grayscale(0.85)
+                        .contrast(1.22)
+                        .brightness(-0.02)
                         .scaleEffect(pulse)
                         .offset(x: driftX, y: driftY)
-                        .blur(radius: 0.5)
 
-                    // Atmospheric volumetric light mist breathing across artwork
-                    Canvas { c, canvasSize in
-                        let smoke = CGPoint(
-                            x: canvasSize.width * (0.50 + 0.12 * sin(t * 0.25)),
-                            y: canvasSize.height * (0.45 + 0.08 * cos(t * 0.35))
-                        )
-                        c.drawLayer { l in
-                            l.addFilter(.blur(radius: 70))
-                            l.fill(
-                                Path(ellipseIn: CGRect(x: smoke.x - 240, y: smoke.y - 200, width: 480, height: 400)),
-                                with: .radialGradient(
-                                    Gradient(colors: [Color.white.opacity(0.18 + 0.06 * sin(t * 0.5)), Color.clear]),
-                                    center: smoke,
-                                    startRadius: 20,
-                                    endRadius: 260
-                                )
-                            )
-                        }
-                    }
-                    .blendMode(.plusLighter)
-
-                    // Ethereal ambient illumination glow centered in upper quadrant
+                    // 2. Soft, clean perimeter vignette (only gently shades the far outer bezel)
                     RadialGradient(
-                        colors: [
-                            Color.white.opacity(0.16 + 0.05 * sin(t * 0.4)),
-                            Color.clear
-                        ],
-                        center: UnitPoint(x: 0.70, y: 0.20),
-                        startRadius: 30,
-                        endRadius: size.width * 0.65
-                    )
-                    .blendMode(.plusLighter)
-
-                    // Subtle chromatic wash
-                    LinearGradient(
-                        colors: [
-                            accent.opacity(0.10),
-                            Color.clear,
-                            accent.opacity(0.05)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    .blendMode(.colorDodge)
-
-                    // Deep cinematic edge vignette
-                    RadialGradient(
-                        colors: [
-                            Color.clear,
-                            Color.black.opacity(dim * 0.7),
-                            Color.black.opacity(min(1.0, dim * 1.5))
+                        stops: [
+                            .init(color: .clear, location: 0.55),
+                            .init(color: Color.black.opacity(0.30), location: 0.82),
+                            .init(color: Color.black.opacity(0.68), location: 1.0)
                         ],
                         center: .center,
-                        startRadius: size.width * 0.28,
-                        endRadius: max(size.width, size.height) * 0.70
+                        startRadius: size.width * 0.35,
+                        endRadius: max(size.width, size.height) * 0.75
                     )
                 }
             }

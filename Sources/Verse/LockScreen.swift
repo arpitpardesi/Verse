@@ -804,13 +804,7 @@ struct LockScreenFullScreenView: View {
                     LockScreenEdgeLightView(tint: tint, t: t, smp: smp, animated: np.isPlaying)
                 }
 
-                // 3. Clean subtle framing border matching the video
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color.white.opacity(0.18), lineWidth: 1.2)
-                    .padding(20)
-                    .allowsHitTesting(false)
-
-                // 4. Top Header with Tracked Album Name (Safely placed BELOW the camera notch)
+                // 3. Top Header with Tracked Album Name (Safely placed BELOW the camera notch)
                 VStack {
                     VStack(spacing: 3) {
                         Text(np.track?.album.uppercased() ?? "NOW PLAYING")
@@ -1365,7 +1359,7 @@ struct LockScreenBackgroundView: View {
                         art: art,
                         colors: NowPlaying.shared.colors,
                         effect: lock.artEffect.rawValue,
-                        dim: 0.38,
+                        dim: 0.12,
                         animated: true
                     )
                 } else {
@@ -1380,34 +1374,32 @@ struct LockScreenBackgroundView: View {
                     )
                 }
 
-                // 2. Deep bottom scrim protecting macOS loginwindow (password, avatar, Touch ID)
+                // 2. Subtle bottom scrim preserving macOS loginwindow (password, avatar, Touch ID)
                 VStack {
                     Spacer()
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: 0.0),
-                            .init(color: Color.black.opacity(0.40), location: 0.35),
-                            .init(color: Color.black.opacity(0.88), location: 0.70),
-                            .init(color: Color.black, location: 1.0)
+                            .init(color: Color.black.opacity(0.18), location: 0.40),
+                            .init(color: Color.black.opacity(0.48), location: 1.0)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                    .frame(height: sz.height * 0.38)
+                    .frame(height: sz.height * 0.28)
                 }
 
-                // 3. Subtle top scrim for notch and lockscreen clock legibility
+                // 3. Ultra-subtle top scrim for notch and lockscreen clock legibility
                 VStack {
                     LinearGradient(
                         stops: [
-                            .init(color: Color.black.opacity(0.65), location: 0.0),
-                            .init(color: Color.black.opacity(0.25), location: 0.60),
+                            .init(color: Color.black.opacity(0.30), location: 0.0),
                             .init(color: .clear, location: 1.0)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                    .frame(height: 140)
+                    .frame(height: 80)
                     Spacer()
                 }
             }
