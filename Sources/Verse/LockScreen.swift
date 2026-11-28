@@ -360,8 +360,8 @@ final class LockScreenController: ObservableObject {
         self.theme = LockTheme(rawValue: savedTheme) ?? .stars
 
         self.edgeLightEnabled = UserDefaults.standard.object(forKey: "lockScreenEdgeLight") as? Bool ?? true
-        let savedStyle = UserDefaults.standard.string(forKey: "lockScreenEdgeStyle") ?? "rim"
-        self.edgeLightStyle = LockEdgeStyle(rawValue: savedStyle) ?? .rim
+        let savedStyle = UserDefaults.standard.string(forKey: "lockScreenEdgeStyle") ?? "border"
+        self.edgeLightStyle = LockEdgeStyle(rawValue: savedStyle) ?? .border
         let savedColor = UserDefaults.standard.string(forKey: "lockScreenEdgeColor") ?? "artwork"
         self.edgeLightColor = LockEdgeColor(rawValue: savedColor) ?? .artwork
         let savedIntensity = UserDefaults.standard.object(forKey: "lockScreenEdgeIntensity") as? Double ?? 0.85
@@ -454,15 +454,14 @@ final class LockScreenController: ObservableObject {
         let t = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self else { return }
+                // Only use heartbeat to catch missed lock events; NEVER prematurely unlock!
                 let systemLocked = Self.isSystemLocked
                 if systemLocked && !self.isLocked {
                     self.handleScreenLocked()
-                } else if !systemLocked && self.isLocked {
-                    self.handleScreenUnlocked()
                 }
             }
         }
-        t.tolerance = 0.3
+        t.tolerance = 0.5
         RunLoop.main.add(t, forMode: .common)
         heartbeatTimer = t
     }
@@ -472,9 +471,7 @@ final class LockScreenController: ObservableObject {
     }
 
     @objc func handleWorkspaceSessionBecomeActive(_ notification: Notification? = nil) {
-        if !Self.isSystemLocked {
-            handleScreenUnlocked()
-        }
+        handleScreenUnlocked()
     }
 
     @objc func handleScreenLockedNotification(_ notification: Notification? = nil) {
@@ -511,9 +508,6 @@ final class LockScreenController: ObservableObject {
                 guard let self = self, self.isLocked else { return }
                 self.updatePanelVisibility()
                 self.lockPanel?.orderFrontRegardless()
-                if let p = self.lockPanel {
-                    SkyLightManager.shared.adopt(p)
-                }
             }
         }
     }
@@ -589,7 +583,7 @@ final class LockScreenController: ObservableObject {
             p.hasShadow = false
             p.canBecomeVisibleWithoutLogin = true
             p.level = targetLevel
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             p.sharingType = .none
             p.hidesOnDeactivate = false
             p.canHide = false
@@ -606,6 +600,7 @@ final class LockScreenController: ObservableObject {
         } else {
             lockPanel?.canBecomeVisibleWithoutLogin = true
             lockPanel?.level = targetLevel
+            lockPanel?.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             lockPanel?.isMovable = isPreviewing
             lockPanel?.isMovableByWindowBackground = isPreviewing
         }
@@ -613,9 +608,6 @@ final class LockScreenController: ObservableObject {
         let sf = screen.frame
         lockPanel?.setFrame(sf, display: true)
         lockPanel?.orderFrontRegardless()
-        if isLocked, let panel = lockPanel {
-            SkyLightManager.shared.adopt(panel)
-        }
     }
 
     func cycleTheme() {
@@ -727,18 +719,107 @@ struct LockScreenEdgeLightView: View {
     var body: some View {
         GeometryReader { geo in
             let sz = geo.size
-            Canvas { c, _ in
-                GlowRenderer.draw(
-                    &c,
-                    size: sz,
-                    style: lock.edgeLightStyle.rawValue,
-                    cols: glowColors,
-                    smp: smp,
-                    t: t,
-                    intensity: lock.edgeLightIntensity,
-                    width: 7.0
+            let baseColor = glowColors.first ?? tint
+            let power = lock.edgeLightIntensity * (0.65 + 0.35 * Double(smp.level))
+            let reach = CGFloat(60.0 + 40.0 * Double(smp.low) * lock.edgeLightIntensity)
+
+            ZStack {
+                // 1. Ultra-smooth 4-edge atmospheric diffusion matching video (edge_left.jpg)
+                // Top edge diffusion
+                LinearGradient(
+                    stops: [
+                        .init(color: baseColor.opacity(min(0.85, 0.65 * power)), location: 0.0),
+                        .init(color: baseColor.opacity(0.25 * power), location: 0.38),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
+                .frame(height: reach * 1.5)
+                .position(x: sz.width / 2, y: (reach * 1.5) / 2)
+
+                // Bottom edge diffusion
+                LinearGradient(
+                    stops: [
+                        .init(color: baseColor.opacity(min(0.85, 0.65 * power)), location: 0.0),
+                        .init(color: baseColor.opacity(0.25 * power), location: 0.38),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .bottom,
+                    endPoint: .top
+                )
+                .frame(height: reach * 1.5)
+                .position(x: sz.width / 2, y: sz.height - (reach * 1.5) / 2)
+
+                // Left edge diffusion
+                LinearGradient(
+                    stops: [
+                        .init(color: baseColor.opacity(min(0.85, 0.65 * power)), location: 0.0),
+                        .init(color: baseColor.opacity(0.25 * power), location: 0.38),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: reach * 1.5)
+                .position(x: (reach * 1.5) / 2, y: sz.height / 2)
+
+                // Right edge diffusion
+                LinearGradient(
+                    stops: [
+                        .init(color: baseColor.opacity(min(0.85, 0.65 * power)), location: 0.0),
+                        .init(color: baseColor.opacity(0.25 * power), location: 0.38),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .trailing,
+                    endPoint: .leading
+                )
+                .frame(width: reach * 1.5)
+                .position(x: sz.width - (reach * 1.5) / 2, y: sz.height / 2)
+
+                // Corner soft blooms
+                RadialGradient(
+                    colors: [baseColor.opacity(0.55 * power), .clear],
+                    center: .topLeading,
+                    startRadius: 0,
+                    endRadius: reach * 2.2
+                )
+                RadialGradient(
+                    colors: [baseColor.opacity(0.55 * power), .clear],
+                    center: .topTrailing,
+                    startRadius: 0,
+                    endRadius: reach * 2.2
+                )
+                RadialGradient(
+                    colors: [baseColor.opacity(0.55 * power), .clear],
+                    center: .bottomLeading,
+                    startRadius: 0,
+                    endRadius: reach * 2.2
+                )
+                RadialGradient(
+                    colors: [baseColor.opacity(0.55 * power), .clear],
+                    center: .bottomTrailing,
+                    startRadius: 0,
+                    endRadius: reach * 2.2
+                )
+
+                // 2. Multi-style canvas overlay if user chooses another style (aurora, ripple, spectrum, etc.)
+                if lock.edgeLightStyle != .border {
+                    Canvas { c, _ in
+                        GlowRenderer.draw(
+                            &c,
+                            size: sz,
+                            style: lock.edgeLightStyle.rawValue,
+                            cols: glowColors,
+                            smp: smp,
+                            t: t,
+                            intensity: lock.edgeLightIntensity,
+                            width: 6.0
+                        )
+                    }
+                }
             }
+            .blendMode(.plusLighter)
         }
         .allowsHitTesting(false)
         .ignoresSafeArea()
@@ -787,10 +868,21 @@ struct LockScreenFullScreenView: View {
                     LockScreenEdgeLightView(tint: tint, t: t, smp: smp, animated: np.isPlaying)
                 }
 
-                // 3. Clean subtle framing border matching the video
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
-                    .padding(6)
+                // 3. Cinematic framing border matching the video (edge_left.jpg)
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.38),
+                                Color.white.opacity(0.18),
+                                Color.white.opacity(0.32)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.2
+                    )
+                    .padding(24)
                     .allowsHitTesting(false)
 
                 // 4. Top Header with Tracked Album Name (Safely placed BELOW the camera notch)
@@ -1336,9 +1428,7 @@ struct LockScreenBackgroundView: View {
     var t: Double = Date().timeIntervalSinceReferenceDate
 
     var body: some View {
-        let sweepProgress = sin(t * 0.35) * 0.5 + 0.5 // Gentle rhythmic sway
-        let rayAngle = 42.0 + 6.0 * sin(t * 0.25)
-        let rayAlpha = 0.22 + 0.08 * sin(t * 0.7)
+        let sweepProgress = sin(t * 0.28) * 0.5 + 0.5 // Slow organic sweep across 11 seconds
 
         GeometryReader { geo in
             let sz = geo.size
@@ -1352,8 +1442,8 @@ struct LockScreenBackgroundView: View {
                         .scaledToFill()
                         .frame(width: sz.width, height: sz.height)
                         .grayscale(1.0)
-                        .contrast(1.28)
-                        .brightness(-0.10)
+                        .contrast(1.30)
+                        .brightness(-0.08)
                         .blur(radius: 0.8)
                         .clipped()
                 } else {
@@ -1368,40 +1458,70 @@ struct LockScreenBackgroundView: View {
                     )
                 }
 
-                // 2. Cinematic Volumetric Light Ray Sweep (Diagonal beam from top-right across the art)
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: Color.white.opacity(rayAlpha * 0.15), location: max(0.0, sweepProgress * 0.3)),
-                        .init(color: Color.white.opacity(rayAlpha), location: 0.35 + sweepProgress * 0.25),
-                        .init(color: Color.white.opacity(rayAlpha * 1.3), location: 0.40 + sweepProgress * 0.25),
-                        .init(color: Color.white.opacity(rayAlpha * 0.25), location: 0.50 + sweepProgress * 0.25),
-                        .init(color: .clear, location: 0.75 + sweepProgress * 0.2)
-                    ],
-                    startPoint: .topTrailing,
-                    endPoint: .bottomLeading
-                )
+                // 2. Brilliant Cinematic Diagonal Light Beam cutting across the artwork matching video
+                Canvas { c, canvasSize in
+                    let sweepOffset = CGFloat(sweepProgress - 0.5) * (canvasSize.width * 0.12)
+                    let p0 = CGPoint(x: canvasSize.width * 0.88 + sweepOffset, y: canvasSize.height * 0.10)
+                    let p1 = CGPoint(x: canvasSize.width * 0.12 + sweepOffset, y: canvasSize.height * 0.90)
+
+                    var beam = Path()
+                    beam.move(to: p0)
+                    beam.addLine(to: p1)
+
+                    // 1. Soft atmospheric volumetric diffusion bloom
+                    c.stroke(
+                        beam,
+                        with: .color(Color.white.opacity(0.14 + 0.05 * sin(t * 1.2))),
+                        lineWidth: 64
+                    )
+
+                    // 2. Mid prismatic sheen aura
+                    c.stroke(
+                        beam,
+                        with: .linearGradient(
+                            Gradient(colors: [
+                                Color.white.opacity(0.70),
+                                Color(red: 0.85, green: 0.95, blue: 1.0).opacity(0.60),
+                                tint.opacity(0.35)
+                            ]),
+                            startPoint: p0,
+                            endPoint: p1
+                        ),
+                        lineWidth: 18
+                    )
+
+                    // 3. Focused brilliant laser core beam
+                    c.stroke(
+                        beam,
+                        with: .color(Color.white.opacity(0.96)),
+                        lineWidth: 5.5
+                    )
+                    c.stroke(
+                        beam,
+                        with: .color(Color.white),
+                        lineWidth: 2.0
+                    )
+                }
                 .blendMode(.plusLighter)
-                .rotationEffect(.degrees(rayAngle - 45), anchor: .topTrailing)
 
                 // 3. Ethereal ambient illumination glow centered in upper quadrant
                 RadialGradient(
                     colors: [
-                        Color.white.opacity(0.16 + 0.06 * sin(t * 0.5)),
+                        Color.white.opacity(0.20 + 0.06 * sin(t * 0.5)),
                         Color.clear
                     ],
-                    center: UnitPoint(x: 0.68 + 0.08 * sin(t * 0.3), y: 0.22 + 0.05 * cos(t * 0.4)),
-                    startRadius: 40,
-                    endRadius: sz.width * 0.65
+                    center: UnitPoint(x: 0.72, y: 0.18),
+                    startRadius: 30,
+                    endRadius: sz.width * 0.60
                 )
                 .blendMode(.plusLighter)
 
                 // 4. Subtle chromatic / warm prism wash
                 LinearGradient(
                     colors: [
-                        tint.opacity(0.12),
+                        tint.opacity(0.10),
                         Color.clear,
-                        tint.opacity(0.06)
+                        tint.opacity(0.05)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
@@ -1412,11 +1532,11 @@ struct LockScreenBackgroundView: View {
                 RadialGradient(
                     colors: [
                         Color.clear,
-                        Color.black.opacity(0.45),
+                        Color.black.opacity(0.40),
                         Color.black.opacity(0.85)
                     ],
                     center: .center,
-                    startRadius: sz.width * 0.28,
+                    startRadius: sz.width * 0.30,
                     endRadius: max(sz.width, sz.height) * 0.72
                 )
 
@@ -1461,6 +1581,7 @@ struct LockScreenBackgroundView: View {
 struct LockScreenControlsBar: View {
     @ObservedObject var lock = LockScreenController.shared
     @ObservedObject var np = NowPlaying.shared
+    @State private var isHovered = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -1638,6 +1759,9 @@ struct LockScreenControlsBar: View {
             }
         }
         .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+        .opacity(lock.isPreviewing || isHovered ? 1.0 : 0.0)
+        .animation(.spring(response: 0.35, dampingFraction: 0.75), value: isHovered)
+        .onHover { isHovered = $0 }
     }
 }
 
