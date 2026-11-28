@@ -63,12 +63,14 @@ final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
         }
 
         // In fullscreen mode:
-        // Top-right controls zone (Theme switcher, layout toggle, dismiss)
+        // Top-right controls zone (Theme switcher, Edge Glow menu, layout toggle, dismiss)
+        let notchH = NotchInfo.hasNotch ? NotchInfo.height : (NSScreen.main?.safeAreaInsets.top ?? 0)
+        let topPad = max(notchH + 14, 38)
         let topControlsZone = NSRect(
-            x: bounds.width - 380,
-            y: bounds.height - 130,
-            width: 360,
-            height: 110
+            x: bounds.width - 540,
+            y: bounds.height - (topPad + 80),
+            width: 520,
+            height: 100
         )
         if topControlsZone.contains(point) {
             return super.hitTest(point)
@@ -146,7 +148,69 @@ final class LockScreenController: ObservableObject {
     @Published var layout: LockLayout = .fullscreen
     @Published var theme: LockTheme = .stars
     @Published var edgeLightEnabled: Bool = true
-    @Published var backgroundMode: LockScreenBackgroundMode = .transparent
+    @Published var edgeLightStyle: LockEdgeStyle = .rim
+    @Published var edgeLightColor: LockEdgeColor = .artwork
+    @Published var edgeLightIntensity: Double = 0.85
+    @Published var backgroundMode: LockScreenBackgroundMode = .artwork
+
+    enum LockEdgeStyle: String, CaseIterable, Identifiable {
+        case rim = "rim"         // Circulating needle radiant wave
+        case border = "border"   // Perimeter atmospheric aura
+        case aurora = "aurora"   // Aurora borealis rising glow
+        case ripple = "ripple"   // Concentric bass ripple rings
+        case spectrum = "spectrum" // Music spectrum bars
+        case corners = "corners" // Ambient corner blooms
+
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .rim: return "Needle Wave"
+            case .border: return "Atmospheric Bloom"
+            case .aurora: return "Aurora Borealis"
+            case .ripple: return "Bass Ripple"
+            case .spectrum: return "Spectrum Pulse"
+            case .corners: return "Corner Blooms"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .rim: return "circle.dashed"
+            case .border: return "square"
+            case .aurora: return "waveform.path"
+            case .ripple: return "circle.circle"
+            case .spectrum: return "chart.bar.fill"
+            case .corners: return "sparkles"
+            }
+        }
+    }
+
+    enum LockEdgeColor: String, CaseIterable, Identifiable {
+        case artwork = "artwork" // Dominant colors from album art
+        case amber = "amber"     // Warm candlelight / gold
+        case white = "white"     // Pure moonlight white
+        case neon = "neon"       // Cyan & magenta cyberpunk
+        case rainbow = "rainbow" // Prismatic rainbow
+
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .artwork: return "Album Artwork"
+            case .amber: return "Warm Gold"
+            case .white: return "Pure Moonlight"
+            case .neon: return "Cyberpunk Neon"
+            case .rainbow: return "Prismatic Spectrum"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .artwork: return "paintpalette"
+            case .amber: return "sun.max.fill"
+            case .white: return "moon.fill"
+            case .neon: return "bolt.fill"
+            case .rainbow: return "rainbow"
+            }
+        }
+    }
 
     // Backwards compatibility with previous mode enum
     var mode: LockDisplayMode {
@@ -296,6 +360,13 @@ final class LockScreenController: ObservableObject {
         self.theme = LockTheme(rawValue: savedTheme) ?? .stars
 
         self.edgeLightEnabled = UserDefaults.standard.object(forKey: "lockScreenEdgeLight") as? Bool ?? true
+        let savedStyle = UserDefaults.standard.string(forKey: "lockScreenEdgeStyle") ?? "rim"
+        self.edgeLightStyle = LockEdgeStyle(rawValue: savedStyle) ?? .rim
+        let savedColor = UserDefaults.standard.string(forKey: "lockScreenEdgeColor") ?? "artwork"
+        self.edgeLightColor = LockEdgeColor(rawValue: savedColor) ?? .artwork
+        let savedIntensity = UserDefaults.standard.object(forKey: "lockScreenEdgeIntensity") as? Double ?? 0.85
+        self.edgeLightIntensity = savedIntensity
+
         let savedBg = UserDefaults.standard.string(forKey: "lockScreenBackground") ?? "artwork"
         self.backgroundMode = LockScreenBackgroundMode(rawValue: savedBg) ?? .artwork
 
@@ -563,6 +634,25 @@ final class LockScreenController: ObservableObject {
         UserDefaults.standard.set(edgeLightEnabled, forKey: "lockScreenEdgeLight")
     }
 
+    func setEdgeLightStyle(_ s: LockEdgeStyle) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+            edgeLightStyle = s
+        }
+        UserDefaults.standard.set(s.rawValue, forKey: "lockScreenEdgeStyle")
+    }
+
+    func setEdgeLightColor(_ c: LockEdgeColor) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+            edgeLightColor = c
+        }
+        UserDefaults.standard.set(c.rawValue, forKey: "lockScreenEdgeColor")
+    }
+
+    func setEdgeLightIntensity(_ i: Double) {
+        edgeLightIntensity = i
+        UserDefaults.standard.set(i, forKey: "lockScreenEdgeIntensity")
+    }
+
     func cycleBackgroundMode() {
         let all = LockScreenBackgroundMode.allCases
         if let idx = all.firstIndex(of: backgroundMode) {
@@ -594,66 +684,60 @@ struct LockScreenRootView: View {
     }
 }
 
-// MARK: - Lock Screen Audio-Reactive Deep Edge Light (Matching Video)
+// MARK: - Lock Screen Audio-Reactive Deep Edge Light (Smooth & Multi-Style)
 
 struct LockScreenEdgeLightView: View {
     let tint: Color
+    var t: Double = Date().timeIntervalSinceReferenceDate
+    var smp: BeatSample = BeatSample(ages: [], level: 0.35, low: 0.35, mid: 0.35, high: 0.35)
     var animated: Bool = true
+    @ObservedObject var lock = LockScreenController.shared
+
+    var glowColors: [Color] {
+        switch lock.edgeLightColor {
+        case .artwork:
+            let c = NowPlaying.shared.colors
+            return c.isEmpty ? [tint, tint.opacity(0.7), .white] : c
+        case .amber:
+            return [Color(red: 1.0, green: 0.84, blue: 0.45), Color(red: 1.0, green: 0.65, blue: 0.30), Color.white]
+        case .white:
+            return [Color.white, Color(white: 0.88), Color.white]
+        case .neon:
+            return [Color.cyan, Color.pink, Color.blue, Color.purple]
+        case .rainbow:
+            return [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .pink]
+        }
+    }
+
+    static func sampleBeat(_ date: Date) -> BeatSample {
+        let t = date.timeIntervalSinceReferenceDate
+        let snap = AudioReactor.shared.snapshot()
+        if snap.active {
+            let ages = snap.beatTimes.map { t - $0 }.filter { $0 >= 0 && $0 < 2 }.sorted()
+            return BeatSample(ages: ages, level: snap.level, low: snap.low, mid: snap.mid, high: snap.high)
+        } else {
+            let period = 60.0 / 100.0
+            let ph = t.truncatingRemainder(dividingBy: period)
+            let k = exp(-ph * 5.0)
+            let l = 0.35 + 0.45 * k
+            return BeatSample(ages: [ph], level: l, low: k, mid: 0.4 + 0.3 * sin(t * 2.1), high: 0.35 + 0.3 * sin(t * 3.1))
+        }
+    }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            let snap = AudioReactor.shared.snapshot()
-
-            // True audio reactive dynamics (bass hits, transients, volume energy)
-            let bass = snap.active ? snap.low : (0.45 + 0.45 * sin(t * 2.8))
-            let energy = snap.active ? snap.level : (0.40 + 0.40 * sin(t * 1.8))
-            let pulse = max(bass, energy * 0.85)
-
-            GeometryReader { geo in
-                let sz = geo.size
-                let inset: CGFloat = 6
-                let cornerR: CGFloat = 26
-                let path = Path(roundedRect: CGRect(x: inset, y: inset, width: sz.width - inset * 2, height: sz.height - inset * 2), cornerRadius: cornerR)
-                let angle = (t * (32.0 + 26.0 * energy)).truncatingRemainder(dividingBy: 360)
-
-                // High-end cinematic circulating luminous gradient
-                let glowGrad = GraphicsContext.Shading.conicGradient(
-                    Gradient(colors: [
-                        Color.white.opacity(0.98),
-                        tint.opacity(0.85),
-                        Color(white: 0.92).opacity(0.70),
-                        tint.opacity(0.40),
-                        Color.white.opacity(0.20),
-                        tint.opacity(0.60),
-                        Color.white.opacity(0.98)
-                    ]),
-                    center: CGPoint(x: sz.width / 2, y: sz.height / 2),
-                    angle: .degrees(angle)
+        GeometryReader { geo in
+            let sz = geo.size
+            Canvas { c, _ in
+                GlowRenderer.draw(
+                    &c,
+                    size: sz,
+                    style: lock.edgeLightStyle.rawValue,
+                    cols: glowColors,
+                    smp: smp,
+                    t: t,
+                    intensity: lock.edgeLightIntensity,
+                    width: 7.0
                 )
-
-                Canvas { c, _ in
-                    // 1. Deep atmospheric outer bloom (wide, soft, reactive to bass hits)
-                    let outerW = 34.0 + 24.0 * CGFloat(pulse)
-                    c.drawLayer { l in
-                        l.opacity = min(0.72, 0.42 + 0.38 * pulse)
-                        l.stroke(path, with: glowGrad, lineWidth: outerW)
-                    }
-
-                    // 2. Focused vibrant mid aura
-                    let midW = 15.0 + 9.0 * CGFloat(pulse)
-                    c.drawLayer { l in
-                        l.opacity = min(0.90, 0.65 + 0.30 * pulse)
-                        l.stroke(path, with: glowGrad, lineWidth: midW)
-                    }
-
-                    // 3. Crisp radiant core edge line (bright laser edge with high visibility)
-                    c.drawLayer { l in
-                        l.opacity = 0.98
-                        l.stroke(path, with: .color(Color.white.opacity(0.95)), lineWidth: 2.4 + 1.2 * CGFloat(pulse))
-                    }
-                }
-                .blur(radius: 0.6)
             }
         }
         .allowsHitTesting(false)
@@ -671,8 +755,10 @@ struct LockScreenFullScreenView: View {
     var tint: Color { np.colors.first ?? .pink }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !np.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !np.isPlaying)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
             let pos = np.position(at: ctx.date) + lyrics.totalOffset
+            let smp = LockScreenEdgeLightView.sampleBeat(ctx.date)
             let style = LStyle(
                 font: "rounded",
                 scale: 1.0,
@@ -682,29 +768,32 @@ struct LockScreenFullScreenView: View {
                 colors: np.colors.isEmpty ? [tint, .blue, .purple] : np.colors
             )
 
+            let notchH = NotchInfo.hasNotch ? NotchInfo.height : (NSScreen.main?.safeAreaInsets.top ?? 0)
+            let topPad = max(notchH + 14, 38)
+
             ZStack {
-                // 1. Seamless Background Layer (Transparent by default for 100% native lock screen integration!)
+                // 1. Seamless Background Layer (Integrated high-contrast monochrome album artwork)
                 switch lock.backgroundMode {
+                case .artwork:
+                    LockScreenBackgroundView(artwork: np.artwork, tint: tint, t: t)
                 case .transparent:
                     Color.clear
-                case .artwork:
-                    LockScreenBackgroundView(artwork: np.artwork, tint: tint)
                 case .dark:
                     Color.black
                 }
 
                 // 2. Video-Matching Perimeter Luminous Edge Light
                 if lock.edgeLightEnabled {
-                    LockScreenEdgeLightView(tint: tint, animated: np.isPlaying)
+                    LockScreenEdgeLightView(tint: tint, t: t, smp: smp, animated: np.isPlaying)
                 }
 
                 // 3. Clean subtle framing border matching the video
                 RoundedRectangle(cornerRadius: 26, style: .continuous)
                     .stroke(Color.white.opacity(0.12), lineWidth: 1)
-                    .padding(32)
+                    .padding(6)
                     .allowsHitTesting(false)
 
-                // 4. Top Header with Tracked Album Name (Placed high under notch, above macOS lock screen clock)
+                // 4. Top Header with Tracked Album Name (Safely placed BELOW the camera notch)
                 VStack {
                     VStack(spacing: 3) {
                         Text(np.track?.album.uppercased() ?? "NOW PLAYING")
@@ -719,7 +808,7 @@ struct LockScreenFullScreenView: View {
                         }
                     }
                     .shadow(color: .black.opacity(0.7), radius: 6)
-                    .padding(.top, 14)
+                    .padding(.top, topPad)
 
                     Spacer()
                 }
@@ -736,7 +825,8 @@ struct LockScreenFullScreenView: View {
                                 pos: pos,
                                 accent: tint,
                                 animated: np.isPlaying,
-                                s: style
+                                s: style,
+                                t: t
                             )
                         case .cotodamaFlow:
                             let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
@@ -841,19 +931,20 @@ struct LockScreenFullScreenView: View {
                                 pos: pos,
                                 accent: tint,
                                 animated: np.isPlaying,
-                                s: style
+                                s: style,
+                                t: t
                             )
                         }
                     }
                 }
 
-                // 6. Top-Right Floating Controls (Theme Selector & Layout Toggle)
+                // 6. Top-Right Floating Controls (Theme Selector, Edge Glow & Layout Toggle)
                 VStack {
                     HStack {
                         Spacer()
                         LockScreenControlsBar()
-                            .padding(.top, 40)
-                            .padding(.trailing, 46)
+                            .padding(.top, topPad - 4)
+                            .padding(.trailing, 40)
                     }
                     Spacer()
                 }
@@ -872,6 +963,7 @@ struct StarLyricsConstellationView: View {
     let accent: Color
     var animated: Bool = true
     let s: LStyle
+    var t: Double = Date().timeIntervalSinceReferenceDate
 
     struct ConstellationWordNode: Identifiable {
         let id: Int
@@ -891,98 +983,95 @@ struct StarLyricsConstellationView: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
-            let curTime = animated ? (NowPlaying.shared.position(at: ctx.date) + LyricsStore.shared.totalOffset) : pos
-            let t = ctx.date.timeIntervalSinceReferenceDate
+        let curTime = pos
 
-            GeometryReader { geo in
-                let sz = geo.size
-                if sz.width > 50 && sz.height > 50 {
-                    let hasLyrics = !lines.isEmpty && index >= 0 && index < lines.count
-                    let curLine = hasLyrics ? lines[index] : nil
-                    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : ((curLine?.time ?? curTime) + 4.0)
-                    let duration = max(1.2, nextTime - (curLine?.time ?? curTime))
-                    let elapsed = max(0, curTime - (curLine?.time ?? curTime))
-                    let lineProgress = min(1.0, max(0.0, elapsed / (duration * 0.94)))
+        GeometryReader { geo in
+            let sz = geo.size
+            if sz.width > 50 && sz.height > 50 {
+                let hasLyrics = !lines.isEmpty && index >= 0 && index < lines.count
+                let curLine = hasLyrics ? lines[index] : nil
+                let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : ((curLine?.time ?? curTime) + 4.0)
+                let duration = max(1.2, nextTime - (curLine?.time ?? curTime))
+                let elapsed = max(0, curTime - (curLine?.time ?? curTime))
+                let lineProgress = min(1.0, max(0.0, elapsed / (duration * 0.94)))
 
-                    let rawWords = curLine?.text.split(separator: " ").map(String.init) ?? []
-                    let curWords = rawWords.isEmpty ? [] : rawWords
-                    let totalWords = curWords.count
-                    let wordProgress = totalWords > 0 ? lineProgress * Double(totalWords) : 0
-                    let activeWordIdx = totalWords > 0 ? min(totalWords - 1, max(0, Int(wordProgress))) : 0
-                    let activeWord = (totalWords > 0 && activeWordIdx < curWords.count) ? curWords[activeWordIdx] : ""
+                let rawWords = curLine?.text.split(separator: " ").map(String.init) ?? []
+                let curWords = rawWords.isEmpty ? [] : rawWords
+                let totalWords = curWords.count
+                let wordProgress = totalWords > 0 ? lineProgress * Double(totalWords) : 0
+                let activeWordIdx = totalWords > 0 ? min(totalWords - 1, max(0, Int(wordProgress))) : 0
+                let activeWord = (totalWords > 0 && activeWordIdx < curWords.count) ? curWords[activeWordIdx] : ""
 
-                    let nodes = buildNodes(lines: lines, index: index, curWords: curWords, activeWordIdx: activeWordIdx, in: sz)
-                    let activeNode = nodes.first(where: { $0.isCurrent })
-                    let activeWordKey = index * 1000 + activeWordIdx
+                let nodes = buildNodes(lines: lines, index: index, curWords: curWords, activeWordIdx: activeWordIdx, in: sz)
+                let activeNode = nodes.first(where: { $0.isCurrent })
+                let activeWordKey = index * 1000 + activeWordIdx
 
-                    ZStack {
-                        // Ambient celestial micro-stars (subtle background depth)
-                        Canvas { c, canvasSize in
-                            for i in 1..<28 {
-                                let seedX = Double((i * 4919) % 940 + 30) / 1000.0
-                                let seedY = Double((i * 84729) % 940 + 30) / 1000.0
-                                let spd = 0.8 + 1.0 * Double((i * 37) % 50) / 50.0
-                                let tw = 0.2 + 0.8 * (0.5 + 0.5 * sin(t * spd + Double(i)))
-                                let r: CGFloat = (i % 6 == 0) ? 1.4 : 0.9
-                                c.fill(
-                                    Path(ellipseIn: CGRect(x: seedX * canvasSize.width - r, y: seedY * canvasSize.height - r, width: r * 2, height: r * 2)),
-                                    with: .color(Color.white.opacity(tw * 0.35))
-                                )
-                            }
+                ZStack {
+                    // Ambient celestial micro-stars (subtle background depth)
+                    Canvas { c, canvasSize in
+                        for i in 1..<28 {
+                            let seedX = Double((i * 4919) % 940 + 30) / 1000.0
+                            let seedY = Double((i * 84729) % 940 + 30) / 1000.0
+                            let spd = 0.8 + 1.0 * Double((i * 37) % 50) / 50.0
+                            let tw = 0.2 + 0.8 * (0.5 + 0.5 * sin(t * spd + Double(i)))
+                            let r: CGFloat = (i % 6 == 0) ? 1.4 : 0.9
+                            c.fill(
+                                Path(ellipseIn: CGRect(x: seedX * canvasSize.width - r, y: seedY * canvasSize.height - r, width: r * 2, height: r * 2)),
+                                with: .color(Color.white.opacity(tw * 0.35))
+                            )
                         }
+                    }
 
-                        // Constellation Canvas: lines, chords, and word node markers
-                        Canvas { c, canvasSize in
-                            drawConstellationLines(c: c, nodes: nodes, activeWordIdx: activeWordIdx, accent: accent, size: canvasSize, t: t)
-                            drawNodeVertices(c: c, nodes: nodes, accent: accent, size: canvasSize, t: t)
-                            drawSurroundingWords(c: c, nodes: nodes, accent: accent, size: canvasSize)
+                    // Constellation Canvas: lines, chords, and word node markers
+                    Canvas { c, canvasSize in
+                        drawConstellationLines(c: c, nodes: nodes, activeWordIdx: activeWordIdx, accent: accent, size: canvasSize, t: t)
+                        drawNodeVertices(c: c, nodes: nodes, accent: accent, size: canvasSize, t: t)
+                        drawSurroundingWords(c: c, nodes: nodes, accent: accent, size: canvasSize)
+                    }
+
+                    // Active Hero Typography: bold glowing lowercase text positioned beside reticle
+                    if let activeNode = activeNode, !activeWord.isEmpty {
+                        let isLeft = activeNode.pt.x < sz.width * 0.5
+                        let fSize = heroFontSize(word: activeWord, in: sz)
+                        let reticleR: CGFloat = 22
+                        let spacing: CGFloat = 16
+
+                        Text(activeWord.lowercased())
+                            .font(.system(size: fSize, weight: .black, design: .default))
+                            .foregroundStyle(Color.white)
+                            .shadow(color: Color.white.opacity(0.88), radius: 12)
+                            .shadow(color: accent.opacity(0.45), radius: 26)
+                            .shadow(color: Color.black.opacity(0.7), radius: 8, y: 3)
+                            .frame(maxWidth: sz.width * 0.44, alignment: isLeft ? .leading : .trailing)
+                            .position(
+                                x: isLeft
+                                    ? min(sz.width * 0.76, activeNode.pt.x + reticleR + spacing + (sz.width * 0.22))
+                                    : max(sz.width * 0.24, activeNode.pt.x - reticleR - spacing - (sz.width * 0.22)),
+                                y: activeNode.pt.y
+                            )
+                            .animation(.spring(response: 0.45, dampingFraction: 0.78), value: activeWordKey)
+                            .id(activeWordKey)
+                            .transition(.scale(scale: 0.92).combined(with: .opacity))
+                    }
+
+                    // Traveling Celestial Star Reticle (Target Ring)
+                    if let activeNode = activeNode {
+                        CrosshairReticleView(accent: accent, t: t)
+                            .position(activeNode.pt)
+                            .animation(.spring(response: 0.45, dampingFraction: 0.78), value: activeWordKey)
+                    }
+
+                    // If waiting for lyrics or instrumental intro, show subtle ambient indicator
+                    if nodes.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 24, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.45))
+                            Text(NowPlaying.shared.track?.title ?? "Playing...")
+                                .font(.system(size: 16, weight: .semibold, design: .default))
+                                .foregroundStyle(Color.white.opacity(0.60))
                         }
-
-                        // Active Hero Typography: bold glowing lowercase text positioned beside reticle
-                        if let activeNode = activeNode, !activeWord.isEmpty {
-                            let isLeft = activeNode.pt.x < sz.width * 0.5
-                            let fSize = heroFontSize(word: activeWord, in: sz)
-                            let reticleR: CGFloat = 22
-                            let spacing: CGFloat = 16
-
-                            Text(activeWord.lowercased())
-                                .font(.system(size: fSize, weight: .black, design: .default))
-                                .foregroundStyle(Color.white)
-                                .shadow(color: Color.white.opacity(0.88), radius: 12)
-                                .shadow(color: accent.opacity(0.45), radius: 26)
-                                .shadow(color: Color.black.opacity(0.7), radius: 8, y: 3)
-                                .frame(maxWidth: sz.width * 0.44, alignment: isLeft ? .leading : .trailing)
-                                .position(
-                                    x: isLeft
-                                        ? min(sz.width * 0.76, activeNode.pt.x + reticleR + spacing + (sz.width * 0.22))
-                                        : max(sz.width * 0.24, activeNode.pt.x - reticleR - spacing - (sz.width * 0.22)),
-                                    y: activeNode.pt.y
-                                )
-                                .animation(.spring(response: 0.45, dampingFraction: 0.78), value: activeWordKey)
-                                .id(activeWordKey)
-                                .transition(.scale(scale: 0.92).combined(with: .opacity))
-                        }
-
-                        // Traveling Crosshair Reticle (Target Ring)
-                        if let activeNode = activeNode {
-                            CrosshairReticleView(accent: accent)
-                                .position(activeNode.pt)
-                                .animation(.spring(response: 0.45, dampingFraction: 0.78), value: activeWordKey)
-                        }
-
-                        // If waiting for lyrics or instrumental intro, show subtle ambient indicator
-                        if nodes.isEmpty {
-                            VStack(spacing: 8) {
-                                Image(systemName: "sparkles")
-                                    .font(.system(size: 24, weight: .medium))
-                                    .foregroundStyle(Color.white.opacity(0.45))
-                                Text(NowPlaying.shared.track?.title ?? "Playing...")
-                                    .font(.system(size: 16, weight: .semibold, design: .default))
-                                    .foregroundStyle(Color.white.opacity(0.60))
-                            }
-                            .shadow(color: .black.opacity(0.6), radius: 6)
-                        }
+                        .shadow(color: .black.opacity(0.6), radius: 6)
                     }
                 }
             }
@@ -1192,51 +1281,49 @@ struct StarLyricsConstellationView: View {
 
 struct CrosshairReticleView: View {
     let accent: Color
+    var t: Double = Date().timeIntervalSinceReferenceDate
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            let pulse = 1.0 + 0.12 * sin(t * 3.2)
+        let pulse = 1.0 + 0.12 * sin(t * 3.2)
 
-            ZStack {
-                // Soft radiant glow halo
-                Circle()
-                    .stroke(Color.white.opacity(0.38), lineWidth: 4.0)
-                    .frame(width: 44, height: 44)
-                    .blur(radius: 3.5)
+        ZStack {
+            // Soft radiant glow halo
+            Circle()
+                .stroke(Color.white.opacity(0.38), lineWidth: 4.0)
+                .frame(width: 44, height: 44)
+                .blur(radius: 3.5)
 
-                // Clean celestial circular ring (NO crosshair tick marks)
-                Circle()
-                    .stroke(Color.white.opacity(0.95), lineWidth: 1.4)
-                    .frame(width: 44, height: 44)
+            // Clean celestial circular ring (NO crosshair tick marks)
+            Circle()
+                .stroke(Color.white.opacity(0.95), lineWidth: 1.4)
+                .frame(width: 44, height: 44)
 
-                // Center 4-point diamond celestial star flare matching the video (✦)
-                Path { p in
-                    let len: CGFloat = 11.5 * CGFloat(pulse)
-                    let w: CGFloat = 2.2
-                    // Horizontal star flare
-                    p.move(to: CGPoint(x: -len, y: 0))
-                    p.addLine(to: CGPoint(x: 0, y: -w))
-                    p.addLine(to: CGPoint(x: len, y: 0))
-                    p.addLine(to: CGPoint(x: 0, y: w))
-                    p.closeSubpath()
+            // Center 4-point diamond celestial star flare matching the video (✦)
+            Path { p in
+                let len: CGFloat = 11.5 * CGFloat(pulse)
+                let w: CGFloat = 2.2
+                // Horizontal star flare
+                p.move(to: CGPoint(x: -len, y: 0))
+                p.addLine(to: CGPoint(x: 0, y: -w))
+                p.addLine(to: CGPoint(x: len, y: 0))
+                p.addLine(to: CGPoint(x: 0, y: w))
+                p.closeSubpath()
 
-                    // Vertical star flare
-                    p.move(to: CGPoint(x: 0, y: -len))
-                    p.addLine(to: CGPoint(x: -w, y: 0))
-                    p.addLine(to: CGPoint(x: 0, y: len))
-                    p.addLine(to: CGPoint(x: w, y: 0))
-                    p.closeSubpath()
-                }
-                .fill(Color.white)
-                .shadow(color: Color.white.opacity(0.95), radius: 6)
-
-                // Subtle center pinpoint star core
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: 3.2, height: 3.2)
-                    .shadow(color: Color.white, radius: 4)
+                // Vertical star flare
+                p.move(to: CGPoint(x: 0, y: -len))
+                p.addLine(to: CGPoint(x: -w, y: 0))
+                p.addLine(to: CGPoint(x: 0, y: len))
+                p.addLine(to: CGPoint(x: w, y: 0))
+                p.closeSubpath()
             }
+            .fill(Color.white)
+            .shadow(color: Color.white.opacity(0.95), radius: 6)
+
+            // Subtle center pinpoint star core
+            Circle()
+                .fill(Color.white)
+                .frame(width: 3.2, height: 3.2)
+                .shadow(color: Color.white, radius: 4)
         }
     }
 }
@@ -1246,124 +1333,122 @@ struct CrosshairReticleView: View {
 struct LockScreenBackgroundView: View {
     var artwork: NSImage?
     var tint: Color
+    var t: Double = Date().timeIntervalSinceReferenceDate
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            let sweepProgress = sin(t * 0.35) * 0.5 + 0.5 // Gentle rhythmic sway
-            let rayAngle = 42.0 + 6.0 * sin(t * 0.25)
-            let rayAlpha = 0.22 + 0.08 * sin(t * 0.7)
+        let sweepProgress = sin(t * 0.35) * 0.5 + 0.5 // Gentle rhythmic sway
+        let rayAngle = 42.0 + 6.0 * sin(t * 0.25)
+        let rayAlpha = 0.22 + 0.08 * sin(t * 0.7)
 
-            GeometryReader { geo in
-                let sz = geo.size
-                ZStack {
-                    Color.black
+        GeometryReader { geo in
+            let sz = geo.size
+            ZStack {
+                Color.black
 
-                    // 1. High-contrast desaturated monochrome album artwork matching video
-                    if let art = artwork {
-                        Image(nsImage: art)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: sz.width, height: sz.height)
-                            .grayscale(1.0)
-                            .contrast(1.28)
-                            .brightness(-0.10)
-                            .blur(radius: 0.8)
-                            .clipped()
-                    } else {
-                        LinearGradient(
-                            colors: [
-                                Color(white: 0.12),
-                                Color(white: 0.05),
-                                Color.black
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    }
+                // 1. High-contrast desaturated monochrome album artwork matching video
+                if let art = artwork {
+                    Image(nsImage: art)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: sz.width, height: sz.height)
+                        .grayscale(1.0)
+                        .contrast(1.28)
+                        .brightness(-0.10)
+                        .blur(radius: 0.8)
+                        .clipped()
+                } else {
+                    LinearGradient(
+                        colors: [
+                            Color(white: 0.12),
+                            Color(white: 0.05),
+                            Color.black
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
 
-                    // 2. Cinematic Volumetric Light Ray Sweep (Diagonal beam from top-right across the art)
+                // 2. Cinematic Volumetric Light Ray Sweep (Diagonal beam from top-right across the art)
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: Color.white.opacity(rayAlpha * 0.15), location: max(0.0, sweepProgress * 0.3)),
+                        .init(color: Color.white.opacity(rayAlpha), location: 0.35 + sweepProgress * 0.25),
+                        .init(color: Color.white.opacity(rayAlpha * 1.3), location: 0.40 + sweepProgress * 0.25),
+                        .init(color: Color.white.opacity(rayAlpha * 0.25), location: 0.50 + sweepProgress * 0.25),
+                        .init(color: .clear, location: 0.75 + sweepProgress * 0.2)
+                    ],
+                    startPoint: .topTrailing,
+                    endPoint: .bottomLeading
+                )
+                .blendMode(.plusLighter)
+                .rotationEffect(.degrees(rayAngle - 45), anchor: .topTrailing)
+
+                // 3. Ethereal ambient illumination glow centered in upper quadrant
+                RadialGradient(
+                    colors: [
+                        Color.white.opacity(0.16 + 0.06 * sin(t * 0.5)),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: 0.68 + 0.08 * sin(t * 0.3), y: 0.22 + 0.05 * cos(t * 0.4)),
+                    startRadius: 40,
+                    endRadius: sz.width * 0.65
+                )
+                .blendMode(.plusLighter)
+
+                // 4. Subtle chromatic / warm prism wash
+                LinearGradient(
+                    colors: [
+                        tint.opacity(0.12),
+                        Color.clear,
+                        tint.opacity(0.06)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .blendMode(.colorDodge)
+
+                // 5. Dark Radial Vignette
+                RadialGradient(
+                    colors: [
+                        Color.clear,
+                        Color.black.opacity(0.45),
+                        Color.black.opacity(0.85)
+                    ],
+                    center: .center,
+                    startRadius: sz.width * 0.28,
+                    endRadius: max(sz.width, sz.height) * 0.72
+                )
+
+                // 6. Deep bottom scrim protecting macOS loginwindow (password, avatar, Touch ID)
+                VStack {
+                    Spacer()
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: 0.0),
-                            .init(color: Color.white.opacity(rayAlpha * 0.15), location: max(0.0, sweepProgress * 0.3)),
-                            .init(color: Color.white.opacity(rayAlpha), location: 0.35 + sweepProgress * 0.25),
-                            .init(color: Color.white.opacity(rayAlpha * 1.3), location: 0.40 + sweepProgress * 0.25),
-                            .init(color: Color.white.opacity(rayAlpha * 0.25), location: 0.50 + sweepProgress * 0.25),
-                            .init(color: .clear, location: 0.75 + sweepProgress * 0.2)
+                            .init(color: Color.black.opacity(0.40), location: 0.35),
+                            .init(color: Color.black.opacity(0.88), location: 0.70),
+                            .init(color: Color.black, location: 1.0)
                         ],
-                        startPoint: .topTrailing,
-                        endPoint: .bottomLeading
+                        startPoint: .top,
+                        endPoint: .bottom
                     )
-                    .blendMode(.plusLighter)
-                    .rotationEffect(.degrees(rayAngle - 45), anchor: .topTrailing)
+                    .frame(height: sz.height * 0.38)
+                }
 
-                    // 3. Ethereal ambient illumination glow centered in upper quadrant
-                    RadialGradient(
-                        colors: [
-                            Color.white.opacity(0.16 + 0.06 * sin(t * 0.5)),
-                            Color.clear
-                        ],
-                        center: UnitPoint(x: 0.68 + 0.08 * sin(t * 0.3), y: 0.22 + 0.05 * cos(t * 0.4)),
-                        startRadius: 40,
-                        endRadius: sz.width * 0.65
-                    )
-                    .blendMode(.plusLighter)
-
-                    // 4. Subtle chromatic / warm prism wash
+                // 7. Subtle top scrim for notch and lockscreen clock legibility
+                VStack {
                     LinearGradient(
-                        colors: [
-                            tint.opacity(0.12),
-                            Color.clear,
-                            tint.opacity(0.06)
+                        stops: [
+                            .init(color: Color.black.opacity(0.65), location: 0.0),
+                            .init(color: Color.black.opacity(0.25), location: 0.60),
+                            .init(color: .clear, location: 1.0)
                         ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                        startPoint: .top,
+                        endPoint: .bottom
                     )
-                    .blendMode(.colorDodge)
-
-                    // 5. Dark Radial Vignette
-                    RadialGradient(
-                        colors: [
-                            Color.clear,
-                            Color.black.opacity(0.45),
-                            Color.black.opacity(0.85)
-                        ],
-                        center: .center,
-                        startRadius: sz.width * 0.28,
-                        endRadius: max(sz.width, sz.height) * 0.72
-                    )
-
-                    // 6. Deep bottom scrim protecting macOS loginwindow (password, avatar, Touch ID)
-                    VStack {
-                        Spacer()
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: 0.0),
-                                .init(color: Color.black.opacity(0.40), location: 0.35),
-                                .init(color: Color.black.opacity(0.88), location: 0.70),
-                                .init(color: Color.black, location: 1.0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: sz.height * 0.38)
-                    }
-
-                    // 7. Subtle top scrim for notch and lockscreen clock legibility
-                    VStack {
-                        LinearGradient(
-                            stops: [
-                                .init(color: Color.black.opacity(0.65), location: 0.0),
-                                .init(color: Color.black.opacity(0.25), location: 0.60),
-                                .init(color: .clear, location: 1.0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: 140)
-                        Spacer()
-                    }
+                    .frame(height: 140)
+                    Spacer()
                 }
             }
         }
@@ -1452,21 +1537,73 @@ struct LockScreenControlsBar: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
 
-            // Quick Edge Light toggle button
-            Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-                    lock.toggleEdgeLight()
+            // Edge Glow Menu: Full control right from Lock Screen (Turn off / Change style, palette, intensity)
+            Menu {
+                Toggle("Edge Glow Enabled", isOn: Binding(
+                    get: { lock.edgeLightEnabled },
+                    set: { _ in lock.toggleEdgeLight() }
+                ))
+
+                Divider()
+
+                Section("Glow Style") {
+                    ForEach(LockScreenController.LockEdgeStyle.allCases) { style in
+                        Button {
+                            lock.setEdgeLightStyle(style)
+                        } label: {
+                            HStack {
+                                Label(style.title, systemImage: style.icon)
+                                if lock.edgeLightStyle == style {
+                                    Spacer()
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Section("Color Palette") {
+                    ForEach(LockScreenController.LockEdgeColor.allCases) { color in
+                        Button {
+                            lock.setEdgeLightColor(color)
+                        } label: {
+                            HStack {
+                                Label(color.title, systemImage: color.icon)
+                                if lock.edgeLightColor == color {
+                                    Spacer()
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Section("Intensity Presets") {
+                    Button("Subtle (50%)") { lock.setEdgeLightIntensity(0.50) }
+                    Button("Balanced (85%)") { lock.setEdgeLightIntensity(0.85) }
+                    Button("Ultra Radiant (100%)") { lock.setEdgeLightIntensity(1.00) }
                 }
             } label: {
-                Image(systemName: lock.edgeLightEnabled ? "sun.max.fill" : "sun.max")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(lock.edgeLightEnabled ? Color.yellow : Color.white.opacity(0.6))
-                    .frame(width: 28, height: 28)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 1))
+                HStack(spacing: 5) {
+                    Image(systemName: lock.edgeLightEnabled ? "sun.max.fill" : "sun.max")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(lock.edgeLightEnabled ? Color.yellow : Color.white.opacity(0.6))
+                    Text(lock.edgeLightEnabled ? lock.edgeLightStyle.title : "Glow Off")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 1))
             }
-            .buttonStyle(.plain)
-            .help("Toggle Edge Light on Lock Screen")
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Edge Glow Options (Toggle / Change Style, Palette, and Intensity)")
 
             // Quick Layout toggle button (Fullscreen <-> Compact)
             Button {

@@ -73,11 +73,9 @@ final class PowerOptimizer: ObservableObject {
     /// Optimal frame interval for animations based on power state
     var animationInterval: Double {
         if isLowPowerMode {
-            return 1.0 / 24.0 // Conserve GPU on Low Power Mode
-        } else if isOnBattery {
-            return 1.0 / 30.0 // Smooth 30 FPS on battery
+            return 1.0 / 30.0 // Conserve battery on Low Power Mode
         } else {
-            return 1.0 / 60.0 // Full 60 FPS on AC power
+            return 1.0 / 60.0 // Fluid 60 FPS on battery & AC power
         }
     }
 }

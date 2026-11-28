@@ -124,20 +124,21 @@ final class AudioReactor: NSObject, SCStreamOutput, SCStreamDelegate {
         guard type == .audio, sampleBuffer.isValid else { return }
         var blockBuffer: CMBlockBuffer?
         let ablSize = MemoryLayout<AudioBufferList>.size + MemoryLayout<AudioBuffer>.size * 2
-        let raw = UnsafeMutableRawPointer.allocate(byteCount: ablSize, alignment: 16)
-        defer { raw.deallocate() }
-        let ablPtr = raw.bindMemory(to: AudioBufferList.self, capacity: 1)
-        var needed = 0
-        let st = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
-            sampleBuffer, bufferListSizeNeededOut: &needed, bufferListOut: ablPtr, bufferListSize: ablSize,
-            blockBufferAllocator: nil, blockBufferMemoryAllocator: nil,
-            flags: kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment, blockBufferOut: &blockBuffer)
-        guard st == noErr else { return }
-        let list = UnsafeMutableAudioBufferListPointer(ablPtr)
-        guard let first = list.first, let data = first.mData else { return }
-        let n = Int(first.mDataByteSize) / MemoryLayout<Float>.size
-        guard n > 0 else { return }
-        process(data.assumingMemoryBound(to: Float.self), n)
+        withUnsafeTemporaryAllocation(byteCount: ablSize, alignment: 16) { raw in
+            guard let rawBase = raw.baseAddress else { return }
+            let ablPtr = rawBase.bindMemory(to: AudioBufferList.self, capacity: 1)
+            var needed = 0
+            let st = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
+                sampleBuffer, bufferListSizeNeededOut: &needed, bufferListOut: ablPtr, bufferListSize: ablSize,
+                blockBufferAllocator: nil, blockBufferMemoryAllocator: nil,
+                flags: kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment, blockBufferOut: &blockBuffer)
+            guard st == noErr else { return }
+            let list = UnsafeMutableAudioBufferListPointer(ablPtr)
+            guard let first = list.first, let data = first.mData else { return }
+            let n = Int(first.mDataByteSize) / MemoryLayout<Float>.size
+            guard n > 0 else { return }
+            process(data.assumingMemoryBound(to: Float.self), n)
+        }
         _ = blockBuffer
     }
 
@@ -243,7 +244,7 @@ struct EdgeGlowView: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.isLowPowerMode ? 1.0 / 20 : 1.0 / 30, paused: !np.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !np.isPlaying)) { ctx in
             let smp = sample(ctx.date)
             let t = ctx.date.timeIntervalSinceReferenceDate
             Canvas { c, sz in

@@ -305,6 +305,9 @@ struct LockScreenTab: View {
     @AppStorage("lockScreenLayout") private var lockScreenLayout = "fullscreen"
     @AppStorage("lockScreenTheme") private var lockScreenTheme = "stars"
     @AppStorage("lockScreenEdgeLight") private var lockScreenEdgeLight = true
+    @AppStorage("lockScreenEdgeStyle") private var lockScreenEdgeStyle = "rim"
+    @AppStorage("lockScreenEdgeColor") private var lockScreenEdgeColor = "artwork"
+    @AppStorage("lockScreenEdgeIntensity") private var lockScreenEdgeIntensity = 0.85
     @AppStorage("lockScreenBackground") private var lockScreenBackground = "artwork"
     @ObservedObject private var lock = LockScreenController.shared
     @ObservedObject private var faceUnlock = FaceUnlockManager.shared
@@ -341,6 +344,42 @@ struct LockScreenTab: View {
                         .onChange(of: lockScreenEdgeLight) { _, val in
                             lock.edgeLightEnabled = val
                         }
+
+                    if lockScreenEdgeLight {
+                        Picker("Edge Glow Style", selection: $lockScreenEdgeStyle) {
+                            ForEach(LockScreenController.LockEdgeStyle.allCases) { s in
+                                Text(s.title).tag(s.rawValue)
+                            }
+                        }
+                        .onChange(of: lockScreenEdgeStyle) { _, val in
+                            if let s = LockScreenController.LockEdgeStyle(rawValue: val) {
+                                lock.setEdgeLightStyle(s)
+                            }
+                        }
+
+                        Picker("Edge Glow Palette", selection: $lockScreenEdgeColor) {
+                            ForEach(LockScreenController.LockEdgeColor.allCases) { c in
+                                Text(c.title).tag(c.rawValue)
+                            }
+                        }
+                        .onChange(of: lockScreenEdgeColor) { _, val in
+                            if let c = LockScreenController.LockEdgeColor(rawValue: val) {
+                                lock.setEdgeLightColor(c)
+                            }
+                        }
+
+                        HStack {
+                            Text("Edge Glow Intensity")
+                            Slider(value: $lockScreenEdgeIntensity, in: 0.2...1.0)
+                                .onChange(of: lockScreenEdgeIntensity) { _, val in
+                                    lock.setEdgeLightIntensity(val)
+                                }
+                            Text("\(Int(lockScreenEdgeIntensity * 100))%")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 38)
+                        }
+                    }
 
                     Picker("Background Style", selection: $lockScreenBackground) {
                         ForEach(LockScreenController.LockScreenBackgroundMode.allCases) { bg in
