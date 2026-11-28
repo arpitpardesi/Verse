@@ -10,6 +10,18 @@ private func notify_register_dispatch(
     _ handler: @escaping @convention(block) (Int32) -> Void
 ) -> UInt32
 
+@_silgen_name("notify_register_check")
+private func notify_register_check(
+    _ name: UnsafePointer<CChar>,
+    _ out_token: UnsafeMutablePointer<Int32>
+) -> UInt32
+
+@_silgen_name("notify_get_state")
+private func notify_get_state(
+    _ token: Int32,
+    _ out_state: UnsafeMutablePointer<UInt64>
+) -> UInt32
+
 @_silgen_name("notify_cancel")
 private func notify_cancel(_ token: Int32) -> UInt32
 
@@ -286,15 +298,23 @@ final class LockScreenController: ObservableObject {
     }
 
     static var isSystemLocked: Bool {
-        guard let dict = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
-        if let b = dict["CGSSessionScreenIsLocked"] as? Bool {
-            return b
+        var token: Int32 = 0
+        if notify_register_check("com.apple.screenIsLocked", &token) == 0 {
+            var state: UInt64 = 0
+            _ = notify_get_state(token, &state)
+            _ = notify_cancel(token)
+            if state != 0 { return true }
         }
-        if let num = dict["CGSSessionScreenIsLocked"] as? NSNumber {
-            return num.boolValue
+        if notify_register_check("com.apple.loginwindow.sessionLocked", &token) == 0 {
+            var state: UInt64 = 0
+            _ = notify_get_state(token, &state)
+            _ = notify_cancel(token)
+            if state != 0 { return true }
         }
-        if let num = dict["CGSSessionScreenIsLocked"] as? Int {
-            return num != 0
+        if let dict = CGSessionCopyCurrentDictionary() as? [String: Any] {
+            if let b = dict["CGSSessionScreenIsLocked"] as? Bool { return b }
+            if let num = dict["CGSSessionScreenIsLocked"] as? NSNumber { return num.boolValue }
+            if let num = dict["CGSSessionScreenIsLocked"] as? Int { return num != 0 }
         }
         return false
     }
@@ -396,12 +416,6 @@ final class LockScreenController: ObservableObject {
                         name: NSNotification.Name("com.apple.screensaver.didstop"), object: nil,
                         suspensionBehavior: .deliverImmediately)
 
-        let wnc = NSWorkspace.shared.notificationCenter
-        wnc.addObserver(self, selector: #selector(handleWorkspaceSessionResignActive(_:)),
-                        name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
-        wnc.addObserver(self, selector: #selector(handleWorkspaceSessionBecomeActive(_:)),
-                        name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
-
         setupHeartbeat()
     }
 
@@ -410,26 +424,17 @@ final class LockScreenController: ObservableObject {
         let t = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self else { return }
-                // Only catch missed lock events; Darwin / system observers handle unlock!
                 let systemLocked = Self.isSystemLocked
                 if systemLocked && !self.isLocked {
                     self.handleScreenLocked()
+                } else if !systemLocked && self.isLocked {
+                    self.handleScreenUnlocked()
                 }
             }
         }
         t.tolerance = 0.5
         RunLoop.main.add(t, forMode: .common)
         heartbeatTimer = t
-    }
-
-    @objc func handleWorkspaceSessionResignActive(_ notification: Notification? = nil) {
-        handleScreenLocked()
-    }
-
-    @objc func handleWorkspaceSessionBecomeActive(_ notification: Notification? = nil) {
-        if !Self.isSystemLocked {
-            handleScreenUnlocked()
-        }
     }
 
     @objc func handleScreenLockedNotification(_ notification: Notification? = nil) {
@@ -461,7 +466,7 @@ final class LockScreenController: ObservableObject {
 
     private func startLockReorderTimer() {
         stopLockReorderTimer()
-        for delay in [0.05, 0.15, 0.35, 0.7, 1.2, 2.0, 3.5] {
+        for delay in [0.05, 0.15, 0.35, 0.7, 1.2, 2.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self = self, self.isLocked else { return }
                 self.updatePanelVisibility()
@@ -541,7 +546,7 @@ final class LockScreenController: ObservableObject {
             p.hasShadow = false
             p.canBecomeVisibleWithoutLogin = true
             p.level = targetLevel
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             p.sharingType = .none
             p.hidesOnDeactivate = false
             p.canHide = false
@@ -558,6 +563,7 @@ final class LockScreenController: ObservableObject {
         } else {
             lockPanel?.canBecomeVisibleWithoutLogin = true
             lockPanel?.level = targetLevel
+            lockPanel?.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             lockPanel?.isMovable = isPreviewing
             lockPanel?.isMovableByWindowBackground = isPreviewing
         }
