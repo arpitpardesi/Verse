@@ -26,6 +26,15 @@ final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
         return true
     }
 
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if let controller = LockScreenController.current, controller.isLocked {
+            let blank = NSImage(size: NSSize(width: 1, height: 1))
+            let emptyCursor = NSCursor(image: blank, hotSpot: .zero)
+            addCursorRect(bounds, cursor: emptyCursor)
+        }
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let controller = LockScreenController.current, controller.isLocked else {
             return super.hitTest(point)
@@ -70,6 +79,59 @@ final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
         // Background area: return nil so clicking anywhere else passes through
         // to wake the screen or interact with loginwindow
         return nil
+    }
+}
+
+/// Dynamic SkyLight space manager matching Needle:
+/// Adopts lock screen overlay panels into a dedicated high-priority WindowServer space (absolute level 0x190)
+/// so they remain fully interactive, responsive to mouse clicks, and visible over the macOS lock screen.
+final class SkyLightManager {
+    static let shared = SkyLightManager()
+
+    private var connection: Int32 = 0
+    private var space: Int32 = 0
+    private var addWindowsFn: (@convention(c) (Int32, Int32, CFArray, Int32) -> Int32)?
+    private(set) var isAvailable: Bool = false
+
+    private init() {
+        guard let handle = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_NOW) else {
+            return
+        }
+
+        typealias GetConn = @convention(c) () -> Int32
+        typealias CreateSpace = @convention(c) (Int32, Int32, Int32) -> Int32
+        typealias SetLevel = @convention(c) (Int32, Int32, Int32) -> Int32
+        typealias ShowSpaces = @convention(c) (Int32, CFArray) -> Int32
+        typealias AddWindows = @convention(c) (Int32, Int32, CFArray, Int32) -> Int32
+
+        guard let fnConn = dlsym(handle, "SLSMainConnectionID"),
+              let fnCreate = dlsym(handle, "SLSSpaceCreate"),
+              let fnSetLevel = dlsym(handle, "SLSSpaceSetAbsoluteLevel"),
+              let fnShow = dlsym(handle, "SLSShowSpaces"),
+              let fnAdd = dlsym(handle, "SLSSpaceAddWindowsAndRemoveFromSpaces") else {
+            return
+        }
+
+        let getConn = unsafeBitCast(fnConn, to: GetConn.self)
+        let createSpace = unsafeBitCast(fnCreate, to: CreateSpace.self)
+        let setLevel = unsafeBitCast(fnSetLevel, to: SetLevel.self)
+        let showSpaces = unsafeBitCast(fnShow, to: ShowSpaces.self)
+        self.addWindowsFn = unsafeBitCast(fnAdd, to: AddWindows.self)
+
+        let cid = getConn()
+        self.connection = cid
+        let sp = createSpace(cid, 1, 0)
+        self.space = sp
+        _ = setLevel(cid, sp, 0x190) // 400 - above lock screen desktop space
+        _ = showSpaces(cid, [sp] as CFArray)
+        self.isAvailable = true
+    }
+
+    func adopt(_ window: NSWindow) {
+        guard isAvailable, let add = addWindowsFn else { return }
+        let winNum = Int32(window.windowNumber)
+        guard winNum > 0 else { return }
+        _ = add(connection, space, [winNum] as CFArray, 7)
     }
 }
 
@@ -401,14 +463,15 @@ final class LockScreenController: ObservableObject {
         let t = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self else { return }
-                // Only use heartbeat to catch missed lock events; NEVER prematurely unlock!
                 let systemLocked = Self.isSystemLocked
                 if systemLocked && !self.isLocked {
                     self.handleScreenLocked()
+                } else if !systemLocked && self.isLocked {
+                    self.handleScreenUnlocked()
                 }
             }
         }
-        t.tolerance = 0.5
+        t.tolerance = 0.3
         RunLoop.main.add(t, forMode: .common)
         heartbeatTimer = t
     }
@@ -418,7 +481,9 @@ final class LockScreenController: ObservableObject {
     }
 
     @objc func handleWorkspaceSessionBecomeActive(_ notification: Notification? = nil) {
-        handleScreenUnlocked()
+        if !Self.isSystemLocked {
+            handleScreenUnlocked()
+        }
     }
 
     @objc func handleScreenLockedNotification(_ notification: Notification? = nil) {
@@ -433,6 +498,7 @@ final class LockScreenController: ObservableObject {
         guard !isLocked else { return }
         isLocked = true
         AudioReactor.shared.start()
+        NSCursor.hide()
         updatePanelVisibility()
         startLockReorderTimer()
     }
@@ -440,6 +506,7 @@ final class LockScreenController: ObservableObject {
     func handleScreenUnlocked() {
         guard isLocked else { return }
         isLocked = false
+        NSCursor.unhide()
         stopLockReorderTimer()
         if !isPreviewing {
             lockPanel?.orderOut(nil)
@@ -448,11 +515,14 @@ final class LockScreenController: ObservableObject {
 
     private func startLockReorderTimer() {
         stopLockReorderTimer()
-        for delay in [0.05, 0.15, 0.35, 0.7, 1.2, 2.0, 3.5] {
+        for delay in [0.05, 0.15, 0.35, 0.7, 1.2, 2.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self = self, self.isLocked else { return }
                 self.updatePanelVisibility()
                 self.lockPanel?.orderFrontRegardless()
+                if let p = self.lockPanel {
+                    SkyLightManager.shared.adopt(p)
+                }
             }
         }
     }
@@ -513,7 +583,7 @@ final class LockScreenController: ObservableObject {
         guard let screen = primaryScreen else { return }
 
         let targetLevel = isLocked
-            ? NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
+            ? NSWindow.Level(rawValue: 1000)
             : .floating
 
         if lockPanel == nil {
@@ -528,7 +598,7 @@ final class LockScreenController: ObservableObject {
             p.hasShadow = false
             p.canBecomeVisibleWithoutLogin = true
             p.level = targetLevel
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
             p.sharingType = .none
             p.hidesOnDeactivate = false
             p.canHide = false
@@ -545,7 +615,6 @@ final class LockScreenController: ObservableObject {
         } else {
             lockPanel?.canBecomeVisibleWithoutLogin = true
             lockPanel?.level = targetLevel
-            lockPanel?.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             lockPanel?.isMovable = isPreviewing
             lockPanel?.isMovableByWindowBackground = isPreviewing
         }
@@ -553,6 +622,9 @@ final class LockScreenController: ObservableObject {
         let sf = screen.frame
         lockPanel?.setFrame(sf, display: true)
         lockPanel?.orderFrontRegardless()
+        if isLocked, let panel = lockPanel {
+            SkyLightManager.shared.adopt(panel)
+        }
     }
 
     func cycleTheme() {
