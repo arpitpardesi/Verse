@@ -28,6 +28,10 @@ private func notify_cancel(_ token: Int32) -> UInt32
 final class LockInteractivePanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+    override var canBecomeVisibleWithoutLogin: Bool {
+        get { true }
+        set { super.canBecomeVisibleWithoutLogin = newValue }
+    }
 }
 
 /// Custom hosting view with FirstClick activation and precision non-blocking hit-testing.
@@ -91,6 +95,76 @@ final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
         // Background area: return nil so clicking anywhere else passes through
         // to wake the screen or interact with loginwindow
         return nil
+    }
+}
+
+func lockLog(_ msg: String) {
+    let line = "[\(Date())] \(msg)\n"
+    if let data = line.data(using: .utf8) {
+        if let handle = FileHandle(forWritingAtPath: "/tmp/verse_lock.log") {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            try? handle.close()
+        } else {
+            FileManager.default.createFile(atPath: "/tmp/verse_lock.log", contents: data)
+        }
+    }
+}
+
+/// Dynamic SkyLight space manager matching Needle:
+/// Adopts lock screen overlay panels into a dedicated high-priority WindowServer space (absolute level 0x190)
+/// so they remain fully interactive, responsive to mouse clicks, and visible over the macOS lock screen.
+final class SkyLightManager {
+    static let shared = SkyLightManager()
+
+    private var connection: Int32 = 0
+    private var space: Int32 = 0
+    private var addWindowsFn: (@convention(c) (Int32, Int32, CFArray, Int32) -> Int32)?
+    private(set) var isAvailable: Bool = false
+
+    private init() {
+        guard let handle = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_NOW) else {
+            lockLog("SkyLightManager: dlopen SkyLight failed")
+            return
+        }
+
+        typealias GetConn = @convention(c) () -> Int32
+        typealias CreateSpace = @convention(c) (Int32, Int32, Int32) -> Int32
+        typealias SetLevel = @convention(c) (Int32, Int32, Int32) -> Int32
+        typealias ShowSpaces = @convention(c) (Int32, CFArray) -> Int32
+        typealias AddWindows = @convention(c) (Int32, Int32, CFArray, Int32) -> Int32
+
+        guard let fnConn = dlsym(handle, "SLSMainConnectionID"),
+              let fnCreate = dlsym(handle, "SLSSpaceCreate"),
+              let fnSetLevel = dlsym(handle, "SLSSpaceSetAbsoluteLevel"),
+              let fnShow = dlsym(handle, "SLSShowSpaces"),
+              let fnAdd = dlsym(handle, "SLSSpaceAddWindowsAndRemoveFromSpaces") else {
+            lockLog("SkyLightManager: dlsym failed")
+            return
+        }
+
+        let getConn = unsafeBitCast(fnConn, to: GetConn.self)
+        let createSpace = unsafeBitCast(fnCreate, to: CreateSpace.self)
+        let setLevel = unsafeBitCast(fnSetLevel, to: SetLevel.self)
+        let showSpaces = unsafeBitCast(fnShow, to: ShowSpaces.self)
+        self.addWindowsFn = unsafeBitCast(fnAdd, to: AddWindows.self)
+
+        let cid = getConn()
+        self.connection = cid
+        let sp = createSpace(cid, 1, 0)
+        self.space = sp
+        let resLevel = setLevel(cid, sp, 0x190) // 400 - above lock screen desktop space
+        let resShow = showSpaces(cid, [sp] as CFArray)
+        self.isAvailable = true
+        lockLog("SkyLightManager initialized: cid=\(cid), space=\(sp), setLevel=\(resLevel), showSpaces=\(resShow)")
+    }
+
+    func adopt(_ window: NSWindow) {
+        guard isAvailable, let add = addWindowsFn else { return }
+        let winNum = Int32(window.windowNumber)
+        guard winNum > 0 else { return }
+        let res = add(connection, space, [winNum] as CFArray, 7)
+        lockLog("SkyLightManager: adopted window \(winNum), res=\(res)")
     }
 }
 
@@ -347,6 +421,8 @@ final class LockScreenController: ObservableObject {
         UserDefaults.standard.set(self.artEffect.rawValue, forKey: "artEffect")
 
         self.isLocked = Self.isSystemLocked
+        _ = SkyLightManager.shared
+        lockLog("LockScreenController initialized: isLocked=\(self.isLocked)")
 
         setupSystemObservers()
 
@@ -384,21 +460,25 @@ final class LockScreenController: ObservableObject {
     private func setupSystemObservers() {
         var t1: Int32 = 0
         if notify_register_dispatch("com.apple.screenIsLocked", &t1, .main, { [weak self] _ in
+            lockLog("notify_register_dispatch: com.apple.screenIsLocked")
             self?.handleScreenLocked()
         }) == 0 { notifyTokens.append(t1) }
 
         var t2: Int32 = 0
         if notify_register_dispatch("com.apple.screenIsUnlocked", &t2, .main, { [weak self] _ in
+            lockLog("notify_register_dispatch: com.apple.screenIsUnlocked")
             self?.handleScreenUnlocked()
         }) == 0 { notifyTokens.append(t2) }
 
         var t3: Int32 = 0
         if notify_register_dispatch("com.apple.loginwindow.sessionLocked", &t3, .main, { [weak self] _ in
+            lockLog("notify_register_dispatch: com.apple.loginwindow.sessionLocked")
             self?.handleScreenLocked()
         }) == 0 { notifyTokens.append(t3) }
 
         var t4: Int32 = 0
         if notify_register_dispatch("com.apple.loginwindow.sessionUnlocked", &t4, .main, { [weak self] _ in
+            lockLog("notify_register_dispatch: com.apple.loginwindow.sessionUnlocked")
             self?.handleScreenUnlocked()
         }) == 0 { notifyTokens.append(t4) }
 
@@ -416,19 +496,26 @@ final class LockScreenController: ObservableObject {
                         name: NSNotification.Name("com.apple.screensaver.didstop"), object: nil,
                         suspensionBehavior: .deliverImmediately)
 
+        let wnc = NSWorkspace.shared.notificationCenter
+        wnc.addObserver(self, selector: #selector(handleWorkspaceSessionResignActive(_:)),
+                        name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        wnc.addObserver(self, selector: #selector(handleWorkspaceSessionBecomeActive(_:)),
+                        name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+
         setupHeartbeat()
     }
 
     private func setupHeartbeat() {
         heartbeatTimer?.invalidate()
-        let t = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        let t = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self else { return }
-                let systemLocked = Self.isSystemLocked
-                if systemLocked && !self.isLocked {
-                    self.handleScreenLocked()
-                } else if !systemLocked && self.isLocked {
-                    self.handleScreenUnlocked()
+                if self.isLocked {
+                    // Watchdog: while screen is locked, ensure panel remains frontmost and adopted on space 0x190
+                    if let panel = self.lockPanel {
+                        panel.orderFrontRegardless()
+                        SkyLightManager.shared.adopt(panel)
+                    }
                 }
             }
         }
@@ -437,15 +524,28 @@ final class LockScreenController: ObservableObject {
         heartbeatTimer = t
     }
 
+    @objc func handleWorkspaceSessionResignActive(_ notification: Notification? = nil) {
+        lockLog("handleWorkspaceSessionResignActive fired")
+        handleScreenLocked()
+    }
+
+    @objc func handleWorkspaceSessionBecomeActive(_ notification: Notification? = nil) {
+        lockLog("handleWorkspaceSessionBecomeActive fired")
+        handleScreenUnlocked()
+    }
+
     @objc func handleScreenLockedNotification(_ notification: Notification? = nil) {
+        lockLog("handleScreenLockedNotification fired")
         handleScreenLocked()
     }
 
     @objc func handleScreenUnlockedNotification(_ notification: Notification? = nil) {
+        lockLog("handleScreenUnlockedNotification fired")
         handleScreenUnlocked()
     }
 
     func handleScreenLocked() {
+        lockLog("handleScreenLocked() entered. Current isLocked=\(isLocked)")
         guard !isLocked else { return }
         isLocked = true
         AudioReactor.shared.start()
@@ -455,6 +555,7 @@ final class LockScreenController: ObservableObject {
     }
 
     func handleScreenUnlocked() {
+        lockLog("handleScreenUnlocked() entered. Current isLocked=\(isLocked)")
         guard isLocked else { return }
         isLocked = false
         NSCursor.unhide()
@@ -471,6 +572,9 @@ final class LockScreenController: ObservableObject {
                 guard let self = self, self.isLocked else { return }
                 self.updatePanelVisibility()
                 self.lockPanel?.orderFrontRegardless()
+                if let p = self.lockPanel {
+                    SkyLightManager.shared.adopt(p)
+                }
             }
         }
     }
@@ -571,6 +675,10 @@ final class LockScreenController: ObservableObject {
         let sf = screen.frame
         lockPanel?.setFrame(sf, display: true)
         lockPanel?.orderFrontRegardless()
+        if isLocked, let panel = lockPanel {
+            SkyLightManager.shared.adopt(panel)
+        }
+        lockLog("updatePanelVisibility(): displayed on screen frame \(sf), isLocked=\(isLocked), level=\(targetLevel.rawValue)")
     }
 
     func cycleTheme() {
@@ -764,15 +872,15 @@ struct LockScreenFullScreenView: View {
                         Text(np.track?.album.uppercased() ?? "NOW PLAYING")
                             .font(.system(size: 11, weight: .bold, design: .serif))
                             .tracking(6)
-                            .foregroundStyle(pal.isLightBackground ? pal.heroColor.opacity(0.85) : Color.white.opacity(0.72))
+                            .foregroundStyle(Color.white.opacity(0.90))
                         if let artist = np.track?.artist, !artist.isEmpty {
                             Text(artist.uppercased())
                                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                                 .tracking(3)
-                                .foregroundStyle(pal.isLightBackground ? pal.heroColor.opacity(0.60) : Color.white.opacity(0.42))
+                                .foregroundStyle(Color.white.opacity(0.65))
                         }
                     }
-                    .shadow(color: pal.shadowColor, radius: 6)
+                    .shadow(color: Color.black.opacity(0.95), radius: 6, x: 0, y: 2)
                     .padding(.top, topPad)
 
                     Spacer()
@@ -1014,10 +1122,11 @@ struct StarLyricsConstellationView: View {
 
                         Text(activeWord.lowercased())
                             .font(.system(size: fSize, weight: .black, design: .default))
-                            .foregroundStyle(pal.heroColor)
-                            .shadow(color: pal.isLightBackground ? pal.shadowColor : Color.white.opacity(0.88), radius: 12)
-                            .shadow(color: pal.accentGlow, radius: 26)
-                            .shadow(color: pal.shadowColor, radius: 8, y: 3)
+                            .foregroundStyle(Color.white)
+                            .shadow(color: Color.black.opacity(0.95), radius: 5, x: 0, y: 2)
+                            .shadow(color: Color.black.opacity(0.85), radius: 14, x: 0, y: 0)
+                            .shadow(color: Color.black.opacity(0.70), radius: 26, x: 0, y: 0)
+                            .shadow(color: pal.accentGlow, radius: 34)
                             .frame(maxWidth: sz.width * 0.44, alignment: isLeft ? .leading : .trailing)
                             .position(
                                 x: isLeft
@@ -1159,7 +1268,7 @@ struct StarLyricsConstellationView: View {
     private func drawConstellationLines(c: GraphicsContext, nodes: [ConstellationWordNode], activeWordIdx: Int, accent: Color, size: CGSize, t: Double, pal: AdaptiveLyricsPalette) {
         guard nodes.count > 1 else { return }
 
-        let baseColor = pal.isLightBackground ? pal.heroColor : Color.white
+        let baseColor = pal.heroColor
 
         // 1. Sequential paths between adjacent nodes
         for i in 0..<(nodes.count - 1) {
@@ -1171,16 +1280,19 @@ struct StarLyricsConstellationView: View {
             path.addLine(to: p1)
 
             let isLeadingToCurrent = nodes[i + 1].isCurrent || nodes[i].isCurrent
+            // Dark obsidian backing stroke ensuring line contrast against any background
+            c.stroke(path, with: .color(Color.black.opacity(0.48)), lineWidth: isLeadingToCurrent ? 4.8 : 2.8)
+
             if isLeadingToCurrent {
                 // Brighter glowing active energy path leading to active word
-                c.stroke(path, with: .color(accent.opacity(0.60)), lineWidth: 3.0)
+                c.stroke(path, with: .color(accent.opacity(0.70)), lineWidth: 3.2)
                 c.stroke(path, with: .linearGradient(
-                    Gradient(colors: [accent.opacity(0.85), baseColor.opacity(0.98)]),
+                    Gradient(colors: [accent.opacity(0.95), baseColor.opacity(0.98)]),
                     startPoint: p0,
                     endPoint: p1
                 ), lineWidth: 1.8)
             } else {
-                c.stroke(path, with: .color(baseColor.opacity(0.38)), lineWidth: 1.2)
+                c.stroke(path, with: .color(baseColor.opacity(0.44)), lineWidth: 1.2)
             }
         }
 
@@ -1196,14 +1308,15 @@ struct StarLyricsConstellationView: View {
                     var chord = Path()
                     chord.move(to: p0)
                     chord.addLine(to: p2)
-                    c.stroke(chord, with: .color(baseColor.opacity(0.16)), lineWidth: 0.8)
+                    c.stroke(chord, with: .color(Color.black.opacity(0.25)), lineWidth: 1.8)
+                    c.stroke(chord, with: .color(baseColor.opacity(0.20)), lineWidth: 0.9)
                 }
             }
         }
     }
 
     private func drawNodeVertices(c: GraphicsContext, nodes: [ConstellationWordNode], accent: Color, size: CGSize, t: Double, pal: AdaptiveLyricsPalette) {
-        let baseColor = pal.isLightBackground ? pal.heroColor : Color.white
+        let baseColor = pal.heroColor
 
         for node in nodes {
             // Active word node is rendered exclusively by CrosshairReticleView
@@ -1211,9 +1324,11 @@ struct StarLyricsConstellationView: View {
 
             let pt = node.pt
 
-            // Small circular vertex dot
-            c.fill(Path(ellipseIn: CGRect(x: pt.x - 2.2, y: pt.y - 2.2, width: 4.4, height: 4.4)),
-                   with: .color(baseColor.opacity(node.isPast ? 0.90 : 0.45)))
+            // Small circular vertex dot with dark border for guaranteed contrast
+            c.fill(Path(ellipseIn: CGRect(x: pt.x - 3.2, y: pt.y - 3.2, width: 6.4, height: 6.4)),
+                   with: .color(Color.black.opacity(0.85)))
+            c.fill(Path(ellipseIn: CGRect(x: pt.x - 2.0, y: pt.y - 2.0, width: 4.0, height: 4.0)),
+                   with: .color(baseColor.opacity(node.isPast ? 0.95 : 0.60)))
 
             // 4-point diamond star sparkle on select nodes
             if node.hasDiamondStar {
@@ -1226,7 +1341,6 @@ struct StarLyricsConstellationView: View {
                 hStar.addLine(to: CGPoint(x: pt.x + flareLen, y: pt.y))
                 hStar.addLine(to: CGPoint(x: pt.x, y: pt.y + flareW))
                 hStar.closeSubpath()
-                c.fill(hStar, with: .color(baseColor.opacity(0.88)))
 
                 var vStar = Path()
                 vStar.move(to: CGPoint(x: pt.x, y: pt.y - flareLen))
@@ -1234,7 +1348,12 @@ struct StarLyricsConstellationView: View {
                 vStar.addLine(to: CGPoint(x: pt.x, y: pt.y + flareLen))
                 vStar.addLine(to: CGPoint(x: pt.x + flareW, y: pt.y))
                 vStar.closeSubpath()
-                c.fill(vStar, with: .color(baseColor.opacity(0.88)))
+
+                c.drawLayer { l in
+                    l.addFilter(.shadow(color: Color.black.opacity(0.90), radius: 3))
+                    l.fill(hStar, with: .color(baseColor.opacity(0.90)))
+                    l.fill(vStar, with: .color(baseColor.opacity(0.90)))
+                }
             }
         }
     }
@@ -1246,12 +1365,13 @@ struct StarLyricsConstellationView: View {
 
             let textColor = node.isPast ? pal.secondaryColor : pal.inactiveColor
             let text = Text(node.text.lowercased())
-                .font(.system(size: 14, weight: .semibold, design: .default))
+                .font(.system(size: 14, weight: .bold, design: .default))
                 .foregroundColor(textColor)
 
             let at = CGPoint(x: node.pt.x, y: node.pt.y + 11)
             c.drawLayer { l in
-                l.addFilter(.shadow(color: pal.shadowColor, radius: 4))
+                l.addFilter(.shadow(color: Color.black.opacity(0.95), radius: 4, x: 0, y: 1))
+                l.addFilter(.shadow(color: Color.black.opacity(0.80), radius: 8, x: 0, y: 0))
                 l.draw(text, at: at, anchor: .top)
             }
         }
@@ -1267,10 +1387,9 @@ struct CrosshairReticleView: View {
 
     var body: some View {
         let pulse = 1.0 + 0.12 * sin(t * 3.2)
-        let isLight = palette?.isLightBackground ?? false
-        let ringColor = isLight ? (palette?.heroColor ?? .black) : Color.white
-        let flareColor = isLight ? (palette?.heroColor ?? .black) : Color.white
-        let glowColor = palette?.accentGlow ?? accent.opacity(0.65)
+        let ringColor = Color.white
+        let flareColor = Color.white
+        let glowColor = palette?.accentGlow ?? accent.opacity(0.75)
 
         ZStack {
             // Soft radiant glow halo
@@ -1279,10 +1398,11 @@ struct CrosshairReticleView: View {
                 .frame(width: 44, height: 44)
                 .blur(radius: 3.5)
 
-            // Clean celestial circular ring
+            // Clean celestial circular ring with obsidian drop shadow
             Circle()
                 .stroke(ringColor.opacity(0.95), lineWidth: 1.4)
                 .frame(width: 44, height: 44)
+                .shadow(color: Color.black.opacity(0.88), radius: 5)
 
             // Crosshair horizontal and vertical ticks (matching video)
             Path { p in
@@ -1297,12 +1417,13 @@ struct CrosshairReticleView: View {
                 p.move(to: CGPoint(x: 0, y: tickInner))
                 p.addLine(to: CGPoint(x: 0, y: tickLen))
             }
-            .stroke(ringColor.opacity(0.92), lineWidth: 1.3)
+            .stroke(ringColor.opacity(0.95), lineWidth: 1.4)
+            .shadow(color: Color.black.opacity(0.88), radius: 5)
 
             // Center 4-point diamond celestial star flare matching the video (✦)
             Path { p in
-                let len: CGFloat = 11.5 * CGFloat(pulse)
-                let w: CGFloat = 2.2
+                let len: CGFloat = 12.0 * CGFloat(pulse)
+                let w: CGFloat = 2.4
                 // Horizontal star flare
                 p.move(to: CGPoint(x: -len, y: 0))
                 p.addLine(to: CGPoint(x: 0, y: -w))
@@ -1318,13 +1439,15 @@ struct CrosshairReticleView: View {
                 p.closeSubpath()
             }
             .fill(flareColor)
-            .shadow(color: glowColor, radius: 6)
+            .shadow(color: Color.black.opacity(0.90), radius: 4)
+            .shadow(color: glowColor, radius: 10)
 
             // Subtle center pinpoint star core
             Circle()
                 .fill(flareColor)
                 .frame(width: 3.2, height: 3.2)
-                .shadow(color: glowColor, radius: 4)
+                .shadow(color: Color.black.opacity(0.90), radius: 3)
+                .shadow(color: glowColor, radius: 6)
         }
     }
 }
@@ -1340,6 +1463,11 @@ struct LockScreenBackgroundView: View {
     var body: some View {
         GeometryReader { geo in
             let sz = geo.size
+            let lum = artwork?.averageLuminance() ?? 0.25
+            let centerLum = artwork?.centerLuminance() ?? 0.25
+            let maxLum = max(lum, centerLum)
+            let extraDim = max(0.12, min(0.40, maxLum * 0.45))
+
             ZStack {
                 Color.black
 
@@ -1349,7 +1477,7 @@ struct LockScreenBackgroundView: View {
                         art: art,
                         colors: NowPlaying.shared.colors,
                         effect: lock.artEffect.rawValue,
-                        dim: 0.12,
+                        dim: extraDim,
                         animated: true
                     )
                 } else {
@@ -1363,6 +1491,18 @@ struct LockScreenBackgroundView: View {
                         endPoint: .bottom
                     )
                 }
+
+                // Adaptive Center Scrim guaranteeing lyric contrast across all artwork brightness levels
+                RadialGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(max(0.18, min(0.58, maxLum * 0.70))), location: 0.0),
+                        .init(color: Color.black.opacity(max(0.08, min(0.32, maxLum * 0.38))), location: 0.50),
+                        .init(color: .clear, location: 0.85)
+                    ],
+                    center: .center,
+                    startRadius: 60,
+                    endRadius: max(sz.width, sz.height) * 0.55
+                )
 
                 // 2. Subtle bottom scrim preserving macOS loginwindow (password, avatar, Touch ID)
                 VStack {

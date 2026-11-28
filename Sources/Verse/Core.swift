@@ -147,6 +147,7 @@ struct AdaptiveLyricsPalette {
     let shadowRadius: CGFloat
     let isLightBackground: Bool
     let scrimOpacity: Double
+    let backdropDim: Double
 
     static func resolve(
         artwork: NSImage?,
@@ -155,7 +156,7 @@ struct AdaptiveLyricsPalette {
         effect: String = "cinematic",
         isLockScreen: Bool = true
     ) -> AdaptiveLyricsPalette {
-        let primaryAccent = colors.first ?? Color.white
+        let primaryAccent = colors.first ?? Color.cyan
 
         if backgroundMode == "dark" {
             return AdaptiveLyricsPalette(
@@ -166,47 +167,41 @@ struct AdaptiveLyricsPalette {
                 shadowColor: Color.black.opacity(0.85),
                 shadowRadius: 14,
                 isLightBackground: false,
-                scrimOpacity: 0.0
+                scrimOpacity: 0.0,
+                backdropDim: 0.0
             )
         }
 
-        let rawLum = artwork?.averageLuminance() ?? 0.25
-        let dimFactor: Double
-        switch effect {
-        case "cinematic": dimFactor = 0.65
-        case "aura": dimFactor = 0.70
-        case "blur": dimFactor = 0.75
-        case "mono": dimFactor = 0.60
-        default: dimFactor = 0.72
-        }
+        let avgLum = artwork?.averageLuminance() ?? 0.25
+        let centerLum = artwork?.centerLuminance() ?? 0.25
+        let rawLum = max(avgLum, centerLum)
 
-        let effectiveLum = rawLum * dimFactor
-        let isLight = effectiveLum > 0.58
+        let isBright = rawLum > 0.40
 
-        if isLight {
-            let darkInk = Color(red: 0.07, green: 0.07, blue: 0.10)
-            return AdaptiveLyricsPalette(
-                heroColor: darkInk,
-                secondaryColor: darkInk.opacity(0.82),
-                inactiveColor: darkInk.opacity(0.48),
-                accentGlow: primaryAccent.opacity(0.45),
-                shadowColor: Color.white.opacity(0.65),
-                shadowRadius: 10,
-                isLightBackground: true,
-                scrimOpacity: 0.35
-            )
+        let scrimOp: Double
+        let extraDim: Double
+        if isBright {
+            scrimOp = min(0.60, 0.25 + (rawLum - 0.40) * 0.70)
+            extraDim = min(0.38, 0.12 + (rawLum - 0.40) * 0.50)
+        } else if rawLum > 0.22 {
+            scrimOp = 0.18
+            extraDim = 0.12
         } else {
-            return AdaptiveLyricsPalette(
-                heroColor: Color.white,
-                secondaryColor: Color.white.opacity(0.86),
-                inactiveColor: Color.white.opacity(0.48),
-                accentGlow: primaryAccent.opacity(0.65),
-                shadowColor: Color.black.opacity(0.88),
-                shadowRadius: 14,
-                isLightBackground: false,
-                scrimOpacity: 0.12
-            )
+            scrimOp = 0.06
+            extraDim = 0.08
         }
+
+        return AdaptiveLyricsPalette(
+            heroColor: Color.white,
+            secondaryColor: Color.white.opacity(0.88),
+            inactiveColor: Color.white.opacity(0.55),
+            accentGlow: primaryAccent.opacity(0.75),
+            shadowColor: Color.black.opacity(0.92),
+            shadowRadius: 14,
+            isLightBackground: isBright,
+            scrimOpacity: scrimOp,
+            backdropDim: extraDim
+        )
     }
 }
 
@@ -230,6 +225,32 @@ extension NSImage {
             totalLum += (0.2126 * r + 0.7152 * g + 0.0722 * b)
         }
         return totalLum / Double(w * h)
+    }
+
+    /// Computes perceived brightness / luminance of the center region (where lyrics sit) [0.0...1.0].
+    func centerLuminance() -> Double {
+        guard let cg = cgImage(forProposedRect: nil, context: nil, hints: nil) else { return 0.25 }
+        let w = 24, h = 24
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        px.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                      bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        var totalLum: Double = 0
+        var count = 0
+        for y in 6..<18 {
+            for x in 6..<18 {
+                let i = y * w + x
+                let r = Double(px[i * 4]) / 255.0
+                let g = Double(px[i * 4 + 1]) / 255.0
+                let b = Double(px[i * 4 + 2]) / 255.0
+                totalLum += (0.2126 * r + 0.7152 * g + 0.0722 * b)
+                count += 1
+            }
+        }
+        return count > 0 ? (totalLum / Double(count)) : 0.25
     }
 
     /// Picks up to 3 vivid dominant colours from the artwork.
