@@ -309,6 +309,7 @@ struct LockScreenTab: View {
     @AppStorage("lockScreenEdgeColor") private var lockScreenEdgeColor = "artwork"
     @AppStorage("lockScreenEdgeIntensity") private var lockScreenEdgeIntensity = 0.85
     @AppStorage("lockScreenBackground") private var lockScreenBackground = "artwork"
+    @AppStorage("artEffect") private var artEffect = "cinematic"
     @ObservedObject private var lock = LockScreenController.shared
     @ObservedObject private var faceUnlock = FaceUnlockManager.shared
     @State private var passwordInput: String = ""
@@ -389,6 +390,19 @@ struct LockScreenTab: View {
                     .onChange(of: lockScreenBackground) { _, val in
                         if let bg = LockScreenController.LockScreenBackgroundMode(rawValue: val) {
                             lock.backgroundMode = bg
+                        }
+                    }
+
+                    if lockScreenBackground == "artwork" {
+                        Picker("Album Art Effect", selection: $artEffect) {
+                            ForEach(ArtEffect.allCases) { eff in
+                                Text(eff.title).tag(eff.rawValue)
+                            }
+                        }
+                        .onChange(of: artEffect) { _, val in
+                            if let eff = ArtEffect(rawValue: val) {
+                                lock.setArtEffect(eff)
+                            }
                         }
                     }
 

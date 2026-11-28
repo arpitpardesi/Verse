@@ -148,10 +148,11 @@ final class LockScreenController: ObservableObject {
     @Published var layout: LockLayout = .fullscreen
     @Published var theme: LockTheme = .stars
     @Published var edgeLightEnabled: Bool = true
-    @Published var edgeLightStyle: LockEdgeStyle = .rim
+    @Published var edgeLightStyle: LockEdgeStyle = .border
     @Published var edgeLightColor: LockEdgeColor = .artwork
     @Published var edgeLightIntensity: Double = 0.85
     @Published var backgroundMode: LockScreenBackgroundMode = .artwork
+    @Published var artEffect: ArtEffect = .cinematic
 
     enum LockEdgeStyle: String, CaseIterable, Identifiable {
         case rim = "rim"         // Circulating needle radiant wave
@@ -373,6 +374,10 @@ final class LockScreenController: ObservableObject {
         let chosenBg: LockScreenBackgroundMode = (savedBg == "transparent") ? .artwork : (LockScreenBackgroundMode(rawValue: savedBg) ?? .artwork)
         self.backgroundMode = chosenBg
         UserDefaults.standard.set(chosenBg.rawValue, forKey: "lockScreenBackground")
+
+        let savedArtEffect = UserDefaults.standard.string(forKey: "artEffect") ?? "cinematic"
+        self.artEffect = ArtEffect(rawValue: savedArtEffect) ?? .cinematic
+        UserDefaults.standard.set(self.artEffect.rawValue, forKey: "artEffect")
 
         self.isLocked = Self.isSystemLocked
 
@@ -666,6 +671,14 @@ final class LockScreenController: ObservableObject {
             }
             UserDefaults.standard.set(next.rawValue, forKey: "lockScreenBackground")
         }
+    }
+
+    func setArtEffect(_ e: ArtEffect) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+            artEffect = e
+        }
+        UserDefaults.standard.set(e.rawValue, forKey: "artEffect")
+        UserDefaults.standard.set(e.rawValue, forKey: K.artEffect)
     }
 }
 
@@ -1338,26 +1351,23 @@ struct LockScreenBackgroundView: View {
     var artwork: NSImage?
     var tint: Color
     var t: Double = Date().timeIntervalSinceReferenceDate
+    @ObservedObject var lock = LockScreenController.shared
 
     var body: some View {
-        let sweepProgress = sin(t * 0.35) * 0.5 + 0.5 // Gentle rhythmic sway
-
         GeometryReader { geo in
             let sz = geo.size
             ZStack {
                 Color.black
 
-                // 1. High-contrast desaturated monochrome album artwork matching video
+                // 1. Fullscreen Album Artwork with selected ArtEffect (Cinematic, Aura, Blur, Ken Burns, etc.)
                 if let art = artwork {
-                    Image(nsImage: art)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: sz.width, height: sz.height)
-                        .grayscale(0.92)
-                        .contrast(1.28)
-                        .brightness(-0.06)
-                        .blur(radius: 0.6)
-                        .clipped()
+                    ArtBackground(
+                        art: art,
+                        colors: NowPlaying.shared.colors,
+                        effect: lock.artEffect.rawValue,
+                        dim: 0.38,
+                        animated: true
+                    )
                 } else {
                     LinearGradient(
                         colors: [
@@ -1370,118 +1380,7 @@ struct LockScreenBackgroundView: View {
                     )
                 }
 
-                // 2. Brilliant Cinematic Diagonal Prism Light Beam cutting across the artwork (Matching Video)
-                Canvas { c, canvasSize in
-                    let sweepOffset = CGFloat(sweepProgress - 0.5) * (canvasSize.width * 0.08)
-                    let p0 = CGPoint(x: canvasSize.width * 0.86 + sweepOffset, y: canvasSize.height * 0.08)
-                    let p1 = CGPoint(x: canvasSize.width * 0.14 + sweepOffset, y: canvasSize.height * 0.92)
-
-                    var beam = Path()
-                    beam.move(to: p0)
-                    beam.addLine(to: p1)
-
-                    // 1. Soft atmospheric volumetric diffusion bloom
-                    c.drawLayer { l in
-                        l.addFilter(.blur(radius: 36))
-                        l.stroke(
-                            beam,
-                            with: .color(Color.white.opacity(0.24 + 0.08 * sin(t * 1.2))),
-                            lineWidth: 56
-                        )
-                    }
-
-                    // 2. Iridescent prismatic spectrum sheen aura
-                    c.drawLayer { l in
-                        l.addFilter(.blur(radius: 12))
-                        l.stroke(
-                            beam,
-                            with: .linearGradient(
-                                Gradient(colors: [
-                                    Color.white.opacity(0.85),
-                                    Color.cyan.opacity(0.60),
-                                    Color.purple.opacity(0.50),
-                                    Color.pink.opacity(0.50),
-                                    tint.opacity(0.40)
-                                ]),
-                                startPoint: p0,
-                                endPoint: p1
-                            ),
-                            lineWidth: 18
-                        )
-                    }
-
-                    // 3. Focused brilliant laser core beam
-                    c.stroke(
-                        beam,
-                        with: .color(Color.white.opacity(0.96)),
-                        lineWidth: 4.2
-                    )
-                    c.stroke(
-                        beam,
-                        with: .color(Color.white),
-                        lineWidth: 1.8
-                    )
-                }
-                .blendMode(.plusLighter)
-
-                // 3. Ethereal atmospheric volumetric fog/smoke drifting across artwork
-                Canvas { c, canvasSize in
-                    let smoke1 = CGPoint(
-                        x: canvasSize.width * (0.50 + 0.12 * sin(t * 0.3)),
-                        y: canvasSize.height * (0.45 + 0.08 * cos(t * 0.4))
-                    )
-                    c.drawLayer { l in
-                        l.addFilter(.blur(radius: 64))
-                        l.fill(
-                            Path(ellipseIn: CGRect(x: smoke1.x - 220, y: smoke1.y - 180, width: 440, height: 360)),
-                            with: .radialGradient(
-                                Gradient(colors: [Color.white.opacity(0.18 + 0.05 * sin(t * 0.6)), Color.clear]),
-                                center: smoke1,
-                                startRadius: 20,
-                                endRadius: 240
-                            )
-                        )
-                    }
-                }
-                .blendMode(.plusLighter)
-
-                // 4. Ethereal ambient illumination glow centered in upper quadrant
-                RadialGradient(
-                    colors: [
-                        Color.white.opacity(0.18 + 0.06 * sin(t * 0.5)),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: 0.70, y: 0.20),
-                    startRadius: 30,
-                    endRadius: sz.width * 0.62
-                )
-                .blendMode(.plusLighter)
-
-                // 5. Subtle chromatic / warm prism wash
-                LinearGradient(
-                    colors: [
-                        tint.opacity(0.10),
-                        Color.clear,
-                        tint.opacity(0.05)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .blendMode(.colorDodge)
-
-                // 6. Dark Radial Vignette
-                RadialGradient(
-                    colors: [
-                        Color.clear,
-                        Color.black.opacity(0.40),
-                        Color.black.opacity(0.85)
-                    ],
-                    center: .center,
-                    startRadius: sz.width * 0.30,
-                    endRadius: max(sz.width, sz.height) * 0.72
-                )
-
-                // 7. Deep bottom scrim protecting macOS loginwindow (password, avatar, Touch ID)
+                // 2. Deep bottom scrim protecting macOS loginwindow (password, avatar, Touch ID)
                 VStack {
                     Spacer()
                     LinearGradient(
@@ -1497,7 +1396,7 @@ struct LockScreenBackgroundView: View {
                     .frame(height: sz.height * 0.38)
                 }
 
-                // 8. Subtle top scrim for notch and lockscreen clock legibility
+                // 3. Subtle top scrim for notch and lockscreen clock legibility
                 VStack {
                     LinearGradient(
                         stops: [
@@ -1550,6 +1449,24 @@ struct LockScreenControlsBar: View {
                             UserDefaults.standard.set(bg.rawValue, forKey: "lockScreenBackground")
                         } label: {
                             Label(bg.title, systemImage: bg.icon)
+                        }
+                    }
+                }
+
+                if lock.backgroundMode == .artwork {
+                    Section("Album Art Effect") {
+                        ForEach(ArtEffect.allCases) { eff in
+                            Button {
+                                lock.setArtEffect(eff)
+                            } label: {
+                                HStack {
+                                    Text(eff.title)
+                                    if lock.artEffect == eff {
+                                        Spacer()
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
