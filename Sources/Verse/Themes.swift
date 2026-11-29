@@ -297,48 +297,80 @@ struct MatrixBackground: View {
     }
 }
 
-struct RadarBackground: View {
+struct HorizonBackground: View {
     var animated: Bool = true
+    var tint: Color = .cyan
+
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             Canvas { c, sz in
-                c.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(red: 0.02, green: 0.04, blue: 0.03)))
-                let center = CGPoint(x: sz.width / 2, y: sz.height / 2)
-                let maxR = min(sz.width, sz.height) * 0.46
-                let green = Color(red: 0.1, green: 0.9, blue: 0.4)
+                // Deep cosmic midnight base
+                c.fill(Path(CGRect(origin: .zero, size: sz)), with: .linearGradient(
+                    Gradient(colors: [
+                        Color(red: 0.02, green: 0.03, blue: 0.07),
+                        Color(red: 0.01, green: 0.02, blue: 0.05),
+                        Color(red: 0.04, green: 0.02, blue: 0.08)
+                    ]),
+                    startPoint: CGPoint(x: sz.width * 0.5, y: 0),
+                    endPoint: CGPoint(x: sz.width * 0.5, y: sz.height)
+                ))
 
-                // Concentric range rings
-                for i in 1...4 {
-                    let r = maxR * CGFloat(i) / 4.0
-                    c.stroke(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)),
-                             with: .color(green.opacity(0.15)), lineWidth: 1)
+                let midY = sz.height * 0.50
+
+                // Horizon Ambient Glow Lens
+                c.drawLayer { l in
+                    l.addFilter(.blur(radius: 40))
+                    let horizonRect = CGRect(x: 0, y: midY - 30, width: sz.width, height: 60)
+                    l.fill(Path(horizonRect), with: .radialGradient(
+                        Gradient(colors: [tint.opacity(0.45), Color.blue.opacity(0.20), .clear]),
+                        center: CGPoint(x: sz.width * 0.5, y: midY),
+                        startRadius: 0,
+                        endRadius: sz.width * 0.5
+                    ))
                 }
 
-                // Crosshairs
-                var cross = Path()
-                cross.move(to: CGPoint(x: center.x - maxR, y: center.y))
-                cross.addLine(to: CGPoint(x: center.x + maxR, y: center.y))
-                cross.move(to: CGPoint(x: center.x, y: center.y - maxR))
-                cross.addLine(to: CGPoint(x: center.x, y: center.y + maxR))
-                c.stroke(cross, with: .color(green.opacity(0.18)), lineWidth: 0.8)
+                // Ethereal Flowing Energy Ribbons
+                let ribbons = [
+                    (freq: 0.007, speed: 0.85, amp: 28.0, col: tint.opacity(0.75), width: 2.5),
+                    (freq: 0.012, speed: -0.65, amp: 18.0, col: Color.white.opacity(0.85), width: 1.5),
+                    (freq: 0.005, speed: 0.45, amp: 35.0, col: Color.purple.opacity(0.60), width: 3.0)
+                ]
 
-                // Rotating sweep beam
-                let sweepA = (t * 1.6).truncatingRemainder(dividingBy: .pi * 2)
-                var sweepPath = Path()
-                sweepPath.move(to: center)
-                sweepPath.addLine(to: CGPoint(x: center.x + cos(sweepA) * maxR, y: center.y + sin(sweepA) * maxR))
-                c.stroke(sweepPath, with: .color(green.opacity(0.85)), lineWidth: 2)
+                for r in ribbons {
+                    var path = Path()
+                    var x: CGFloat = 0
+                    let step: CGFloat = 8
+                    let startY = midY + CGFloat(sin(t * r.speed)) * 10
+                    path.move(to: CGPoint(x: 0, y: startY))
 
-                // Sweeping phosphor cone
-                var cone = Path()
-                cone.move(to: center)
-                cone.addArc(center: center, radius: maxR, startAngle: .radians(sweepA - 0.5), endAngle: .radians(sweepA), clockwise: false)
-                cone.closeSubpath()
-                c.fill(cone, with: .radialGradient(
-                    Gradient(colors: [green.opacity(0.2), .clear]),
-                    center: center, startRadius: 0, endRadius: maxR
-                ))
+                    while x <= sz.width + step {
+                        let y = midY + CGFloat(sin(Double(x) * r.freq + t * r.speed)) * CGFloat(r.amp)
+                                      + CGFloat(cos(Double(x) * r.freq * 0.5 + t * 0.3)) * 8
+                        path.addLine(to: CGPoint(x: x, y: y))
+                        x += step
+                    }
+
+                    c.drawLayer { l in
+                        l.addFilter(.blur(radius: 4))
+                        l.stroke(path, with: .color(r.col), lineWidth: CGFloat(r.width * 2.2))
+                    }
+                    c.stroke(path, with: .color(r.col), lineWidth: CGFloat(r.width))
+                }
+
+                // Stardust particles along the horizon
+                let pCount = 36
+                for i in 0..<pCount {
+                    let fi = Double(i)
+                    let px = (fi * 137.5 + t * 8.0).truncatingRemainder(dividingBy: Double(sz.width))
+                    let pyOffset = sin(fi * 2.4 + t * 0.7) * Double(sz.height * 0.32)
+                    let py = Double(midY) + pyOffset
+                    let pSize = 1.0 + 1.8 * abs(sin(fi + t * 1.5))
+                    let pAlpha = 0.3 + 0.5 * abs(cos(fi * 3.1 + t))
+
+                    c.fill(Path(ellipseIn: CGRect(x: px, y: py, width: pSize, height: pSize)),
+                           with: .color(Color.white.opacity(pAlpha)))
+                }
             }
         }
     }
@@ -487,8 +519,8 @@ struct ThemeBackground: View {
             LinearGradient(colors: [Color(white: 0.16), Color(white: 0.08)], startPoint: .top, endPoint: .bottom)
         case .matrix:
             MatrixBackground(animated: animated)
-        case .radar:
-            RadarBackground(animated: animated)
+        case .horizon:
+            HorizonBackground(animated: animated, tint: c0)
         case .disc:
             DiscBackground(animated: animated)
         case .cotodama:
@@ -1376,33 +1408,10 @@ struct SyncedLyrics: View {
             .padding(48)
             .animation(.easeInOut(duration: 0.25), value: index)
 
-        case .radar:
-            VStack(spacing: 14) {
-                HStack(spacing: 8) {
-                    Image(systemName: "antenna.radiowaves.left.and.right")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color(red: 0.1, green: 0.9, blue: 0.4))
-                    Text("SONAR TRACKING // BEARING \(Int((pos * 45).truncatingRemainder(dividingBy: 360)))°")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundStyle(Color(red: 0.1, green: 0.9, blue: 0.4).opacity(0.75))
-                }
-
-                Text(cur)
-                    .font(.system(size: 40 * CGFloat(s.scale), weight: .heavy, design: .monospaced))
-                    .foregroundStyle(Color.white)
-                    .shadow(color: Color(red: 0.1, green: 0.9, blue: 0.4).opacity(0.9), radius: 14)
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.35)
-                    .id(index)
-                    .transition(.scale(scale: 0.92).combined(with: .opacity))
-
-                Text(text(index + 1))
-                    .font(.system(size: 15, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Color(red: 0.1, green: 0.9, blue: 0.4).opacity(0.35))
-                    .lineLimit(1)
-            }
-            .padding(44)
-            .animation(.easeInOut(duration: 0.3), value: index)
+        case .horizon:
+            HorizonThemeView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s)
+                .id(index)
+                .transition(.opacity)
 
         case .disc:
             CompactDiscView(cur: cur, next: text(index + 1), index: index + 1, total: lines.count, progress: progress, accent: s.accent, animated: animated, s: s)
@@ -3321,7 +3330,7 @@ struct LyricsView: View {
     /// Fill-style themes need smooth progress; the rest only change per word/line.
     var tick: Double {
         guard np.isPlaying else { return 1.0 }
-        let smooth: [LyricTheme] = [.cotodama, .cotodamaVisualizer, .cotodamaCanvas, .cotodamaFlow, .cotodamaBeat, .cotodamaBox, .karaoke, .poster, .typewriter, .metric, .pop, .glitch, .cinema, .stars, .cyberpunk, .quantum, .prism, .aurora, .cassette, .spotlight, .magazine, .ipod, .matrix, .radar, .disc]
+        let smooth: [LyricTheme] = [.cotodama, .cotodamaVisualizer, .cotodamaCanvas, .cotodamaFlow, .cotodamaBeat, .cotodamaBox, .karaoke, .poster, .typewriter, .metric, .pop, .glitch, .cinema, .stars, .cyberpunk, .quantum, .prism, .aurora, .cassette, .spotlight, .magazine, .ipod, .matrix, .horizon, .disc]
         let interval = PowerOptimizer.shared.isLowPowerMode ? 0.033 : 0.016
         return smooth.contains(theme) ? interval : 0.1
     }
@@ -3372,5 +3381,78 @@ struct LyricsView: View {
 
     func message(_ s: String) -> some View {
         Text(s).font(.system(size: 18, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+    }
+}
+
+// MARK: - Celestial Horizon Theme View
+
+struct HorizonThemeView: View {
+    let lines: [LyricLine]
+    let index: Int
+    let pos: Double
+    let accent: Color
+    var animated: Bool = true
+    let s: LStyle
+
+    var body: some View {
+        let cur = (index >= 0 && index < lines.count) ? lines[index].text : ""
+        let prev = (index - 1 >= 0 && index - 1 < lines.count) ? lines[index - 1].text : ""
+        let next = (index + 1 < lines.count) ? lines[index + 1].text : ""
+
+        VStack(spacing: 28) {
+            // Previous phrase (floating softly above)
+            if !prev.isEmpty {
+                Text(prev)
+                    .font(.system(size: 20 * CGFloat(s.scale), weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.35))
+                    .shadow(color: Color.black.opacity(0.6), radius: 6)
+                    .lineLimit(1)
+                    .transition(.opacity)
+            }
+
+            // Current active phrase (bathed in luminous horizon starlight)
+            if !cur.isEmpty {
+                VStack(spacing: 10) {
+                    Text(cur)
+                        .font(.system(size: 34 * CGFloat(s.scale), weight: .bold, design: .rounded))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [Color.white, Color.white.opacity(0.92), accent.opacity(0.85)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .shadow(color: accent.opacity(0.6), radius: 18)
+                        .shadow(color: Color.black.opacity(0.7), radius: 8)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 36)
+                        .scaleEffect(1.04)
+
+                    // Luminous horizontal accent pill
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [.clear, accent, Color.white, accent, .clear],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: 140, height: 2)
+                        .shadow(color: accent, radius: 6)
+                }
+                .animation(.spring(response: 0.38, dampingFraction: 0.78), value: index)
+            }
+
+            // Next phrase (waiting in celestial space below)
+            if !next.isEmpty {
+                Text(next)
+                    .font(.system(size: 20 * CGFloat(s.scale), weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.35))
+                    .shadow(color: Color.black.opacity(0.6), radius: 6)
+                    .lineLimit(1)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 40)
     }
 }

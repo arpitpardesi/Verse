@@ -430,7 +430,7 @@ struct MenuView: View {
                     themeItem(.matrix)
                     themeItem(.terminal)
                     themeItem(.cyberpunk)
-                    themeItem(.radar)
+                    themeItem(.horizon)
                 }
 
                 Section("Minimal & Clean") {

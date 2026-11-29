@@ -163,12 +163,12 @@ final class AudioReactor: NSObject, SCStreamOutput, SCStreamDelegate {
         avgLow = avgLow * 0.98 + eLow * 0.02
         let now = Date().timeIntervalSinceReferenceDate
         lock.lock()
-        level = max(level * 0.88, min(1, rms / peakAll))
-        low = max(low * 0.86, min(1, rl / peakLow))
-        mid = max(mid * 0.86, min(1, rm / peakMid))
-        high = max(high * 0.86, min(1, rh / peakHigh))
+        level = max(level * 0.84, min(1.0, rms / peakAll))
+        low = max(low * 0.82, min(1.0, pow(rl / peakLow, 1.15)))
+        mid = max(mid * 0.84, min(1.0, rm / peakMid))
+        high = max(high * 0.84, min(1.0, rh / peakHigh))
         lastSample = now
-        if eLow > avgLow * 1.5 + 1e-7, eLow > 2e-5, now - lastBeat > 0.25 {
+        if eLow > max(avgLow * 1.35, 1.5e-5), now - lastBeat > 0.20 {
             lastBeat = now
             beats.append(now)
             if beats.count > 4 { beats.removeFirst() }
@@ -236,10 +236,16 @@ struct EdgeGlowView: View {
             return BeatSample(ages: [age], level: 0.3 + 0.4 * k, low: k, mid: 0.5 + 0.3 * sin(t * 1.3), high: 0.4 + 0.3 * sin(t * 2.2))
         default:
             let period = 60 / max(bpm, 30)
-            let ph = np.position(at: now).truncatingRemainder(dividingBy: period)
-            let k = exp(-ph * 7)
-            return BeatSample(ages: [ph, ph + period, ph + 2 * period], level: 0.35 + 0.45 * k, low: k,
-                              mid: 0.45 + 0.3 * sin(t * 2.1), high: 0.4 + 0.3 * sin(t * 3.3))
+            let songPos = np.position(at: now)
+            let ph = songPos.truncatingRemainder(dividingBy: period)
+            let k = exp(-ph * 8.0)
+            let offbeat = exp(-abs(ph - period * 0.5) * 11.0) * 0.4
+            let lowE = min(1.0, k * 0.95 + offbeat * 0.4)
+            return BeatSample(ages: [ph, ph + period, ph + 2 * period],
+                              level: 0.28 + 0.68 * lowE,
+                              low: lowE,
+                              mid: 0.40 + 0.35 * sin(t * 2.4),
+                              high: 0.35 + 0.35 * sin(t * 3.6))
         }
     }
 
@@ -262,8 +268,14 @@ enum GlowRenderer {
                      smp: BeatSample, t: Double, intensity: Double, width: Double) {
         guard !cols.isEmpty else { return }
         func col(_ i: Int) -> Color { cols[((i % cols.count) + cols.count) % cols.count] }
-        let pulse = smp.ages.first.map { exp(-$0 * 7) } ?? 0
-        let power = intensity * (0.35 + 0.65 * max(pulse, smp.level * 0.6))
+
+        // Accurately match musical dynamics: punchy bass transients and continuous low-frequency energy
+        let beatPulse = smp.ages.first.map { exp(-$0 * 8.5) } ?? 0.0
+        let bassPulse = pow(min(1.0, smp.low * 1.3), 1.4)
+        let pulse = max(beatPulse, bassPulse, min(1.0, smp.level * 0.85))
+
+        let dynamicFloor = 0.12 + 0.16 * smp.level
+        let power = intensity * (dynamicFloor + (1.0 - dynamicFloor) * pulse)
         let rect = CGRect(origin: .zero, size: size)
         let w = CGFloat(width)
 

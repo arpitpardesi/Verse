@@ -175,6 +175,9 @@ final class SkyLightManager {
 final class LockScreenController: ObservableObject {
     static let shared = LockScreenController()
     static weak var current: LockScreenController?
+    static var activeInstance: LockScreenController {
+        current ?? shared
+    }
 
     @Published var isLocked: Bool = false
     @Published var isPreviewing: Bool = false
@@ -320,10 +323,11 @@ final class LockScreenController: ObservableObject {
     }
 
     enum LockTheme: String, CaseIterable, Identifiable {
+        case subtle = "subtle"
         case stars = "stars"
+        case horizon = "horizon"
         case cotodamaFlow = "cotodamaFlow"
         case cotodamaBeat = "cotodamaBeat"
-        case cotodamaVisualizer = "cotodamaVisualizer"
         case cotodamaCanvas = "cotodamaCanvas"
         case turntable = "turntable"
         case artwork = "artwork"
@@ -332,10 +336,11 @@ final class LockScreenController: ObservableObject {
 
         var title: String {
             switch self {
+            case .subtle: return "Subtle Lyrics"
             case .stars: return "Stars (Constellation)"
+            case .horizon: return "Celestial Horizon"
             case .cotodamaFlow: return "Cotodama Flow"
             case .cotodamaBeat: return "Cotodama Kinetic"
-            case .cotodamaVisualizer: return "Geometric Radar"
             case .cotodamaCanvas: return "Kinetic Canvas"
             case .turntable: return "Vinyl Turntable"
             case .artwork: return "Album Artwork"
@@ -344,10 +349,11 @@ final class LockScreenController: ObservableObject {
 
         var icon: String {
             switch self {
+            case .subtle: return "text.quote"
             case .stars: return "sparkles"
+            case .horizon: return "sun.horizon.fill"
             case .cotodamaFlow: return "wind"
             case .cotodamaBeat: return "bolt.fill"
-            case .cotodamaVisualizer: return "scope"
             case .cotodamaCanvas: return "square.grid.2x2"
             case .turntable: return "record.circle"
             case .artwork: return "photo"
@@ -698,7 +704,7 @@ final class LockScreenController: ObservableObject {
             p.isExcludedFromWindowsMenu = true
             p.ignoresMouseEvents = false
 
-            let host = FirstClickHostingView(rootView: LockScreenRootView())
+            let host = FirstClickHostingView(rootView: LockScreenRootView(lock: self))
             p.contentView = host
             lockPanel = p
         } else {
@@ -874,7 +880,7 @@ final class LockScreenController: ObservableObject {
 // MARK: - Root Lock Screen View
 
 struct LockScreenRootView: View {
-    @ObservedObject var lock = LockScreenController.shared
+    @ObservedObject var lock: LockScreenController = LockScreenController.activeInstance
 
     var body: some View {
         ZStack {
@@ -897,7 +903,7 @@ struct LockScreenEdgeLightView: View {
     var t: Double = Date().timeIntervalSinceReferenceDate
     var smp: BeatSample = BeatSample(ages: [], level: 0.35, low: 0.35, mid: 0.35, high: 0.35)
     var animated: Bool = true
-    @ObservedObject var lock = LockScreenController.shared
+    @ObservedObject var lock: LockScreenController = LockScreenController.activeInstance
 
     var glowColors: [Color] {
         switch lock.edgeLightColor {
@@ -922,11 +928,13 @@ struct LockScreenEdgeLightView: View {
             let ages = snap.beatTimes.map { t - $0 }.filter { $0 >= 0 && $0 < 2 }.sorted()
             return BeatSample(ages: ages, level: snap.level, low: snap.low, mid: snap.mid, high: snap.high)
         } else {
-            let period = 60.0 / 100.0
-            let ph = t.truncatingRemainder(dividingBy: period)
-            let k = exp(-ph * 5.0)
-            let l = 0.35 + 0.45 * k
-            return BeatSample(ages: [ph], level: l, low: k, mid: 0.4 + 0.3 * sin(t * 2.1), high: 0.35 + 0.3 * sin(t * 3.1))
+            let songPos = NowPlaying.shared.position(at: date)
+            let period = 60.0 / 120.0
+            let ph = songPos.truncatingRemainder(dividingBy: period)
+            let kick = exp(-ph * 8.0)
+            let offbeat = exp(-abs(ph - period * 0.5) * 11.0) * 0.4
+            let lowE = min(1.0, kick * 0.95 + offbeat * 0.4)
+            return BeatSample(ages: [ph, ph + period], level: 0.28 + 0.68 * lowE, low: lowE, mid: 0.40 + 0.35 * sin(t * 2.4), high: 0.35 + 0.35 * sin(t * 3.6))
         }
     }
 
@@ -1008,10 +1016,72 @@ struct LockScreenCinematicWallpaperView: View {
     }
 }
 
+// MARK: - Lock Screen Clock Header View (Matching Reference Video)
+
+struct LockScreenClockHeaderView: View {
+    let date: Date
+    let album: String?
+    let artist: String?
+    let topPad: CGFloat
+
+    var dateString: String {
+        let f = DateFormatter()
+        f.dateFormat = "EEE MMM d"
+        return f.string(from: date)
+    }
+
+    var timeString: String {
+        let f = DateFormatter()
+        f.dateFormat = "h:mm"
+        return f.string(from: date)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .top) {
+                // Center: Native-style Lock Screen Date & Clock (Matching reference video)
+                VStack(spacing: 0) {
+                    Text(dateString)
+                        .font(.system(size: 19, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Color.white.opacity(0.92))
+                        .shadow(color: Color.black.opacity(0.65), radius: 8, x: 0, y: 2)
+
+                    Text(timeString)
+                        .font(.system(size: 84, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Color.white)
+                        .shadow(color: Color.black.opacity(0.70), radius: 12, x: 0, y: 3)
+                }
+
+                // Top Right: Album & Artist subtitle tracked elegantly
+                HStack {
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(album?.uppercased() ?? "NOW PLAYING")
+                            .font(.system(size: 11, weight: .bold, design: .serif))
+                            .tracking(4)
+                            .foregroundStyle(Color.white.opacity(0.85))
+                        if let artist, !artist.isEmpty {
+                            Text(artist.uppercased())
+                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                .tracking(2)
+                                .foregroundStyle(Color.white.opacity(0.65))
+                        }
+                    }
+                    .shadow(color: Color.black.opacity(0.90), radius: 6, x: 0, y: 2)
+                    .padding(.trailing, 48)
+                }
+            }
+            .padding(.top, topPad)
+
+            Spacer()
+        }
+    }
+}
+
 // MARK: - Full-Screen Immersive Lyrics Canvas (Matching Video)
 
 struct LockScreenFullScreenView: View {
-    @ObservedObject var lock = LockScreenController.shared
+    @ObservedObject var lock: LockScreenController = LockScreenController.activeInstance
     @ObservedObject var np = NowPlaying.shared
     @ObservedObject var lyrics = LyricsStore.shared
 
@@ -1044,19 +1114,9 @@ struct LockScreenFullScreenView: View {
 
             ZStack {
                 // 1. Seamless Background Layer:
-                // In cinematicClock mode, when locked, the background is transparent (Color.clear)
-                // because macOS itself displays the cinematic album art as the lockscreen wallpaper!
-                // The native macOS clock, date, avatar, and password field are naturally visible
-                // and merged as one with the artwork!
-                // When previewing on desktop, we render the artwork in the panel so the user can preview it.
+                // Both cinematicClock and artwork modes render the live animated ArtBackground at 60 FPS
                 switch lock.backgroundMode {
-                case .cinematicClock:
-                    if lock.isPreviewing {
-                        LockScreenBackgroundView(artwork: np.artwork, tint: tint, t: t)
-                    } else {
-                        Color.clear
-                    }
-                case .artwork:
+                case .cinematicClock, .artwork:
                     LockScreenBackgroundView(artwork: np.artwork, tint: tint, t: t)
                 case .transparent:
                     Color.clear
@@ -1069,33 +1129,51 @@ struct LockScreenFullScreenView: View {
                     LockScreenEdgeLightView(tint: tint, t: t, smp: smp, animated: np.isPlaying)
                 }
 
-                // 3. Top Header with Tracked Album Name (Safely placed BELOW the camera notch)
-                VStack {
-                    VStack(spacing: 3) {
-                        Text(np.track?.album.uppercased() ?? "NOW PLAYING")
-                            .font(.system(size: 11, weight: .bold, design: .serif))
-                            .tracking(6)
-                            .foregroundStyle(Color.white.opacity(0.90))
-                        if let artist = np.track?.artist, !artist.isEmpty {
-                            Text(artist.uppercased())
-                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                                .tracking(3)
-                                .foregroundStyle(Color.white.opacity(0.65))
+                // 3. Top Header: Clock Header in cinematicClock mode, Album Title in others
+                if lock.backgroundMode == .cinematicClock {
+                    LockScreenClockHeaderView(
+                        date: ctx.date,
+                        album: np.track?.album,
+                        artist: np.track?.artist,
+                        topPad: topPad
+                    )
+                } else {
+                    VStack {
+                        VStack(spacing: 3) {
+                            Text(np.track?.album.uppercased() ?? "NOW PLAYING")
+                                .font(.system(size: 11, weight: .bold, design: .serif))
+                                .tracking(6)
+                                .foregroundStyle(Color.white.opacity(0.90))
+                            if let artist = np.track?.artist, !artist.isEmpty {
+                                Text(artist.uppercased())
+                                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                    .tracking(3)
+                                    .foregroundStyle(Color.white.opacity(0.65))
+                            }
                         }
-                    }
-                    .shadow(color: Color.black.opacity(0.95), radius: 6, x: 0, y: 2)
-                    .padding(.top, topPad)
+                        .shadow(color: Color.black.opacity(0.95), radius: 6, x: 0, y: 2)
+                        .padding(.top, topPad)
 
-                    Spacer()
+                        Spacer()
+                    }
                 }
 
-                // 5. Center Dynamic Lyric Theme Content
+                // 4. Center Dynamic Lyric Theme Content
                 Group {
                     if case .synced(let lines) = lyrics.state, !lines.isEmpty {
                         let starLeadTime: Double = 0.45
                         let activePos = (lock.theme == .stars) ? (pos + starLeadTime) : pos
                         let idx = lineIndex(lines, activePos)
                         switch lock.theme {
+                        case .subtle:
+                            LockScreenSubtleLyricsView(
+                                lines: lines,
+                                index: idx,
+                                pos: pos,
+                                accent: tint,
+                                animated: np.isPlaying,
+                                s: style
+                            )
                         case .stars:
                             StarLyricsConstellationView(
                                 lines: lines,
@@ -1106,6 +1184,15 @@ struct LockScreenFullScreenView: View {
                                 s: style,
                                 t: t,
                                 palette: pal
+                            )
+                        case .horizon:
+                            HorizonThemeView(
+                                lines: lines,
+                                index: idx,
+                                pos: pos,
+                                accent: tint,
+                                animated: np.isPlaying,
+                                s: style
                             )
                         case .cotodamaFlow:
                             let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
@@ -1138,16 +1225,6 @@ struct LockScreenFullScreenView: View {
                                 next: next,
                                 index: idx,
                                 progress: p,
-                                accent: tint,
-                                animated: np.isPlaying,
-                                s: style
-                            )
-                            .padding(.horizontal, 40)
-                        case .cotodamaVisualizer:
-                            CotodamaVisualizerThemeView(
-                                lines: lines,
-                                index: idx,
-                                pos: pos,
                                 accent: tint,
                                 animated: np.isPlaying,
                                 s: style
@@ -1204,16 +1281,36 @@ struct LockScreenFullScreenView: View {
                                 Spacer()
                             }
                         default:
-                            StarLyricsConstellationView(
-                                lines: [],
-                                index: -1,
-                                pos: pos,
-                                accent: tint,
-                                animated: np.isPlaying,
-                                s: style,
-                                t: t,
-                                palette: pal
-                            )
+                            if lock.theme == .subtle {
+                                LockScreenSubtleLyricsView(
+                                    lines: [],
+                                    index: -1,
+                                    pos: pos,
+                                    accent: tint,
+                                    animated: np.isPlaying,
+                                    s: style
+                                )
+                            } else if lock.theme == .horizon {
+                                HorizonThemeView(
+                                    lines: [],
+                                    index: -1,
+                                    pos: pos,
+                                    accent: tint,
+                                    animated: np.isPlaying,
+                                    s: style
+                                )
+                            } else {
+                                StarLyricsConstellationView(
+                                    lines: [],
+                                    index: -1,
+                                    pos: pos,
+                                    accent: tint,
+                                    animated: np.isPlaying,
+                                    s: style,
+                                    t: t,
+                                    palette: pal
+                                )
+                            }
                         }
                     }
                 }
@@ -1672,7 +1769,7 @@ struct LockScreenBackgroundView: View {
     var artwork: NSImage?
     var tint: Color
     var t: Double = Date().timeIntervalSinceReferenceDate
-    @ObservedObject var lock = LockScreenController.shared
+    @ObservedObject var lock: LockScreenController = LockScreenController.activeInstance
 
     var body: some View {
         GeometryReader { geo in
@@ -1756,7 +1853,7 @@ struct LockScreenBackgroundView: View {
 // MARK: - Floating Controls Bar (Theme Selector & Layout Toggle)
 
 struct LockScreenControlsBar: View {
-    @ObservedObject var lock = LockScreenController.shared
+    @ObservedObject var lock: LockScreenController = LockScreenController.activeInstance
     @ObservedObject var np = NowPlaying.shared
     @State private var isHovered = false
 
@@ -2041,7 +2138,7 @@ struct LockScreenPlaybackControls: View {
 // MARK: - Compact Card Container (Positioned Centered Under Clock)
 
 struct LockScreenCompactCardContainer: View {
-    @ObservedObject var lock = LockScreenController.shared
+    @ObservedObject var lock: LockScreenController = LockScreenController.activeInstance
 
     var body: some View {
         GeometryReader { geo in
@@ -2057,7 +2154,7 @@ struct LockScreenCompactCardContainer: View {
 }
 
 struct LockScreenCompactCardView: View {
-    @ObservedObject var lock = LockScreenController.shared
+    @ObservedObject var lock: LockScreenController = LockScreenController.activeInstance
     @ObservedObject var np = NowPlaying.shared
     @ObservedObject var lyrics = LyricsStore.shared
 
@@ -2128,6 +2225,47 @@ struct LockScreenCompactCardView: View {
             // Center Interactive Content
             Group {
                 switch lock.theme {
+                case .subtle:
+                    Button {
+                        lock.cycleTheme()
+                    } label: {
+                        LockScreenCompactSubtleLyricsView()
+                    }
+                    .buttonStyle(.plain)
+
+                case .stars:
+                    Button {
+                        lock.cycleTheme()
+                    } label: {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .fill(Color.black.opacity(0.48))
+                                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+                            if case .synced(let lines) = lyrics.state, !lines.isEmpty {
+                                let starLeadTime: Double = 0.45
+                                let pos = np.position() + lyrics.totalOffset + starLeadTime
+                                let idx = lineIndex(lines, pos)
+                                let style = LStyle(font: "rounded", scale: 0.82, align: .center, upper: false, accent: tint, colors: np.colors.isEmpty ? [tint, .blue] : np.colors)
+                                StarLyricsConstellationView(lines: lines, index: idx, pos: pos, accent: tint, animated: np.isPlaying, s: style)
+                                    .clipped()
+                            } else {
+                                LockScreenCompactSubtleLyricsView()
+                            }
+                        }
+                        .frame(width: 320, height: 240)
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+
+                case .horizon:
+                    Button {
+                        lock.cycleTheme()
+                    } label: {
+                        LockScreenCompactHorizonView()
+                    }
+                    .buttonStyle(.plain)
+
                 case .turntable:
                     Button {
                         lock.cycleTheme()
@@ -2136,6 +2274,7 @@ struct LockScreenCompactCardView: View {
                             .frame(width: 280, height: 240)
                     }
                     .buttonStyle(.plain)
+
                 case .artwork:
                     Button {
                         lock.cycleTheme()
@@ -2145,33 +2284,14 @@ struct LockScreenCompactCardView: View {
                             .frame(width: 280, height: 240)
                     }
                     .buttonStyle(.plain)
-                default:
-                    // Lyrics themes in compact card
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .fill(Color.black.opacity(0.48))
-                            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
 
-                        if case .synced(let lines) = lyrics.state, !lines.isEmpty {
-                            let starLeadTime: Double = 0.45
-                            let pos = np.position() + lyrics.totalOffset + (lock.theme == .stars ? starLeadTime : 0)
-                            let idx = lineIndex(lines, pos)
-                            let style = LStyle(font: "rounded", scale: 0.82, align: .center, upper: false, accent: tint, colors: np.colors.isEmpty ? [tint, .blue] : np.colors)
-                            StarLyricsConstellationView(lines: lines, index: idx, pos: pos, accent: tint, animated: np.isPlaying, s: style)
-                                .clipped()
-                        } else {
-                            VStack(spacing: 8) {
-                                Image(systemName: lock.theme.icon)
-                                    .font(.system(size: 24))
-                                    .foregroundStyle(tint)
-                                Text(np.track?.title ?? "No Song Playing")
-                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(.white)
-                            }
-                        }
+                default:
+                    Button {
+                        lock.cycleTheme()
+                    } label: {
+                        LockScreenCompactSubtleLyricsView()
                     }
-                    .frame(width: 320, height: 240)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .buttonStyle(.plain)
                 }
             }
 
@@ -2187,6 +2307,37 @@ struct LockScreenCompactCardView: View {
                     .lineLimit(1)
             }
             .shadow(color: .black.opacity(0.7), radius: 6)
+
+            // Progress Bar with current & remaining time
+            if let dur = np.track?.duration, dur > 0 {
+                let curPos = min(dur, max(0, np.position()))
+                let progress = curPos / dur
+                VStack(spacing: 4) {
+                    GeometryReader { pGeo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.white.opacity(0.18))
+                                .frame(height: 4)
+                            Capsule()
+                                .fill(tint)
+                                .frame(width: max(4, pGeo.size.width * CGFloat(progress)), height: 4)
+                                .shadow(color: tint.opacity(0.5), radius: 4)
+                        }
+                    }
+                    .frame(height: 4)
+
+                    HStack {
+                        Text(formatLockTime(curPos))
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(Color.white.opacity(0.65))
+                        Spacer()
+                        Text("-" + formatLockTime(max(0, dur - curPos)))
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(Color.white.opacity(0.65))
+                    }
+                }
+                .frame(width: 320)
+            }
 
             // Playback controls
             HStack(spacing: 24) {
@@ -2232,6 +2383,243 @@ struct LockScreenCompactCardView: View {
             .shadow(color: .black.opacity(0.35), radius: 10, y: 5)
         }
         .padding(20)
+    }
+}
+
+private func formatLockTime(_ sec: Double) -> String {
+    let s = max(0, Int(sec))
+    return String(format: "%d:%02d", s / 60, s % 60)
+}
+
+// MARK: - Fullscreen Subtle Synced Lyrics View
+
+struct LockScreenSubtleLyricsView: View {
+    let lines: [LyricLine]
+    let index: Int
+    let pos: Double
+    let accent: Color
+    var animated: Bool = true
+    let s: LStyle
+
+    var body: some View {
+        let prev2 = (index - 2 >= 0 && index - 2 < lines.count) ? lines[index - 2].text : ""
+        let prev = (index - 1 >= 0 && index - 1 < lines.count) ? lines[index - 1].text : ""
+        let cur = (index >= 0 && index < lines.count) ? lines[index].text : ""
+        let next = (index + 1 < lines.count) ? lines[index + 1].text : ""
+        let next2 = (index + 2 < lines.count) ? lines[index + 2].text : ""
+
+        VStack(spacing: 24) {
+            if !prev2.isEmpty {
+                Text(prev2)
+                    .font(.system(size: 18 * CGFloat(s.scale), weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.20))
+                    .lineLimit(1)
+            }
+
+            if !prev.isEmpty {
+                Text(prev)
+                    .font(.system(size: 22 * CGFloat(s.scale), weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.40))
+                    .lineLimit(1)
+            }
+
+            if !cur.isEmpty {
+                HStack(spacing: 12) {
+                    Circle().fill(accent).frame(width: 7, height: 7).shadow(color: accent, radius: 6)
+                    Text(cur)
+                        .font(.system(size: 32 * CGFloat(s.scale), weight: .bold, design: .rounded))
+                        .foregroundStyle(Color.white)
+                        .shadow(color: accent.opacity(0.55), radius: 14)
+                        .multilineTextAlignment(.center)
+                    Circle().fill(accent).frame(width: 7, height: 7).shadow(color: accent, radius: 6)
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 12)
+                .background(
+                    Capsule()
+                        .fill(accent.opacity(0.14))
+                        .overlay(Capsule().stroke(accent.opacity(0.3), lineWidth: 1))
+                )
+                .scaleEffect(1.05)
+                .animation(.spring(response: 0.35, dampingFraction: 0.75), value: index)
+            }
+
+            if !next.isEmpty {
+                Text(next)
+                    .font(.system(size: 22 * CGFloat(s.scale), weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.40))
+                    .lineLimit(1)
+            }
+
+            if !next2.isEmpty {
+                Text(next2)
+                    .font(.system(size: 18 * CGFloat(s.scale), weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.20))
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 48)
+    }
+}
+
+// MARK: - Lock Screen Compact Subtle Synced Lyrics View
+
+struct LockScreenCompactSubtleLyricsView: View {
+    @ObservedObject var np = NowPlaying.shared
+    @ObservedObject var lyrics = LyricsStore.shared
+    var tint: Color { np.colors.first ?? .pink }
+
+    var body: some View {
+        ZStack {
+            // Frosted dark glass container
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Color.black.opacity(0.52))
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.22), Color.white.opacity(0.06)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1
+                        )
+                )
+
+            if case .synced(let lines) = lyrics.state, !lines.isEmpty {
+                let pos = np.position() + lyrics.totalOffset
+                let idx = lineIndex(lines, pos)
+                let prev = (idx > 0 && idx <= lines.count) ? lines[idx - 1].text : ""
+                let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
+                let next = (idx + 1 < lines.count) ? lines[idx + 1].text : ""
+
+                VStack(spacing: 12) {
+                    // Previous Line (dimmed, subtle)
+                    if !prev.isEmpty {
+                        Text(prev)
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundStyle(Color.white.opacity(0.38))
+                            .lineLimit(1)
+                            .multilineTextAlignment(.center)
+                            .transition(.opacity)
+                    } else {
+                        Spacer().frame(height: 12)
+                    }
+
+                    // Active Line (prominent, bold, glowing with tint accent)
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(tint)
+                            .frame(width: 5, height: 5)
+                            .shadow(color: tint, radius: 4)
+
+                        Text(cur.isEmpty ? "..." : cur)
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundStyle(Color.white)
+                            .shadow(color: tint.opacity(0.45), radius: 8)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .scaleEffect(1.03)
+
+                        Circle()
+                            .fill(tint)
+                            .frame(width: 5, height: 5)
+                            .shadow(color: tint, radius: 4)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(
+                        Capsule()
+                            .fill(tint.opacity(0.12))
+                            .overlay(Capsule().stroke(tint.opacity(0.25), lineWidth: 0.8))
+                    )
+                    .animation(.spring(response: 0.35, dampingFraction: 0.78), value: idx)
+
+                    // Next Line (preview)
+                    if !next.isEmpty {
+                        Text(next)
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundStyle(Color.white.opacity(0.35))
+                            .lineLimit(1)
+                            .multilineTextAlignment(.center)
+                            .transition(.opacity)
+                    } else {
+                        Spacer().frame(height: 12)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(spacing: 12) {
+                    if let art = np.artwork {
+                        Image(nsImage: art)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: 60, height: 60)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .shadow(color: tint.opacity(0.4), radius: 10)
+                    } else {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 28))
+                            .foregroundStyle(tint)
+                    }
+
+                    VStack(spacing: 4) {
+                        Text(np.track?.title ?? "No Song Playing")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text(np.track?.artist ?? "Play music in Music or Spotify")
+                            .font(.system(size: 11, weight: .regular, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.6))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(20)
+            }
+        }
+        .frame(width: 320, height: 240)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
+// MARK: - Lock Screen Compact Horizon View
+
+struct LockScreenCompactHorizonView: View {
+    @ObservedObject var np = NowPlaying.shared
+    @ObservedObject var lyrics = LyricsStore.shared
+    var tint: Color { np.colors.first ?? .cyan }
+
+    var body: some View {
+        ZStack {
+            HorizonBackground(animated: np.isPlaying, tint: tint)
+
+            if case .synced(let lines) = lyrics.state, !lines.isEmpty {
+                let pos = np.position() + lyrics.totalOffset
+                let idx = lineIndex(lines, pos)
+                let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
+
+                VStack(spacing: 8) {
+                    Text(cur.isEmpty ? "..." : cur)
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color.white)
+                        .shadow(color: tint.opacity(0.6), radius: 10)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .padding(.horizontal, 20)
+
+                    Capsule()
+                        .fill(tint)
+                        .frame(width: 60, height: 2)
+                        .shadow(color: tint, radius: 4)
+                }
+                .animation(.spring(response: 0.35, dampingFraction: 0.78), value: idx)
+            }
+        }
+        .frame(width: 320, height: 240)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 1))
     }
 }
 
