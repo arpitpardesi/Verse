@@ -64,7 +64,7 @@ fi
 
 # 5. Commit and Tag
 echo "🏷️  Tagging $TAG in git..."
-git add build.sh Sources/Verse/Core.swift
+git add build.sh Sources/Verse/Core.swift CHANGELOG.md
 git commit -m "chore(release): bump version to $VERSION" || true
 git tag -fa "$TAG" -m "Verse $TAG"
 

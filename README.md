@@ -9,7 +9,7 @@
 [![Lyrics by LRCLIB](https://img.shields.io/badge/Lyrics-LRCLIB-blueviolet.svg)](https://lrclib.net)
 [![Privacy 100% Local](https://img.shields.io/badge/Privacy-100%25%20Local-brightgreen.svg)](#privacy--security)
 
-**Verse** transforms your Mac into an immersive music experience with 35 synchronized lyric themes, a hardware-aligned Dynamic Island notch player, interactive Lock Screen widgets, audio-reactive ambient edge lighting, fine art wallpapers, tactile typing feedback, and a 100% offline listening diary.
+**Verse** transforms your Mac into an immersive music experience with 40+ synchronized lyric themes, a hardware-aligned Dynamic Island notch player, unified macOS Lock Screen integration with cinematic art wallpapers, audio-reactive ambient edge lighting, fine art wallpapers, tactile typing feedback, and a 100% offline listening diary.
 
 Built natively in pure Swift & SwiftUI with **zero external dependencies**, **zero configuration**, and **zero accounts or API keys required**.
 
@@ -44,7 +44,7 @@ Built natively in pure Swift & SwiftUI with **zero external dependencies**, **ze
 
 ---
 
-### 🎤 35 Distinctive Cinematic Lyric Themes
+### 🎤 40+ Distinctive Cinematic Lyric Themes
 Every theme in Verse is designed with its own unique layout, motion identity, graphical embellishments, and dynamic color adaptation:
 
 | Theme | Aesthetic & Behavior |
@@ -54,9 +54,10 @@ Every theme in Verse is designed with its own unique layout, motion identity, gr
 | **Magazine** 📰 | High-fashion editorial spread with oversized volume index, two-column grid, giant drop-cap initials, and barcode accents. |
 | **Classic Pod** 📱 | Nostalgic 2000s iPod Classic with backlit LCD display, classic Chicago typography, diamond playback scrubber, and click wheel. |
 | **Matrix** 🟢 | Digital rain canvas with streaming phosphor green katakana/hex glyphs and prompt cursor where lyric lines materialize. |
-| **Radar** 📡 | Tactical aviation/sonar circular scope with 360° sweeping phosphor beam line, range rings, and words detected as sonar blips. |
+| **Celestial Horizon** 🌌 | Deep cosmic midnight backdrop with stardust particulate drift, undulating sinusoidal energy ribbons pulsing to music frequencies, and glowing starlight typography. |
 | **CD Disc** 💿 | Picture-disc compact disc with live spinning album artwork, shimmering rainbow diffraction reflections, data tracks, and clear spindle hub. |
-| **Stars** ✨ | Fluid celestial constellation where lyrics ignite as glowing star beacons connected by traveling photon energy beams (with sub-frame sync). |
+| **Stars** ✨ | Fluid celestial constellation where lyrics ignite as glowing star beacons connected by traveling photon energy webs and precision sub-frame vocal sync. |
+| **COTODAMA Suite** 🎶 | Inspired by the COTODAMA Lyric Speaker, featuring dedicated typography visualizers, kinetic beat layout, canvas, and flow engines. |
 | **Neon** 💡 | Retro neon sign on dark acrylic mount with luminous tube glow, white-hot filament core, and live on-air indicator. |
 | **Minimal** 🫧 | Continuous vertical flowing lyric stream (Apple Music style) with active line sharp and surrounding lines gently blurred. |
 | **Quantum** ⚛️ | High-energy 3D tilted electron orbital rings with revolving subatomic particles and live quantum telemetry. |
@@ -87,12 +88,16 @@ Every theme in Verse is designed with its own unique layout, motion identity, gr
 
 ---
 
-### 🔒 macOS Lock Screen Music Player & Face Unlock
-- **Lock Screen Music Widget**: Displays an interactive music player directly beneath the macOS lock screen clock whenever audio is playing:
-  - **3 Display Modes**: Rotating **Vinyl Turntable**, **High-Res Artwork**, or **Live Synced Lyrics**.
-  - **Full Playback Controls**: Previous, Play/Pause with glowing button, and Next.
-  - **Interactive Mode Switching**: Click anywhere on the lock screen widget to cycle between turntable, artwork, and lyrics.
-  - **Desktop Preview**: Test and adjust your lock screen look anytime with the in-app preview toggle in Settings.
+### 🔒 Unified macOS Lock Screen Player & Face Unlock
+- **True macOS Lock Screen Fidelity**: Seamlessly merges the native macOS lock screen with Verse's album artwork and lyrics. In `.cinematicClock` mode, the native macOS clock, date, system widgets, user avatar, Touch ID, and password field remain 100% visible and interactive with zero visual interference or duplication.
+- **Centered Notch Alignment**: The now-playing track title and album are centered cleanly directly beneath the MacBook camera housing, clearing top-right status and menu items.
+- **Native Wallpaper Composition**: Automatically renders high-contrast, Retina 2x cinematic artwork into the native desktop/lock screen wallpaper upon locking, and seamlessly restores your original desktop wallpaper when unlocked.
+- **Compact Card with Subtle Synced Lyrics**:
+  - **3-Line Subtle Synced Lyrics**: Features smooth active-line scaling, soft accent glow, and automatic line-by-line scrolling.
+  - **Interactive Seek Bar & Scrubber**: Displays a live playback progress bar with elapsed and remaining timestamps alongside full playback controls (Previous, Play/Pause, Next).
+  - **Dynamic Theme Cycling**: Click to switch between Subtle Lyrics, Stars Constellation, Celestial Horizon, Vinyl Turntable, and Full Album Artwork.
+- **Sweeping Celestial Light Beam**: Atmospheric starlight beam sweeps dynamically across the lock screen with authentic Gaussian bloom and `.plusLighter` blend mode.
+- **Desktop Preview**: Test and customize your lock screen look anytime from within macOS using the in-app preview toggle in Settings, complete with a dedicated preview digital clock.
 - **Face Unlock (Beta)**:
   - Uses the built-in FaceTime HD camera and Apple Vision framework (`VNDetectFaceRectanglesRequest`) to detect the user's face at the lock screen.
   - Automatically unlocks your Mac using locally encrypted Keychain credentials.
@@ -129,26 +134,31 @@ Every theme in Verse is designed with its own unique layout, motion identity, gr
 
 ### ⚡ Audio-Reactive Beat Glow
 Turn your entire display into an ambient music visualizer:
-- **Live System Audio Analysis**: Powered by Apple's `ScreenCaptureKit` (`AudioReactor`), Verse analyzes output audio in real time to detect low-end bass kicks and energy peaks without using your microphone.
-- **5 Glow Styles**:
-  - **Border Glow**: Sleek perimeter stroke pulsing to the rhythm.
+- **Live System Audio Analysis**: Powered by Apple's `ScreenCaptureKit` (`AudioReactor`), Verse analyzes output audio in real time without using your microphone.
+- **Punchy Bass & Transient Tracking**: Glow pulse and intensity directly couple to low-end bass kicks, 808s, and transient drops (`pow(smp.low * 1.3, 1.4)`), expanding perimeter light bloom dynamically.
+- **Dynamic Breathing Floor**: Ambient glow softly breathes during gentle passages and flares up instantly during energetic drops.
+- **Intelligent Groove Synthesis Fallback**: When audio loopback capture is uncalibrated or quiet, Verse automatically synthesizes musical rhythm matching song position and tempo cadence, ensuring the glow never flatlines.
+- **6 Glow Styles**:
+  - **Border Glow**: Sleek borderless perimeter light bloom hugging display bezels.
+  - **Needle Wave**: Rhythmic acoustic impulse needles along screen edges.
   - **Ripple**: Concentric shockwaves propagating inward from the screen borders.
   - **Spectrum**: Equalizer bars dancing along display edges.
   - **Corner Flares**: Explosive light bursts from the four corners on heavy bass drops.
   - **Aurora**: Flowing northern-lights ambient curtains.
 - **4 Beat Sync Modes**: **Live Audio** (DSP bass beat detection), **Tempo (BPM)**, **Lyric Lines**, or **Breathing (Smooth)**.
-- **Fine-Tuned Customization**: Adjust intensity, border width, audio sensitivity, and color mode (Album Palette, Rainbow, or custom accents).
+- **Fine-Tuned Customization**: Adjust intensity, border width, audio sensitivity, and color mode (Album Palette, Warm Gold, Moonlight, Cyberpunk Neon, Rainbow, or custom accents).
 
 ---
 
 ### 🎨 Atmospheric Album Art Backgrounds
-Add rich visual depth behind lyrics and inside the Island with 6 selectable effects:
-- **Aura**: Orbiting, saturated color blur with fluid radial gradients.
-- **Soft Blur**: Heavy 60px atmospheric blur.
+Add rich visual depth behind lyrics and inside the Island with 7 selectable effects:
+- **Cinematic**: Photographic silver-gelatin monochrome contrast with slow Ken Burns drift, soft perimeter vignette, and an authentic sweeping celestial light beam cutting through atmospheric haze.
+- **Aura**: Multi-layered ambient chromatic bloom with fluid orbiting color orbs and radial gradients.
+- **Soft Blur**: Heavy 60px atmospheric blur with gentle scrim.
 - **Full Art**: Crisp artwork with subtle gradient vignette.
 - **Ken Burns**: Slow, cinematic panning and zoom camera motion.
-- **Duotone**: High-contrast black-and-white tinted with the album's primary accent.
-- **Split**: Elegant half-and-half gradient fade across the canvas.
+- **Duotone**: Saturated dual-tone monochrome wash matching the album's primary accent color.
+- **Split**: Elegant modern asymmetrical layout with lateral gradient fade across the canvas.
 - Features dedicated toggles for the Lyrics window and Island, plus an adjustable dimming slider.
 
 ---
@@ -269,7 +279,7 @@ Builds, signs, upgrades your local `/Applications/Verse.app`, packages `Verse.zi
 2. **Production Compilation**: Builds release binary (`swift build -c release`) and codesigns `Verse.app`.
 3. **Archive Generation**: Packages `Verse.zip` using Apple `/usr/bin/ditto` (preserving file modes, symlinks, and code signature hashes).
 4. **Local In-Place Upgrade**: If `/Applications/Verse.app` exists on your Mac, it gracefully terminates the old process, replaces the app bundle, strips quarantine attributes, and relaunches the new version.
-5. **Git Version Tagging**: Commits version changes, creates an annotated git tag (e.g. `v2.1`), and pushes both `main` and the tag to GitHub.
+5. **Git Version Tagging & Changelog**: Commits version changes alongside `CHANGELOG.md`, creates an annotated git tag (e.g. `v2.3.1`), and pushes both `main` and the tag to GitHub.
 6. **Release Publishing**:
    - If GitHub CLI (`gh`) is installed: Publishes the GitHub release and attaches `Verse.zip` immediately.
    - If `gh` is not installed: Pushing the tag automatically triggers **Method 2 (GitHub Actions)** in the cloud.
@@ -333,11 +343,11 @@ To sync Edge Glow with live music output, Verse uses Apple's `ScreenCaptureKit` 
 
 Preferences are organized into a modern macOS `NavigationSplitView` with 10 dedicated sections:
 1. **General**: Display mode picker, launch at login toggle, edge glow toggle, desktop vinyl widget styles, and quick tools.
-2. **Lyric Themes**: Visual grid gallery of all 28 themes with live interactive preview tiles, typography settings, and global latency delay.
-3. **Album Art**: Background album art settings with 6 visual effects (Aura, Soft blur, Full art, Ken Burns, Duotone, Split), dimming slider, and separate toggles.
-4. **Beat Glow**: Glow styles (Border, Ripple, Spectrum, Corner flares, Aurora), beat sync modes, color scheme, intensity, width, audio sensitivity, and beat tester.
+2. **Lyric Themes**: Visual grid gallery of 40+ themes with live interactive preview tiles, typography settings, and global latency delay.
+3. **Album Art**: Background album art settings with 7 visual effects (Cinematic with sweeping celestial light beam, Aura, Soft blur, Full art, Ken Burns, Duotone, Split), dimming slider, and separate toggles.
+4. **Beat Glow**: Glow styles (Border, Needle wave, Ripple, Spectrum, Corner flares, Aurora), punchy bass-coupled audio reactivity, dynamic breathing floor, beat sync modes, color scheme, intensity, width, audio sensitivity, and beat tester.
 5. **Island**: Shape selector (Classic Notch vs Floating Pill), hover expansion toggle, and Open-Meteo weather city configuration (°C / °F).
-6. **Lock Screen**: Show album player on lock screen, style picker (Turntable, Artwork, Lyrics), desktop preview toggle, and Face Unlock (Beta).
+6. **Lock Screen**: Unified macOS lock screen player settings, style picker (Turntable, Artwork, Lyrics), desktop preview toggle with dedicated digital clock, compact card with subtle synced lyrics & scrubber, and Face Unlock (Beta).
 7. **Wallpapers**: Curated fine art wallpaper gallery with auto-cycle timer (Hourly, Daily, on track change).
 8. **Typing Buddy**: Michael the Typing Buddy with real-time WPM speedometer, keystroke counter, and 4 mechanical soundpacks.
 9. **Diary**: Personal scrobbling metrics (today, past week, all time) and top artists/songs charts.
@@ -356,12 +366,12 @@ Sources/Verse/
 ├── NowPlaying.swift     # Spotify & Apple Music AppleScript polling engine
 ├── Lyrics.swift         # LRCLIB API client, LRC parser & sync store
 ├── LyricsChrome.swift   # Hover-activated floating control bars for lyrics
-├── Themes.swift         # 28 typography lyric themes & theme rendering container
-├── Art.swift            # Atmospheric background album art effects (Aura, Ken Burns, etc.)
+├── Themes.swift         # 40+ typography lyric themes & theme rendering container
+├── Art.swift            # Atmospheric album art effects (Cinematic beam, Aura, etc.)
 ├── Island.swift         # Dynamic Island (Notch & Floating), seeker & media controls
 ├── Glow.swift           # ScreenCaptureKit live audio reactor & edge glow renderer
 ├── Record.swift         # Vinyl record desktop widget (Turntable, Sleeve, Aura)
-├── LockScreen.swift     # macOS Lock Screen player & live preview controller
+├── LockScreen.swift     # Unified macOS Lock Screen player, wallpaper composer & preview
 ├── FaceUnlock.swift     # FaceTime HD camera & Vision framework face unlock manager
 ├── Wallpapers.swift     # Fine art masterpiece wallpaper gallery & scheduler
 ├── TypingBuddy.swift    # Michael typing speed (WPM) monitor & mechanical sound engine
