@@ -58,15 +58,14 @@ struct StarField: View {
                     let r: CGFloat
                     let starColor: Color
                     if tier == 0 {
-                        // Rare brighter star with subtle cross flare
+                        // Rare brighter star with soft radial glow bloom (No crosshair lines that resemble pointer reticles)
                         r = 2.4
                         starColor = (i % 3 == 0 ? tint : Color.white)
                         let center = CGPoint(x: a * size.width, y: b * size.height)
-                        let spike = r * 2.8 * CGFloat(tw)
-                        var hPath = Path(); hPath.move(to: CGPoint(x: center.x - spike, y: center.y)); hPath.addLine(to: CGPoint(x: center.x + spike, y: center.y))
-                        var vPath = Path(); vPath.move(to: CGPoint(x: center.x, y: center.y - spike)); vPath.addLine(to: CGPoint(x: center.x, y: center.y + spike))
-                        c.stroke(hPath, with: .color(starColor.opacity(0.4 * tw)), lineWidth: 0.8)
-                        c.stroke(vPath, with: .color(starColor.opacity(0.4 * tw)), lineWidth: 0.8)
+                        let glowR = r * 3.5 * CGFloat(tw)
+                        c.fill(Path(ellipseIn: CGRect(x: center.x - glowR, y: center.y - glowR, width: glowR * 2, height: glowR * 2)),
+                               with: .radialGradient(Gradient(colors: [starColor.opacity(0.35 * tw), .clear]),
+                                                     center: center, startRadius: 0, endRadius: glowR))
                     } else if tier < 4 {
                         r = 1.6
                         starColor = (i % 4 == 0 ? secondary : Color.white)
@@ -1905,6 +1904,7 @@ struct Constellation: View, Equatable {
 
     private func wordsOf(_ t: String) -> [String] {
         t.split(separator: " ").map(String.init)
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).isEmpty }
     }
 
     private func jit(_ a: Int, _ b: Int) -> Double {
@@ -1987,14 +1987,15 @@ struct Constellation: View, Equatable {
                     let baseY: CGFloat
                     switch tier {
                     case 0:
-                        let wave = sin(u * .pi * 2.0) * 0.05
-                        baseY = sz.height * (0.44 + CGFloat(wave) + 0.10 * CGFloat(jy))
+                        let wave = sin(u * .pi * 2.0) * 0.04
+                        baseY = sz.height * (0.48 + CGFloat(wave) + 0.06 * CGFloat(jy))
                     case 1:
-                        baseY = sz.height * (0.32 + 0.09 * CGFloat(jy))
+                        baseY = sz.height * (0.43 + 0.06 * CGFloat(jy))
                     default:
-                        baseY = sz.height * (0.56 + 0.09 * CGFloat(jy))
+                        baseY = sz.height * (0.55 + 0.06 * CGFloat(jy))
                     }
-                    return CGPoint(x: baseX, y: baseY)
+                    let clampedY = min(sz.height * 0.68, max(sz.height * 0.42, baseY))
+                    return CGPoint(x: baseX, y: clampedY)
                 }
 
                 var stars: [StarNode] = []

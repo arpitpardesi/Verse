@@ -585,6 +585,7 @@ final class LockScreenController: ObservableObject {
         lockLog("handleScreenLocked() entered. Current isLocked=\(isLocked)")
         guard !isLocked else { return }
         isLocked = true
+        AppDelegate.shared?.hideDesktopPanelsForLock()
         applyLockScreenWallpaper()
         AudioReactor.shared.start()
         NSCursor.hide()
@@ -599,6 +600,7 @@ final class LockScreenController: ObservableObject {
         restoreOriginalWallpaper()
         NSCursor.unhide()
         stopLockReorderTimer()
+        AppDelegate.shared?.restoreDesktopPanelsAfterUnlock()
         if !isPreviewing {
             lockPanel?.orderOut(nil)
         }
@@ -1343,7 +1345,7 @@ struct StarLyricsConstellationView: View {
                     }
 
                     // Traveling Celestial Star Reticle (Target Ring)
-                    if let activeNode = activeNode {
+                    if let activeNode = activeNode, !activeWord.isEmpty {
                         CrosshairReticleView(accent: accent, t: t, palette: pal)
                             .position(activeNode.pt)
                             .animation(.spring(response: 0.36, dampingFraction: 0.82), value: activeWordKey)
@@ -1382,9 +1384,13 @@ struct StarLyricsConstellationView: View {
             return result
         }
 
-        // Previous line nodes (up to 4 words)
+        func isValidWord(_ s: String) -> Bool {
+            !s.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).isEmpty
+        }
+
+        // Previous line nodes (up to 4 valid words)
         if index > 0 && index - 1 < lines.count {
-            let prevWords = lines[index - 1].text.split(separator: " ").map(String.init)
+            let prevWords = lines[index - 1].text.split(separator: " ").map(String.init).filter(isValidWord)
             let takeCount = min(4, prevWords.count)
             let startIdx = max(0, prevWords.count - takeCount)
             if takeCount > 0 && startIdx < prevWords.count {
@@ -1404,9 +1410,11 @@ struct StarLyricsConstellationView: View {
             }
         }
 
-        // Current line nodes (all words)
-        for (k, w) in curWords.enumerated() {
-            let pt = nodePosition(absoluteLine: index, wordIdx: k, totalWords: curWords.count, word: w, in: sz)
+        // Current line nodes (all valid words)
+        let filteredCurWords = curWords.filter(isValidWord)
+        let effectiveCurWords = filteredCurWords.isEmpty ? curWords : filteredCurWords
+        for (k, w) in effectiveCurWords.enumerated() {
+            let pt = nodePosition(absoluteLine: index, wordIdx: k, totalWords: effectiveCurWords.count, word: w, in: sz)
             let seed = Self.deterministicSeed(index, k, w)
             result.append(ConstellationWordNode(
                 id: index * 1000 + k,
@@ -1414,13 +1422,13 @@ struct StarLyricsConstellationView: View {
                 pt: pt,
                 isCurrent: (k == activeWordIdx),
                 isPast: (k < activeWordIdx),
-                hasDiamondStar: (seed % 4 == 0)
+                hasDiamondStar: (seed % 4 == 0) && isValidWord(w)
             ))
         }
 
-        // Next line nodes (up to 4 words)
+        // Next line nodes (up to 4 valid words)
         if index + 1 < lines.count {
-            let nextWords = lines[index + 1].text.split(separator: " ").map(String.init)
+            let nextWords = lines[index + 1].text.split(separator: " ").map(String.init).filter(isValidWord)
             let takeCount = min(4, nextWords.count)
             if takeCount > 0 {
                 for k in 0..<takeCount {
@@ -1433,7 +1441,7 @@ struct StarLyricsConstellationView: View {
                         pt: pt,
                         isCurrent: false,
                         isPast: false,
-                        hasDiamondStar: (seed % 5 == 0)
+                        hasDiamondStar: (seed % 5 == 0) && isValidWord(w)
                     ))
                 }
             }
@@ -1459,15 +1467,16 @@ struct StarLyricsConstellationView: View {
         let clockPad: CGFloat = hasClock ? 0.05 : 0.0
         switch lineTier {
         case 0:
-            let wave = sin(u * .pi * 2.0) * 0.05
-            baseY = sz.height * (0.44 + clockPad + CGFloat(wave) + 0.08 * CGFloat(jy))
+            let wave = sin(u * .pi * 2.0) * 0.04
+            baseY = sz.height * (0.48 + clockPad * 0.6 + CGFloat(wave) + 0.06 * CGFloat(jy))
         case 1:
-            baseY = sz.height * (0.34 + clockPad + 0.08 * CGFloat(jy))
+            baseY = sz.height * (0.43 + clockPad * 0.6 + 0.06 * CGFloat(jy))
         default:
-            baseY = sz.height * (0.54 + clockPad * 0.5 + 0.08 * CGFloat(jy))
+            baseY = sz.height * (0.55 + clockPad * 0.4 + 0.06 * CGFloat(jy))
         }
 
-        return CGPoint(x: baseX, y: baseY)
+        let clampedY = min(sz.height * 0.68, max(sz.height * 0.42, baseY))
+        return CGPoint(x: baseX, y: clampedY)
     }
 
     private func drawConstellationLines(c: GraphicsContext, nodes: [ConstellationWordNode], activeWordIdx: Int, accent: Color, size: CGSize, t: Double, pal: AdaptiveLyricsPalette) {

@@ -23,6 +23,7 @@ struct RootView: View {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    static weak var shared: AppDelegate?
     var panel: NSPanel!
     var glowPanel: NSPanel?
     var recordPanel: NSPanel?
@@ -32,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var bag = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        Self.shared = self
         NSApp.setActivationPolicy(.accessory)
         if let icon = Bundle.main.path(forResource: "AppIcon", ofType: "icns").flatMap({ NSImage(contentsOfFile: $0) }) ??
                       NSImage(contentsOfFile: "Resources/AppIcon.icns") ??
@@ -86,6 +88,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host.sizingOptions = []
         p.contentView = host
         return p
+    }
+
+    func hideDesktopPanelsForLock() {
+        panel?.orderOut(nil)
+        glowPanel?.orderOut(nil)
+        recordPanel?.orderOut(nil)
+    }
+
+    func restoreDesktopPanelsAfterUnlock() {
+        layout()
     }
 
     /// UserDefaults changes can arrive in the middle of a SwiftUI update; re-layout on the next turn instead.
