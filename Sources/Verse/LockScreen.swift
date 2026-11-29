@@ -1052,37 +1052,32 @@ struct LockScreenClockHeaderView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack(alignment: .top) {
-                // Center: Native-style Lock Screen Date & Clock (Matching reference video)
-                VStack(spacing: 0) {
-                    Text(dateString)
-                        .font(.system(size: 19, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.92))
-                        .shadow(color: Color.black.opacity(0.65), radius: 8, x: 0, y: 2)
+            VStack(spacing: 4) {
+                Text(dateString)
+                    .font(.system(size: 19, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.92))
+                    .shadow(color: Color.black.opacity(0.65), radius: 8, x: 0, y: 2)
 
-                    Text(timeString)
-                        .font(.system(size: 84, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.white)
-                        .shadow(color: Color.black.opacity(0.70), radius: 12, x: 0, y: 3)
-                }
+                Text(timeString)
+                    .font(.system(size: 84, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.white)
+                    .shadow(color: Color.black.opacity(0.70), radius: 12, x: 0, y: 3)
 
-                // Top Right: Album & Artist subtitle tracked elegantly
-                HStack {
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 3) {
-                        Text(album?.uppercased() ?? "NOW PLAYING")
+                if let alb = album, !alb.isEmpty {
+                    VStack(spacing: 2) {
+                        Text(alb.uppercased())
                             .font(.system(size: 11, weight: .bold, design: .serif))
-                            .tracking(4)
-                            .foregroundStyle(Color.white.opacity(0.85))
+                            .tracking(6)
+                            .foregroundStyle(Color.white.opacity(0.88))
                         if let artist, !artist.isEmpty {
                             Text(artist.uppercased())
                                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                                .tracking(2)
+                                .tracking(3)
                                 .foregroundStyle(Color.white.opacity(0.65))
                         }
                     }
                     .shadow(color: Color.black.opacity(0.90), radius: 6, x: 0, y: 2)
-                    .padding(.trailing, 48)
+                    .padding(.top, 4)
                 }
             }
             .padding(.top, topPad)
@@ -1215,23 +1210,19 @@ struct LockScreenFullScreenView: View {
                     )
                 } else {
                     VStack {
-                        HStack {
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 3) {
-                                Text(np.track?.album.uppercased() ?? "NOW PLAYING")
-                                    .font(.system(size: 11, weight: .bold, design: .serif))
-                                    .tracking(4)
-                                    .foregroundStyle(Color.white.opacity(0.85))
-                                if let artist = np.track?.artist, !artist.isEmpty {
-                                    Text(artist.uppercased())
-                                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                                        .tracking(2)
-                                        .foregroundStyle(Color.white.opacity(0.65))
-                                }
+                        VStack(spacing: 3) {
+                            Text(np.track?.album.uppercased() ?? "NOW PLAYING")
+                                .font(.system(size: 11, weight: .bold, design: .serif))
+                                .tracking(6)
+                                .foregroundStyle(Color.white.opacity(0.90))
+                            if let artist = np.track?.artist, !artist.isEmpty {
+                                Text(artist.uppercased())
+                                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                    .tracking(3)
+                                    .foregroundStyle(Color.white.opacity(0.65))
                             }
-                            .shadow(color: Color.black.opacity(0.90), radius: 6, x: 0, y: 2)
-                            .padding(.trailing, 48)
                         }
+                        .shadow(color: Color.black.opacity(0.95), radius: 6, x: 0, y: 2)
                         .padding(.top, topPad)
 
                         Spacer()
