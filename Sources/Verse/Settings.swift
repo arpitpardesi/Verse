@@ -390,6 +390,13 @@ struct LockScreenTab: View {
                     .onChange(of: lockScreenBackground) { _, val in
                         if let bg = LockScreenController.LockScreenBackgroundMode(rawValue: val) {
                             lock.backgroundMode = bg
+                            if lock.isLocked {
+                                if bg == .cinematicClock {
+                                    lock.applyLockScreenWallpaper()
+                                } else {
+                                    lock.restoreOriginalWallpaper()
+                                }
+                            }
                         }
                     }
 

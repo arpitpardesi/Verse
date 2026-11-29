@@ -445,6 +445,16 @@ final class LockScreenController: ObservableObject {
             }
             .store(in: &bag)
 
+        NowPlaying.shared.$artwork
+            .receive(on: RunLoop.main)
+            .sink { [weak self] art in
+                guard let self, art != nil else { return }
+                if self.isLocked {
+                    self.applyLockScreenWallpaper()
+                }
+            }
+            .store(in: &bag)
+
         NowPlaying.shared.$isPlaying
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
@@ -460,8 +470,18 @@ final class LockScreenController: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                if self.isLocked {
-                    self.applyLockScreenWallpaper()
+                if let effStr = UserDefaults.standard.string(forKey: "artEffect"),
+                   let eff = ArtEffect(rawValue: effStr),
+                   eff != self.artEffect {
+                    self.artEffect = eff
+                    if self.isLocked {
+                        self.applyLockScreenWallpaper()
+                    }
+                }
+                if let bgStr = UserDefaults.standard.string(forKey: "lockScreenBackground"),
+                   let bg = LockScreenBackgroundMode(rawValue: bgStr),
+                   bg != self.backgroundMode {
+                    self.backgroundMode = bg
                 }
                 self.updatePanelVisibility()
             }
@@ -739,6 +759,13 @@ final class LockScreenController: ObservableObject {
                 backgroundMode = next
             }
             UserDefaults.standard.set(next.rawValue, forKey: "lockScreenBackground")
+            if isLocked {
+                if next == .cinematicClock {
+                    applyLockScreenWallpaper()
+                } else {
+                    restoreOriginalWallpaper()
+                }
+            }
         }
     }
 
@@ -772,18 +799,22 @@ final class LockScreenController: ObservableObject {
             }
         }
 
-        guard let art = NowPlaying.shared.artwork else { return }
+        guard let art = NowPlaying.shared.artwork ?? (isPreviewing ? placeholderArt(NowPlaying.shared.colors) : nil) else { return }
 
         isRenderingWallpaper = true
         let sf = screen.frame
 
+        let currentEffect = artEffect.rawValue
         let composition = LockScreenCinematicWallpaperView(
             artwork: art,
             size: sf.size,
-            colors: NowPlaying.shared.colors
+            colors: NowPlaying.shared.colors,
+            effect: currentEffect
         )
+        .frame(width: sf.width, height: sf.height)
 
         let renderer = ImageRenderer(content: composition)
+        renderer.proposedSize = .init(sf.size)
         renderer.scale = 2.0 // Render at Retina 2x fidelity
 
         guard let renderedImage = renderer.nsImage else {
@@ -793,7 +824,7 @@ final class LockScreenController: ObservableObject {
 
         let dir = supportDir().appendingPathComponent("VerseLockWallpapers")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let trackKey = abs("\((NowPlaying.shared.track?.title ?? ""))_\((NowPlaying.shared.track?.artist ?? ""))".hashValue)
+        let trackKey = abs("\((NowPlaying.shared.track?.title ?? "preview"))_\((NowPlaying.shared.track?.artist ?? "verse"))_\(currentEffect)".hashValue)
         let fileURL = dir.appendingPathComponent("lock_art_\(trackKey).png")
 
         if let tiff = renderedImage.tiffRepresentation,
@@ -924,39 +955,28 @@ struct LockScreenCinematicWallpaperView: View {
     let artwork: NSImage
     let size: CGSize
     let colors: [Color]
+    let effect: String
 
     var body: some View {
         ZStack {
             Color.black
 
-            // 1. Crystal-clear photographic album artwork with video-matched high contrast monochrome
-            Image(nsImage: artwork)
-                .resizable()
-                .scaledToFill()
-                .frame(width: size.width, height: size.height)
-                .grayscale(0.85)
-                .contrast(1.22)
-                .brightness(-0.02)
-                .clipped()
-
-            // 2. Soft perimeter vignette gently shading the outer bezels
-            RadialGradient(
-                stops: [
-                    .init(color: .clear, location: 0.55),
-                    .init(color: Color.black.opacity(0.30), location: 0.82),
-                    .init(color: Color.black.opacity(0.68), location: 1.0)
-                ],
-                center: .center,
-                startRadius: size.width * 0.35,
-                endRadius: max(size.width, size.height) * 0.75
+            // 1. Render the selected ArtEffect (Cinematic, Aura, Blur, Full, Duotone, Split, Ken Burns)
+            ArtBackground(
+                art: artwork,
+                colors: colors,
+                effect: effect,
+                dim: 0.16,
+                animated: false
             )
+            .frame(width: size.width, height: size.height)
 
-            // 3. Top subtle scrim: protects native macOS clock and date legibility
+            // 2. Top subtle scrim: protects native macOS clock and date legibility
             VStack {
                 LinearGradient(
                     stops: [
-                        .init(color: Color.black.opacity(0.40), location: 0.0),
-                        .init(color: Color.black.opacity(0.18), location: 0.50),
+                        .init(color: Color.black.opacity(0.38), location: 0.0),
+                        .init(color: Color.black.opacity(0.14), location: 0.60),
                         .init(color: .clear, location: 1.0)
                     ],
                     startPoint: .top,
@@ -966,14 +986,14 @@ struct LockScreenCinematicWallpaperView: View {
                 Spacer()
             }
 
-            // 4. Bottom subtle scrim: protects user avatar and Touch ID / password prompt legibility
+            // 3. Bottom subtle scrim: protects user avatar and Touch ID / password prompt legibility
             VStack {
                 Spacer()
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0.0),
-                        .init(color: Color.black.opacity(0.20), location: 0.40),
-                        .init(color: Color.black.opacity(0.55), location: 1.0)
+                        .init(color: Color.black.opacity(0.18), location: 0.40),
+                        .init(color: Color.black.opacity(0.48), location: 1.0)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -1657,7 +1677,8 @@ struct LockScreenBackgroundView: View {
                 Color.black
 
                 // 1. Fullscreen Album Artwork with selected ArtEffect (Cinematic, Aura, Blur, Ken Burns, etc.)
-                if let art = artwork {
+                let artToDraw = artwork ?? (lock.isPreviewing ? placeholderArt(NowPlaying.shared.colors) : nil)
+                if let art = artToDraw {
                     ArtBackground(
                         art: art,
                         colors: NowPlaying.shared.colors,
@@ -1754,8 +1775,12 @@ struct LockScreenControlsBar: View {
                                 lock.backgroundMode = bg
                             }
                             UserDefaults.standard.set(bg.rawValue, forKey: "lockScreenBackground")
-                            if lock.isLocked && bg == .cinematicClock {
-                                lock.applyLockScreenWallpaper()
+                            if lock.isLocked {
+                                if bg == .cinematicClock {
+                                    lock.applyLockScreenWallpaper()
+                                } else {
+                                    lock.restoreOriginalWallpaper()
+                                }
                             }
                         } label: {
                             Label(bg.title, systemImage: bg.icon)

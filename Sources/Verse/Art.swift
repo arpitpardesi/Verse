@@ -54,24 +54,46 @@ struct ArtBackground: View {
         switch effect {
         case "cinematic":
             // Crisp, photographic high-contrast monochrome artwork matching the video exactly
-            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated)) { ctx in
-                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-                let driftX = sin(t * 0.12) * size.width * 0.012
-                let driftY = cos(t * 0.10) * size.height * 0.010
-                let pulse = 1.0 + 0.018 * sin(t * 0.25)
+            if animated {
+                TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval)) { ctx in
+                    let t = ctx.date.timeIntervalSinceReferenceDate
+                    let driftX = sin(t * 0.12) * size.width * 0.012
+                    let driftY = cos(t * 0.10) * size.height * 0.010
+                    let pulse = 1.0 + 0.018 * sin(t * 0.25)
 
+                    ZStack {
+                        Color.black
+
+                        // 1. Crystal-clear, razor-sharp photographic album artwork (Zero blur, high definition)
+                        fill(art, size)
+                            .grayscale(0.85)
+                            .contrast(1.22)
+                            .brightness(-0.02)
+                            .scaleEffect(pulse)
+                            .offset(x: driftX, y: driftY)
+
+                        // 2. Soft, clean perimeter vignette (only gently shades the far outer bezel)
+                        RadialGradient(
+                            stops: [
+                                .init(color: .clear, location: 0.55),
+                                .init(color: Color.black.opacity(0.30), location: 0.82),
+                                .init(color: Color.black.opacity(0.68), location: 1.0)
+                            ],
+                            center: .center,
+                            startRadius: size.width * 0.35,
+                            endRadius: max(size.width, size.height) * 0.75
+                        )
+                    }
+                }
+            } else {
                 ZStack {
                     Color.black
 
-                    // 1. Crystal-clear, razor-sharp photographic album artwork (Zero blur, high definition)
                     fill(art, size)
                         .grayscale(0.85)
                         .contrast(1.22)
                         .brightness(-0.02)
-                        .scaleEffect(pulse)
-                        .offset(x: driftX, y: driftY)
 
-                    // 2. Soft, clean perimeter vignette (only gently shades the far outer bezel)
                     RadialGradient(
                         stops: [
                             .init(color: .clear, location: 0.55),
@@ -127,16 +149,31 @@ struct ArtBackground: View {
             }
 
         case "kenburns":
-            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated)) { ctx in
-                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-                let scale = 1.08 + 0.06 * CGFloat(sin(t / 8.0))
-                let offsetX = CGFloat(sin(t / 11.0)) * size.width * 0.035
-                let offsetY = CGFloat(cos(t / 9.0)) * size.height * 0.035
+            if animated {
+                TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval)) { ctx in
+                    let t = ctx.date.timeIntervalSinceReferenceDate
+                    let scale = 1.08 + 0.06 * CGFloat(sin(t / 8.0))
+                    let offsetX = CGFloat(sin(t / 11.0)) * size.width * 0.035
+                    let offsetY = CGFloat(cos(t / 9.0)) * size.height * 0.035
+                    ZStack {
+                        Color.black
+                        fill(art, size)
+                            .scaleEffect(scale)
+                            .offset(x: offsetX, y: offsetY)
+                            .contrast(1.12)
+                        RadialGradient(
+                            colors: [Color.clear, Color.black.opacity(dim * 0.8), Color.black.opacity(min(1.0, dim * 1.5))],
+                            center: .center,
+                            startRadius: size.width * 0.3,
+                            endRadius: max(size.width, size.height) * 0.72
+                        )
+                    }
+                }
+            } else {
                 ZStack {
                     Color.black
                     fill(art, size)
-                        .scaleEffect(scale)
-                        .offset(x: offsetX, y: offsetY)
+                        .scaleEffect(1.08)
                         .contrast(1.12)
                     RadialGradient(
                         colors: [Color.clear, Color.black.opacity(dim * 0.8), Color.black.opacity(min(1.0, dim * 1.5))],
@@ -148,38 +185,69 @@ struct ArtBackground: View {
             }
 
         default: // aura
-            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated)) { ctx in
-                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-                let driftX = sin(t * 0.2) * size.width * 0.03
-                let driftY = cos(t * 0.25) * size.height * 0.03
-                let pulse = 1.0 + 0.04 * sin(t * 0.5)
+            if animated {
+                TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval)) { ctx in
+                    let t = ctx.date.timeIntervalSinceReferenceDate
+                    let driftX = sin(t * 0.2) * size.width * 0.03
+                    let driftY = cos(t * 0.25) * size.height * 0.03
+                    let pulse = 1.0 + 0.04 * sin(t * 0.5)
 
+                    ZStack {
+                        Color.black
+
+                        // Diffuse saturated color bloom behind art
+                        fill(art, size)
+                            .blur(radius: 65)
+                            .saturation(1.6)
+                            .scaleEffect(1.25 * pulse)
+                            .offset(x: driftX, y: driftY)
+                            .opacity(0.85)
+
+                        // Crisp foreground art with soft edge vignette
+                        fill(art, size)
+                            .scaleEffect(1.04)
+                            .contrast(1.1)
+
+                        // Ambient color wash
+                        RadialGradient(
+                            colors: [accent.opacity(0.35), .clear],
+                            center: UnitPoint(x: 0.5 + 0.1 * sin(t * 0.3), y: 0.5 + 0.1 * cos(t * 0.4)),
+                            startRadius: 40,
+                            endRadius: size.width * 0.65
+                        )
+                        .blendMode(.plusLighter)
+
+                        // Vignette
+                        RadialGradient(
+                            colors: [Color.clear, Color.black.opacity(dim * 0.8), Color.black.opacity(min(1.0, dim * 1.6))],
+                            center: .center,
+                            startRadius: size.width * 0.25,
+                            endRadius: max(size.width, size.height) * 0.68
+                        )
+                    }
+                }
+            } else {
                 ZStack {
                     Color.black
 
-                    // Diffuse saturated color bloom behind art
                     fill(art, size)
                         .blur(radius: 65)
                         .saturation(1.6)
-                        .scaleEffect(1.25 * pulse)
-                        .offset(x: driftX, y: driftY)
+                        .scaleEffect(1.25)
                         .opacity(0.85)
 
-                    // Crisp foreground art with soft edge vignette
                     fill(art, size)
                         .scaleEffect(1.04)
                         .contrast(1.1)
 
-                    // Ambient color wash
                     RadialGradient(
                         colors: [accent.opacity(0.35), .clear],
-                        center: UnitPoint(x: 0.5 + 0.1 * sin(t * 0.3), y: 0.5 + 0.1 * cos(t * 0.4)),
+                        center: UnitPoint(x: 0.5, y: 0.5),
                         startRadius: 40,
                         endRadius: size.width * 0.65
                     )
                     .blendMode(.plusLighter)
 
-                    // Vignette
                     RadialGradient(
                         colors: [Color.clear, Color.black.opacity(dim * 0.8), Color.black.opacity(min(1.0, dim * 1.6))],
                         center: .center,
