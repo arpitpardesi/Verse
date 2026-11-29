@@ -777,6 +777,20 @@ final class LockScreenController: ObservableObject {
         }
     }
 
+    func setBackgroundMode(_ mode: LockScreenBackgroundMode) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+            backgroundMode = mode
+        }
+        UserDefaults.standard.set(mode.rawValue, forKey: "lockScreenBackground")
+        if isLocked {
+            if mode == .cinematicClock {
+                applyLockScreenWallpaper()
+            } else {
+                restoreOriginalWallpaper()
+            }
+        }
+    }
+
     func setArtEffect(_ e: ArtEffect) {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
             artEffect = e
@@ -1114,9 +1128,19 @@ struct LockScreenFullScreenView: View {
 
             ZStack {
                 // 1. Seamless Background Layer:
-                // Both cinematicClock and artwork modes render the live animated ArtBackground at 60 FPS
+                // In cinematicClock mode, when locked, the background is transparent (Color.clear)
+                // because macOS itself displays the cinematic album art as the lockscreen wallpaper!
+                // The native macOS clock, date, avatar, and password field are naturally visible
+                // and merged as one with the artwork!
+                // When previewing on desktop, we render the artwork in the panel so the user can preview it.
                 switch lock.backgroundMode {
-                case .cinematicClock, .artwork:
+                case .cinematicClock:
+                    if lock.isPreviewing {
+                        LockScreenBackgroundView(artwork: np.artwork, tint: tint, t: t)
+                    } else {
+                        Color.clear
+                    }
+                case .artwork:
                     LockScreenBackgroundView(artwork: np.artwork, tint: tint, t: t)
                 case .transparent:
                     Color.clear
@@ -1129,8 +1153,60 @@ struct LockScreenFullScreenView: View {
                     LockScreenEdgeLightView(tint: tint, t: t, smp: smp, animated: np.isPlaying)
                 }
 
-                // 3. Top Header: Clock Header in cinematicClock mode, Album Title in others
-                if lock.backgroundMode == .cinematicClock {
+                // 3. Video-Matching Sweeping Celestial Light Beam (Live 60 FPS animation over actual lockscreen)
+                if lock.backgroundMode == .cinematicClock || lock.artEffect == .cinematic {
+                    Canvas { c, sz in
+                        let beamSway = sin(t * 0.25) * 18.0
+                        let beamShimmer = 0.58 + 0.22 * sin(t * 0.5)
+                        let start = CGPoint(x: sz.width * 0.52 + beamSway, y: sz.height * 0.44 - beamSway * 0.5)
+                        let end = CGPoint(x: sz.width * 0.88 + beamSway * 1.5, y: -sz.height * 0.08)
+                        var beamPath = Path()
+                        beamPath.move(to: start)
+                        beamPath.addLine(to: end)
+
+                        c.drawLayer { l in
+                            l.addFilter(.blur(radius: 22))
+                            l.stroke(
+                                beamPath,
+                                with: .linearGradient(
+                                    Gradient(stops: [
+                                        .init(color: .clear, location: 0.0),
+                                        .init(color: Color.white.opacity(0.35 * beamShimmer), location: 0.30),
+                                        .init(color: Color.white.opacity(0.70 * beamShimmer), location: 0.70),
+                                        .init(color: Color.white.opacity(0.90 * beamShimmer), location: 1.0)
+                                    ]),
+                                    startPoint: start,
+                                    endPoint: end
+                                ),
+                                lineWidth: 28
+                            )
+                        }
+
+                        c.drawLayer { l in
+                            l.addFilter(.blur(radius: 6))
+                            l.stroke(
+                                beamPath,
+                                with: .linearGradient(
+                                    Gradient(stops: [
+                                        .init(color: .clear, location: 0.0),
+                                        .init(color: Color.white.opacity(0.55 * beamShimmer), location: 0.25),
+                                        .init(color: Color.white.opacity(0.95 * beamShimmer), location: 0.75),
+                                        .init(color: Color.white, location: 1.0)
+                                    ]),
+                                    startPoint: start,
+                                    endPoint: end
+                                ),
+                                lineWidth: 10
+                            )
+                        }
+                    }
+                    .blendMode(.plusLighter)
+                    .allowsHitTesting(false)
+                }
+
+                // 4. Top Header: Clock Header ONLY during desktop preview in cinematicClock mode;
+                // on actual lock screen, macOS's native clock is naturally visible!
+                if lock.backgroundMode == .cinematicClock && lock.isPreviewing {
                     LockScreenClockHeaderView(
                         date: ctx.date,
                         album: np.track?.album,
@@ -1139,19 +1215,23 @@ struct LockScreenFullScreenView: View {
                     )
                 } else {
                     VStack {
-                        VStack(spacing: 3) {
-                            Text(np.track?.album.uppercased() ?? "NOW PLAYING")
-                                .font(.system(size: 11, weight: .bold, design: .serif))
-                                .tracking(6)
-                                .foregroundStyle(Color.white.opacity(0.90))
-                            if let artist = np.track?.artist, !artist.isEmpty {
-                                Text(artist.uppercased())
-                                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                                    .tracking(3)
-                                    .foregroundStyle(Color.white.opacity(0.65))
+                        HStack {
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 3) {
+                                Text(np.track?.album.uppercased() ?? "NOW PLAYING")
+                                    .font(.system(size: 11, weight: .bold, design: .serif))
+                                    .tracking(4)
+                                    .foregroundStyle(Color.white.opacity(0.85))
+                                if let artist = np.track?.artist, !artist.isEmpty {
+                                    Text(artist.uppercased())
+                                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                        .tracking(2)
+                                        .foregroundStyle(Color.white.opacity(0.65))
+                                }
                             }
+                            .shadow(color: Color.black.opacity(0.90), radius: 6, x: 0, y: 2)
+                            .padding(.trailing, 48)
                         }
-                        .shadow(color: Color.black.opacity(0.95), radius: 6, x: 0, y: 2)
                         .padding(.top, topPad)
 
                         Spacer()
@@ -1877,17 +1957,7 @@ struct LockScreenControlsBar: View {
                 Section("Background Style") {
                     ForEach(LockScreenController.LockScreenBackgroundMode.allCases) { bg in
                         Button {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-                                lock.backgroundMode = bg
-                            }
-                            UserDefaults.standard.set(bg.rawValue, forKey: "lockScreenBackground")
-                            if lock.isLocked {
-                                if bg == .cinematicClock {
-                                    lock.applyLockScreenWallpaper()
-                                } else {
-                                    lock.restoreOriginalWallpaper()
-                                }
-                            }
+                            lock.setBackgroundMode(bg)
                         } label: {
                             Label(bg.title, systemImage: bg.icon)
                         }
