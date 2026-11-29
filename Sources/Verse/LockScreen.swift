@@ -184,8 +184,9 @@ final class LockScreenController: ObservableObject {
     @Published var edgeLightStyle: LockEdgeStyle = .border
     @Published var edgeLightColor: LockEdgeColor = .artwork
     @Published var edgeLightIntensity: Double = 0.85
-    @Published var backgroundMode: LockScreenBackgroundMode = .artwork
+    @Published var backgroundMode: LockScreenBackgroundMode = .cinematicClock
     @Published var artEffect: ArtEffect = .cinematic
+    @Published var showLockClock: Bool = true
 
     enum LockEdgeStyle: String, CaseIterable, Identifiable {
         case rim = "rim"         // Circulating needle radiant wave
@@ -271,14 +272,16 @@ final class LockScreenController: ObservableObject {
     private var notifyTokens: [Int32] = []
 
     enum LockScreenBackgroundMode: String, CaseIterable, Identifiable {
-        case artwork = "artwork"         // High-contrast monochrome album artwork with cinematic light sweep
-        case transparent = "transparent" // Native Lock Screen integration (clock, avatar, wallpaper visible together!)
-        case dark = "dark"               // OLED blackout
+        case cinematicClock = "cinematicClock" // Cinematic album artwork + native Lock Screen Clock & Date (Single Screen)
+        case artwork = "artwork"               // High-contrast monochrome album artwork backdrop
+        case transparent = "transparent"       // Native Lock Screen integration (clock, avatar, wallpaper visible together!)
+        case dark = "dark"                     // OLED blackout
 
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .artwork: return "Album Artwork (Cinematic)"
+            case .cinematicClock: return "Cinematic Art + Lock Clock"
+            case .artwork: return "Album Artwork (Backdrop)"
             case .transparent: return "Seamless (Desktop Wallpaper)"
             case .dark: return "Deep Black"
             }
@@ -286,6 +289,7 @@ final class LockScreenController: ObservableObject {
 
         var icon: String {
             switch self {
+            case .cinematicClock: return "clock.badge.waveform"
             case .artwork: return "photo.artframe"
             case .transparent: return "macwindow"
             case .dark: return "moon.fill"
@@ -411,10 +415,12 @@ final class LockScreenController: ObservableObject {
         let savedIntensity = UserDefaults.standard.object(forKey: "lockScreenEdgeIntensity") as? Double ?? 0.85
         self.edgeLightIntensity = savedIntensity
 
-        let savedBg = UserDefaults.standard.string(forKey: "lockScreenBackground") ?? "artwork"
-        let chosenBg: LockScreenBackgroundMode = (savedBg == "transparent") ? .artwork : (LockScreenBackgroundMode(rawValue: savedBg) ?? .artwork)
+        let savedBg = UserDefaults.standard.string(forKey: "lockScreenBackground") ?? "cinematicClock"
+        let chosenBg: LockScreenBackgroundMode = LockScreenBackgroundMode(rawValue: savedBg) ?? .cinematicClock
         self.backgroundMode = chosenBg
         UserDefaults.standard.set(chosenBg.rawValue, forKey: "lockScreenBackground")
+
+        self.showLockClock = UserDefaults.standard.object(forKey: "lockScreenShowClock") as? Bool ?? true
 
         let savedArtEffect = UserDefaults.standard.string(forKey: "artEffect") ?? "cinematic"
         self.artEffect = ArtEffect(rawValue: savedArtEffect) ?? .cinematic
@@ -734,6 +740,13 @@ final class LockScreenController: ObservableObject {
         UserDefaults.standard.set(e.rawValue, forKey: "artEffect")
         UserDefaults.standard.set(e.rawValue, forKey: K.artEffect)
     }
+
+    func setShowLockClock(_ show: Bool) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+            showLockClock = show
+        }
+        UserDefaults.standard.set(show, forKey: "lockScreenShowClock")
+    }
 }
 
 // MARK: - Root Lock Screen View
@@ -816,6 +829,46 @@ struct LockScreenEdgeLightView: View {
     }
 }
 
+// MARK: - Native Lock Screen Clock & Date (macOS Sonoma/Sequoia Single-Screen Style)
+
+struct LockScreenNativeClockView: View {
+    let date: Date
+
+    var body: some View {
+        VStack(spacing: 3) {
+            // Authentic Lock Screen Date e.g. "Thu Nov 12"
+            Text(formattedDate(date))
+                .font(.system(size: 21, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color.white.opacity(0.92))
+                .shadow(color: Color.black.opacity(0.85), radius: 6, x: 0, y: 2)
+
+            // Authentic Lock Screen Clock e.g. "10:52"
+            Text(formattedTime(date))
+                .font(.system(size: 84, weight: .bold, design: .rounded))
+                .tracking(-1.5)
+                .foregroundStyle(Color.white.opacity(0.98))
+                .shadow(color: Color.black.opacity(0.75), radius: 12, x: 0, y: 4)
+                .shadow(color: Color.black.opacity(0.45), radius: 28, x: 0, y: 8)
+        }
+    }
+
+    private func formattedDate(_ d: Date) -> String {
+        let df = DateFormatter()
+        df.locale = Locale.current
+        df.dateFormat = "EEE MMM d"
+        return df.string(from: d)
+    }
+
+    private func formattedTime(_ d: Date) -> String {
+        let template = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: Locale.current) ?? ""
+        let is24Hour = !template.contains("a")
+        let df = DateFormatter()
+        df.locale = Locale.current
+        df.dateFormat = is24Hour ? "HH:mm" : "h:mm"
+        return df.string(from: d)
+    }
+}
+
 // MARK: - Full-Screen Immersive Lyrics Canvas (Matching Video)
 
 struct LockScreenFullScreenView: View {
@@ -853,7 +906,7 @@ struct LockScreenFullScreenView: View {
             ZStack {
                 // 1. Seamless Background Layer (Integrated high-contrast monochrome album artwork)
                 switch lock.backgroundMode {
-                case .artwork:
+                case .cinematicClock, .artwork:
                     LockScreenBackgroundView(artwork: np.artwork, tint: tint, t: t)
                 case .transparent:
                     Color.clear
@@ -866,21 +919,29 @@ struct LockScreenFullScreenView: View {
                     LockScreenEdgeLightView(tint: tint, t: t, smp: smp, animated: np.isPlaying)
                 }
 
-                // 3. Top Header with Tracked Album Name (Safely placed BELOW the camera notch)
-                VStack {
-                    VStack(spacing: 3) {
-                        Text(np.track?.album.uppercased() ?? "NOW PLAYING")
-                            .font(.system(size: 11, weight: .bold, design: .serif))
-                            .tracking(6)
-                            .foregroundStyle(Color.white.opacity(0.90))
-                        if let artist = np.track?.artist, !artist.isEmpty {
-                            Text(artist.uppercased())
-                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                                .tracking(3)
-                                .foregroundStyle(Color.white.opacity(0.65))
+                // 3. Top Header: Tracked Album Name and Native Lock Screen Clock ("Thu Nov 12", "10:52")
+                VStack(spacing: 0) {
+                    VStack(spacing: 6) {
+                        VStack(spacing: 3) {
+                            Text(np.track?.album.uppercased() ?? "NOW PLAYING")
+                                .font(.system(size: 11, weight: .bold, design: .serif))
+                                .tracking(6)
+                                .foregroundStyle(Color.white.opacity(0.90))
+                            if let artist = np.track?.artist, !artist.isEmpty {
+                                Text(artist.uppercased())
+                                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                    .tracking(3)
+                                    .foregroundStyle(Color.white.opacity(0.65))
+                            }
+                        }
+                        .shadow(color: Color.black.opacity(0.95), radius: 6, x: 0, y: 2)
+
+                        // Native Lock Screen Clock and Date ("Thu Nov 12", "10:52")
+                        if lock.backgroundMode == .cinematicClock || lock.showLockClock {
+                            LockScreenNativeClockView(date: ctx.date)
+                                .padding(.top, 4)
                         }
                     }
-                    .shadow(color: Color.black.opacity(0.95), radius: 6, x: 0, y: 2)
                     .padding(.top, topPad)
 
                     Spacer()
@@ -1251,17 +1312,19 @@ struct StarLyricsConstellationView: View {
         let maxX = sz.width * 0.84
         let baseX = minX + (maxX - minX) * (CGFloat(u) * 0.76 + CGFloat(jx) * 0.24)
 
-        // Distribute in vertical band safely away from notch and bottom login area
+        // Distribute in vertical band safely away from notch, clock, and bottom login area
         let lineTier = absoluteLine % 3
         let baseY: CGFloat
+        let hasClock = (LockScreenController.shared.backgroundMode == .cinematicClock || LockScreenController.shared.showLockClock)
+        let clockPad: CGFloat = hasClock ? 0.05 : 0.0
         switch lineTier {
         case 0:
             let wave = sin(u * .pi * 2.0) * 0.05
-            baseY = sz.height * (0.44 + CGFloat(wave) + 0.10 * CGFloat(jy))
+            baseY = sz.height * (0.44 + clockPad + CGFloat(wave) + 0.08 * CGFloat(jy))
         case 1:
-            baseY = sz.height * (0.32 + 0.09 * CGFloat(jy))
+            baseY = sz.height * (0.34 + clockPad + 0.08 * CGFloat(jy))
         default:
-            baseY = sz.height * (0.54 + 0.09 * CGFloat(jy))
+            baseY = sz.height * (0.54 + clockPad * 0.5 + 0.08 * CGFloat(jy))
         }
 
         return CGPoint(x: baseX, y: baseY)
@@ -1549,6 +1612,33 @@ struct LockScreenControlsBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            // Authentic macOS Lock Screen Status (WiFi, Battery %, Lock status)
+            if lock.backgroundMode == .cinematicClock || lock.showLockClock {
+                HStack(spacing: 8) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.85))
+
+                    Image(systemName: "wifi")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.85))
+
+                    HStack(spacing: 4) {
+                        Text("\(PowerOptimizer.shared.batteryLevel)%")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color.white.opacity(0.90))
+                        Image(systemName: PowerOptimizer.shared.isOnBattery ? "battery.75" : "battery.100.bolt")
+                            .font(.system(size: 12))
+                            .foregroundStyle(PowerOptimizer.shared.batteryLevel < 20 ? Color.red : Color.white.opacity(0.90))
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.20), lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.5), radius: 6, x: 0, y: 2)
+            }
+
             if lock.isPreviewing {
                 HStack(spacing: 6) {
                     Circle().fill(Color.green).frame(width: 6, height: 6)
@@ -1577,7 +1667,14 @@ struct LockScreenControlsBar: View {
                     }
                 }
 
-                if lock.backgroundMode == .artwork {
+                Section("Clock & Date") {
+                    Toggle("Show Clock on Screen", isOn: Binding(
+                        get: { lock.showLockClock || lock.backgroundMode == .cinematicClock },
+                        set: { lock.setShowLockClock($0) }
+                    ))
+                }
+
+                if lock.backgroundMode == .cinematicClock || lock.backgroundMode == .artwork {
                     Section("Album Art Effect") {
                         ForEach(ArtEffect.allCases) { eff in
                             Button {
