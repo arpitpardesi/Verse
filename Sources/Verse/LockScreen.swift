@@ -186,7 +186,6 @@ final class LockScreenController: ObservableObject {
     @Published var edgeLightIntensity: Double = 0.85
     @Published var backgroundMode: LockScreenBackgroundMode = .cinematicClock
     @Published var artEffect: ArtEffect = .cinematic
-    @Published var showLockClock: Bool = true
 
     enum LockEdgeStyle: String, CaseIterable, Identifiable {
         case rim = "rim"         // Circulating needle radiant wave
@@ -270,9 +269,12 @@ final class LockScreenController: ObservableObject {
     private var heartbeatTimer: Timer?
     private var lockReorderTimer: Timer?
     private var notifyTokens: [Int32] = []
+    private var originalWallpaperURL: URL?
+    private let savedWallpaperKey = "verseSavedOriginalWallpaperURL"
+    private var isRenderingWallpaper = false
 
     enum LockScreenBackgroundMode: String, CaseIterable, Identifiable {
-        case cinematicClock = "cinematicClock" // Cinematic album artwork + native Lock Screen Clock & Date (Single Screen)
+        case cinematicClock = "cinematicClock" // Merged Lock Screen: Cinematic artwork wallpaper + Native macOS clock & UI
         case artwork = "artwork"               // High-contrast monochrome album artwork backdrop
         case transparent = "transparent"       // Native Lock Screen integration (clock, avatar, wallpaper visible together!)
         case dark = "dark"                     // OLED blackout
@@ -280,7 +282,7 @@ final class LockScreenController: ObservableObject {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .cinematicClock: return "Cinematic Art + Lock Clock"
+            case .cinematicClock: return "Default Lock Screen + Cinematic Art"
             case .artwork: return "Album Artwork (Backdrop)"
             case .transparent: return "Seamless (Desktop Wallpaper)"
             case .dark: return "Deep Black"
@@ -289,7 +291,7 @@ final class LockScreenController: ObservableObject {
 
         var icon: String {
             switch self {
-            case .cinematicClock: return "clock.badge.waveform"
+            case .cinematicClock: return "macwindow.on.rectangle"
             case .artwork: return "photo.artframe"
             case .transparent: return "macwindow"
             case .dark: return "moon.fill"
@@ -420,13 +422,12 @@ final class LockScreenController: ObservableObject {
         self.backgroundMode = chosenBg
         UserDefaults.standard.set(chosenBg.rawValue, forKey: "lockScreenBackground")
 
-        self.showLockClock = UserDefaults.standard.object(forKey: "lockScreenShowClock") as? Bool ?? true
-
         let savedArtEffect = UserDefaults.standard.string(forKey: "artEffect") ?? "cinematic"
         self.artEffect = ArtEffect(rawValue: savedArtEffect) ?? .cinematic
         UserDefaults.standard.set(self.artEffect.rawValue, forKey: "artEffect")
 
         self.isLocked = Self.isSystemLocked
+        restoreOriginalWallpaperIfSaved()
         _ = SkyLightManager.shared
         lockLog("LockScreenController initialized: isLocked=\(self.isLocked)")
 
@@ -437,6 +438,9 @@ final class LockScreenController: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
+                if self.isLocked {
+                    self.applyLockScreenWallpaper()
+                }
                 self.updatePanelVisibility()
             }
             .store(in: &bag)
@@ -445,6 +449,9 @@ final class LockScreenController: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
+                if self.isLocked {
+                    self.applyLockScreenWallpaper()
+                }
                 self.updatePanelVisibility()
             }
             .store(in: &bag)
@@ -453,11 +460,15 @@ final class LockScreenController: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
+                if self.isLocked {
+                    self.applyLockScreenWallpaper()
+                }
                 self.updatePanelVisibility()
             }
             .store(in: &bag)
 
         if isLocked {
+            applyLockScreenWallpaper()
             updatePanelVisibility()
             startLockReorderTimer()
         }
@@ -554,6 +565,7 @@ final class LockScreenController: ObservableObject {
         lockLog("handleScreenLocked() entered. Current isLocked=\(isLocked)")
         guard !isLocked else { return }
         isLocked = true
+        applyLockScreenWallpaper()
         AudioReactor.shared.start()
         NSCursor.hide()
         updatePanelVisibility()
@@ -564,6 +576,7 @@ final class LockScreenController: ObservableObject {
         lockLog("handleScreenUnlocked() entered. Current isLocked=\(isLocked)")
         guard isLocked else { return }
         isLocked = false
+        restoreOriginalWallpaper()
         NSCursor.unhide()
         stopLockReorderTimer()
         if !isPreviewing {
@@ -604,10 +617,6 @@ final class LockScreenController: ObservableObject {
         }
         let script = "tell application \"System Events\" to keystroke \"q\" using {command down, control down}"
         NSAppleScript(source: script)?.executeAndReturnError(nil)
-    }
-
-    func restoreOriginalWallpaper() {
-        // Wallpaper is not modified, user's dynamic Aerials remain intact
     }
 
     func togglePreview() {
@@ -739,13 +748,93 @@ final class LockScreenController: ObservableObject {
         }
         UserDefaults.standard.set(e.rawValue, forKey: "artEffect")
         UserDefaults.standard.set(e.rawValue, forKey: K.artEffect)
+        if isLocked {
+            applyLockScreenWallpaper()
+        }
     }
 
-    func setShowLockClock(_ show: Bool) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-            showLockClock = show
+    // MARK: - Native Lock Screen Wallpaper Integration
+
+    func applyLockScreenWallpaper() {
+        guard backgroundMode == .cinematicClock else { return }
+        guard !isRenderingWallpaper else { return }
+        guard let screen = primaryScreen else { return }
+
+        // Save original wallpaper URL if not already captured
+        if originalWallpaperURL == nil {
+            if let currentURL = NSWorkspace.shared.desktopImageURL(for: screen) {
+                // Ensure we don't save our own generated lock wallpaper as the original
+                if !currentURL.path.contains("VerseLockWallpapers") {
+                    originalWallpaperURL = currentURL
+                    UserDefaults.standard.set(currentURL.absoluteString, forKey: savedWallpaperKey)
+                    lockLog("applyLockScreenWallpaper: captured original wallpaper \(currentURL.path)")
+                }
+            }
         }
-        UserDefaults.standard.set(show, forKey: "lockScreenShowClock")
+
+        guard let art = NowPlaying.shared.artwork else { return }
+
+        isRenderingWallpaper = true
+        let sf = screen.frame
+
+        let composition = LockScreenCinematicWallpaperView(
+            artwork: art,
+            size: sf.size,
+            colors: NowPlaying.shared.colors
+        )
+
+        let renderer = ImageRenderer(content: composition)
+        renderer.scale = 2.0 // Render at Retina 2x fidelity
+
+        guard let renderedImage = renderer.nsImage else {
+            isRenderingWallpaper = false
+            return
+        }
+
+        let dir = supportDir().appendingPathComponent("VerseLockWallpapers")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let trackKey = abs("\((NowPlaying.shared.track?.title ?? ""))_\((NowPlaying.shared.track?.artist ?? ""))".hashValue)
+        let fileURL = dir.appendingPathComponent("lock_art_\(trackKey).png")
+
+        if let tiff = renderedImage.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let data = rep.representation(using: .png, properties: [:]) {
+            do {
+                try data.write(to: fileURL)
+                try NSWorkspace.shared.setDesktopImageURL(fileURL, for: screen, options: [:])
+                lockLog("applyLockScreenWallpaper: applied wallpaper \(fileURL.path)")
+            } catch {
+                lockLog("applyLockScreenWallpaper: failed to set wallpaper: \(error)")
+            }
+        }
+
+        isRenderingWallpaper = false
+    }
+
+    func restoreOriginalWallpaper() {
+        guard let screen = primaryScreen else { return }
+        let targetURL = originalWallpaperURL ?? (UserDefaults.standard.string(forKey: savedWallpaperKey).flatMap { URL(string: $0) })
+        guard let url = targetURL else { return }
+
+        do {
+            try NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
+            lockLog("restoreOriginalWallpaper: restored \(url.path)")
+        } catch {
+            lockLog("restoreOriginalWallpaper: failed to restore: \(error)")
+        }
+
+        originalWallpaperURL = nil
+        UserDefaults.standard.removeObject(forKey: savedWallpaperKey)
+    }
+
+    func restoreOriginalWallpaperIfSaved() {
+        if let savedStr = UserDefaults.standard.string(forKey: savedWallpaperKey),
+           let url = URL(string: savedStr),
+           let screen = primaryScreen {
+            try? NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
+            UserDefaults.standard.removeObject(forKey: savedWallpaperKey)
+            lockLog("restoreOriginalWallpaperIfSaved: restored \(url.path)")
+        }
     }
 }
 
@@ -829,43 +918,71 @@ struct LockScreenEdgeLightView: View {
     }
 }
 
-// MARK: - Native Lock Screen Clock & Date (macOS Sonoma/Sequoia Single-Screen Style)
+// MARK: - Cinematic Wallpaper Composition for macOS Lock Screen
 
-struct LockScreenNativeClockView: View {
-    let date: Date
+struct LockScreenCinematicWallpaperView: View {
+    let artwork: NSImage
+    let size: CGSize
+    let colors: [Color]
 
     var body: some View {
-        VStack(spacing: 3) {
-            // Authentic Lock Screen Date e.g. "Thu Nov 12"
-            Text(formattedDate(date))
-                .font(.system(size: 21, weight: .semibold, design: .rounded))
-                .foregroundStyle(Color.white.opacity(0.92))
-                .shadow(color: Color.black.opacity(0.85), radius: 6, x: 0, y: 2)
+        ZStack {
+            Color.black
 
-            // Authentic Lock Screen Clock e.g. "10:52"
-            Text(formattedTime(date))
-                .font(.system(size: 84, weight: .bold, design: .rounded))
-                .tracking(-1.5)
-                .foregroundStyle(Color.white.opacity(0.98))
-                .shadow(color: Color.black.opacity(0.75), radius: 12, x: 0, y: 4)
-                .shadow(color: Color.black.opacity(0.45), radius: 28, x: 0, y: 8)
+            // 1. Crystal-clear photographic album artwork with video-matched high contrast monochrome
+            Image(nsImage: artwork)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size.width, height: size.height)
+                .grayscale(0.85)
+                .contrast(1.22)
+                .brightness(-0.02)
+                .clipped()
+
+            // 2. Soft perimeter vignette gently shading the outer bezels
+            RadialGradient(
+                stops: [
+                    .init(color: .clear, location: 0.55),
+                    .init(color: Color.black.opacity(0.30), location: 0.82),
+                    .init(color: Color.black.opacity(0.68), location: 1.0)
+                ],
+                center: .center,
+                startRadius: size.width * 0.35,
+                endRadius: max(size.width, size.height) * 0.75
+            )
+
+            // 3. Top subtle scrim: protects native macOS clock and date legibility
+            VStack {
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(0.40), location: 0.0),
+                        .init(color: Color.black.opacity(0.18), location: 0.50),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 190)
+                Spacer()
+            }
+
+            // 4. Bottom subtle scrim: protects user avatar and Touch ID / password prompt legibility
+            VStack {
+                Spacer()
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: Color.black.opacity(0.20), location: 0.40),
+                        .init(color: Color.black.opacity(0.55), location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 230)
+            }
         }
-    }
-
-    private func formattedDate(_ d: Date) -> String {
-        let df = DateFormatter()
-        df.locale = Locale.current
-        df.dateFormat = "EEE MMM d"
-        return df.string(from: d)
-    }
-
-    private func formattedTime(_ d: Date) -> String {
-        let template = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: Locale.current) ?? ""
-        let is24Hour = !template.contains("a")
-        let df = DateFormatter()
-        df.locale = Locale.current
-        df.dateFormat = is24Hour ? "HH:mm" : "h:mm"
-        return df.string(from: d)
+        .frame(width: size.width, height: size.height)
+        .clipped()
     }
 }
 
@@ -904,9 +1021,20 @@ struct LockScreenFullScreenView: View {
             let topPad = max(notchH + 14, 38)
 
             ZStack {
-                // 1. Seamless Background Layer (Integrated high-contrast monochrome album artwork)
+                // 1. Seamless Background Layer:
+                // In cinematicClock mode, when locked, the background is transparent (Color.clear)
+                // because macOS itself displays the cinematic album art as the lockscreen wallpaper!
+                // The native macOS clock, date, avatar, and password field are naturally visible
+                // and merged as one with the artwork!
+                // When previewing on desktop, we render the artwork in the panel so the user can preview it.
                 switch lock.backgroundMode {
-                case .cinematicClock, .artwork:
+                case .cinematicClock:
+                    if lock.isPreviewing {
+                        LockScreenBackgroundView(artwork: np.artwork, tint: tint, t: t)
+                    } else {
+                        Color.clear
+                    }
+                case .artwork:
                     LockScreenBackgroundView(artwork: np.artwork, tint: tint, t: t)
                 case .transparent:
                     Color.clear
@@ -919,29 +1047,21 @@ struct LockScreenFullScreenView: View {
                     LockScreenEdgeLightView(tint: tint, t: t, smp: smp, animated: np.isPlaying)
                 }
 
-                // 3. Top Header: Tracked Album Name and Native Lock Screen Clock ("Thu Nov 12", "10:52")
-                VStack(spacing: 0) {
-                    VStack(spacing: 6) {
-                        VStack(spacing: 3) {
-                            Text(np.track?.album.uppercased() ?? "NOW PLAYING")
-                                .font(.system(size: 11, weight: .bold, design: .serif))
-                                .tracking(6)
-                                .foregroundStyle(Color.white.opacity(0.90))
-                            if let artist = np.track?.artist, !artist.isEmpty {
-                                Text(artist.uppercased())
-                                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                                    .tracking(3)
-                                    .foregroundStyle(Color.white.opacity(0.65))
-                            }
-                        }
-                        .shadow(color: Color.black.opacity(0.95), radius: 6, x: 0, y: 2)
-
-                        // Native Lock Screen Clock and Date ("Thu Nov 12", "10:52")
-                        if lock.backgroundMode == .cinematicClock || lock.showLockClock {
-                            LockScreenNativeClockView(date: ctx.date)
-                                .padding(.top, 4)
+                // 3. Top Header with Tracked Album Name (Safely placed BELOW the camera notch)
+                VStack {
+                    VStack(spacing: 3) {
+                        Text(np.track?.album.uppercased() ?? "NOW PLAYING")
+                            .font(.system(size: 11, weight: .bold, design: .serif))
+                            .tracking(6)
+                            .foregroundStyle(Color.white.opacity(0.90))
+                        if let artist = np.track?.artist, !artist.isEmpty {
+                            Text(artist.uppercased())
+                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                .tracking(3)
+                                .foregroundStyle(Color.white.opacity(0.65))
                         }
                     }
+                    .shadow(color: Color.black.opacity(0.95), radius: 6, x: 0, y: 2)
                     .padding(.top, topPad)
 
                     Spacer()
@@ -1315,7 +1435,7 @@ struct StarLyricsConstellationView: View {
         // Distribute in vertical band safely away from notch, clock, and bottom login area
         let lineTier = absoluteLine % 3
         let baseY: CGFloat
-        let hasClock = (LockScreenController.shared.backgroundMode == .cinematicClock || LockScreenController.shared.showLockClock)
+        let hasClock = (LockScreenController.shared.backgroundMode == .cinematicClock)
         let clockPad: CGFloat = hasClock ? 0.05 : 0.0
         switch lineTier {
         case 0:
@@ -1612,33 +1732,6 @@ struct LockScreenControlsBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            // Authentic macOS Lock Screen Status (WiFi, Battery %, Lock status)
-            if lock.backgroundMode == .cinematicClock || lock.showLockClock {
-                HStack(spacing: 8) {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.85))
-
-                    Image(systemName: "wifi")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.85))
-
-                    HStack(spacing: 4) {
-                        Text("\(PowerOptimizer.shared.batteryLevel)%")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Color.white.opacity(0.90))
-                        Image(systemName: PowerOptimizer.shared.isOnBattery ? "battery.75" : "battery.100.bolt")
-                            .font(.system(size: 12))
-                            .foregroundStyle(PowerOptimizer.shared.batteryLevel < 20 ? Color.red : Color.white.opacity(0.90))
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.20), lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.5), radius: 6, x: 0, y: 2)
-            }
-
             if lock.isPreviewing {
                 HStack(spacing: 6) {
                     Circle().fill(Color.green).frame(width: 6, height: 6)
@@ -1661,17 +1754,13 @@ struct LockScreenControlsBar: View {
                                 lock.backgroundMode = bg
                             }
                             UserDefaults.standard.set(bg.rawValue, forKey: "lockScreenBackground")
+                            if lock.isLocked && bg == .cinematicClock {
+                                lock.applyLockScreenWallpaper()
+                            }
                         } label: {
                             Label(bg.title, systemImage: bg.icon)
                         }
                     }
-                }
-
-                Section("Clock & Date") {
-                    Toggle("Show Clock on Screen", isOn: Binding(
-                        get: { lock.showLockClock || lock.backgroundMode == .cinematicClock },
-                        set: { lock.setShowLockClock($0) }
-                    ))
                 }
 
                 if lock.backgroundMode == .cinematicClock || lock.backgroundMode == .artwork {

@@ -309,7 +309,6 @@ struct LockScreenTab: View {
     @AppStorage("lockScreenEdgeColor") private var lockScreenEdgeColor = "artwork"
     @AppStorage("lockScreenEdgeIntensity") private var lockScreenEdgeIntensity = 0.85
     @AppStorage("lockScreenBackground") private var lockScreenBackground = "cinematicClock"
-    @AppStorage("lockScreenShowClock") private var lockScreenShowClock = true
     @AppStorage("artEffect") private var artEffect = "cinematic"
     @ObservedObject private var lock = LockScreenController.shared
     @ObservedObject private var faceUnlock = FaceUnlockManager.shared
@@ -395,11 +394,6 @@ struct LockScreenTab: View {
                     }
 
                     if lockScreenBackground == "cinematicClock" || lockScreenBackground == "artwork" {
-                        Toggle("Show Lock Screen Clock & Date", isOn: $lockScreenShowClock)
-                            .onChange(of: lockScreenShowClock) { _, val in
-                                lock.setShowLockClock(val)
-                            }
-
                         Picker("Album Art Effect", selection: $artEffect) {
                             ForEach(ArtEffect.allCases) { eff in
                                 Text(eff.title).tag(eff.rawValue)
