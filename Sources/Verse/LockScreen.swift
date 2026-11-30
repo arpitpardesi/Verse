@@ -435,6 +435,12 @@ final class LockScreenController: ObservableObject {
         UserDefaults.standard.set(self.artEffect.rawValue, forKey: "artEffect")
 
         self.isLocked = Self.isSystemLocked
+        if UserDefaults.standard.object(forKey: "lockScreenEnabled") == nil {
+            UserDefaults.standard.set(true, forKey: "lockScreenEnabled")
+        }
+        if UserDefaults.standard.object(forKey: "lockScreenArt") == nil {
+            UserDefaults.standard.set(true, forKey: "lockScreenArt")
+        }
         restoreOriginalWallpaperIfSaved()
         _ = SkyLightManager.shared
         lockLog("LockScreenController initialized: isLocked=\(self.isLocked)")
@@ -747,9 +753,10 @@ final class LockScreenController: ObservableObject {
     /// 6. High-res album artwork is present
     var canApplyLockWallpaper: Bool {
         guard isLocked else { return false }
-        guard UserDefaults.standard.bool(forKey: "lockScreenEnabled") else { return false }
+        let lockEnabled = UserDefaults.standard.object(forKey: "lockScreenEnabled") as? Bool ?? true
+        guard lockEnabled else { return false }
         guard backgroundMode == .cinematicClock else { return false }
-        let lockArtOption = UserDefaults.standard.object(forKey: "lockScreenArt") == nil ? true : UserDefaults.standard.bool(forKey: "lockScreenArt")
+        let lockArtOption = UserDefaults.standard.object(forKey: "lockScreenArt") as? Bool ?? true
         guard lockArtOption else { return false }
         guard NowPlaying.shared.isPlaying && NowPlaying.shared.track != nil else { return false }
         guard NowPlaying.shared.artwork != nil else { return false }
@@ -758,9 +765,11 @@ final class LockScreenController: ObservableObject {
 
     /// Determines whether album art should be displayed on the lock screen overlay in .artwork mode.
     var canShowAlbumArt: Bool {
-        guard UserDefaults.standard.bool(forKey: "lockScreenEnabled") else { return false }
-        let lockArtOption = UserDefaults.standard.object(forKey: "lockScreenArt") == nil ? true : UserDefaults.standard.bool(forKey: "lockScreenArt")
+        let lockEnabled = UserDefaults.standard.object(forKey: "lockScreenEnabled") as? Bool ?? true
+        guard lockEnabled else { return false }
+        let lockArtOption = UserDefaults.standard.object(forKey: "lockScreenArt") as? Bool ?? true
         guard lockArtOption else { return false }
+        if isPreviewing { return true }
         guard NowPlaying.shared.isPlaying && NowPlaying.shared.track != nil else { return false }
         return NowPlaying.shared.artwork != nil
     }
@@ -881,6 +890,7 @@ final class LockScreenController: ObservableObject {
         guard hasAppliedLockWallpaper || originalWallpaperURL != nil || UserDefaults.standard.string(forKey: savedWallpaperKey) != nil else {
             return
         }
+        let wasApplied = hasAppliedLockWallpaper
         hasAppliedLockWallpaper = false
         lastAppliedTrackKey = nil
 
@@ -896,14 +906,16 @@ final class LockScreenController: ObservableObject {
             restoreURL = fallbackURL
         }
 
-        // Only call setDesktopImageURL if the desktop is currently displaying a Verse wallpaper
-        if let current = NSWorkspace.shared.desktopImageURL(for: screen),
-           (current.path.contains("VerseLockWallpapers") || current.path.contains("LockWallpapers") || current.path != restoreURL.path) {
-            do {
-                try NSWorkspace.shared.setDesktopImageURL(restoreURL, for: screen, options: [:])
-                lockLog("restoreOriginalWallpaper: restored \(restoreURL.path)")
-            } catch {
-                lockLog("restoreOriginalWallpaper: failed to restore: \(error)")
+        // Only call setDesktopImageURL if the desktop is currently displaying a Verse wallpaper or if wasApplied
+        if let current = NSWorkspace.shared.desktopImageURL(for: screen) {
+            let isVerseWallpaper = current.path.contains("VerseLockWallpapers") || current.path.contains("LockWallpapers")
+            if isVerseWallpaper || wasApplied {
+                do {
+                    try NSWorkspace.shared.setDesktopImageURL(restoreURL, for: screen, options: [:])
+                    lockLog("restoreOriginalWallpaper: restored \(restoreURL.path)")
+                } catch {
+                    lockLog("restoreOriginalWallpaper: failed to restore: \(error)")
+                }
             }
         }
 
