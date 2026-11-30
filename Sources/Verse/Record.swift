@@ -14,7 +14,7 @@ struct RecordView: View {
                     ForEach(0..<7, id: \.self) { i in
                         Circle().stroke(Color.white.opacity(0.06), lineWidth: 1).padding(size * (0.04 + 0.05 * CGFloat(i)))
                     }
-                    if let a = np.artwork {
+                    if let a = np.artwork, np.artworkTrack == np.track {
                         Image(nsImage: a).resizable().scaledToFill().frame(width: size * 0.38, height: size * 0.38).clipShape(Circle())
                     } else {
                         Circle().fill(np.colors.first ?? .pink).frame(width: size * 0.38, height: size * 0.38)

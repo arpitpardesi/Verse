@@ -220,7 +220,7 @@ struct IslandView: View {
                 }
 
                 // 3. Album artwork atmospheric wash in expanded mode
-                if expanded && artIsland, let a = np.artwork {
+                if expanded && artIsland, let a = np.artwork, np.artworkTrack == np.track {
                     ArtBackground(art: a, colors: np.colors, effect: artEffect, dim: max(artDim, 0.65), animated: false)
                 }
             }

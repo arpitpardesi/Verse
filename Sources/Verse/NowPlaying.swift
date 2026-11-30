@@ -8,6 +8,7 @@ final class NowPlaying: ObservableObject {
     @Published var track: Track?
     @Published var isPlaying = false
     @Published var artwork: NSImage?
+    @Published var artworkTrack: Track?
     @Published var colors: [Color] = [.purple, .blue, .pink]
     @Published var volume = 50.0
 
@@ -16,7 +17,11 @@ final class NowPlaying: ObservableObject {
     private var lastPoll = Date()
     private var timer: Timer?
     private var artTask: Task<Void, Never>?
-    private static let artCache = NSCache<NSString, NSImage>()
+    private static let artCache: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.countLimit = 200
+        return c
+    }()
 
     func position(at date: Date = Date()) -> Double {
         isPlaying ? basePosition + date.timeIntervalSince(baseDate) : basePosition
@@ -49,6 +54,9 @@ final class NowPlaying: ObservableObject {
 
     @objc private func handlePlayerNotification() {
         Task { @MainActor in
+            self.poll()
+            // Secondary poll 250ms later to catch asynchronous metadata or artwork URL updates
+            try? await Task.sleep(nanoseconds: 250_000_000)
             self.poll()
         }
     }
@@ -103,7 +111,8 @@ final class NowPlaying: ObservableObject {
         func num(_ s: String) -> Double { Double(s.replacingOccurrences(of: ",", with: ".")) ?? 0 }
         var dur = num(p[4])
         if source == "Spotify" { dur /= 1000 }
-        let art = URL(string: p[6].replacingOccurrences(of: "http://", with: "https://"))
+        let artStr = p[6].trimmingCharacters(in: .whitespacesAndNewlines)
+        let art = artStr.isEmpty ? nil : URL(string: artStr.replacingOccurrences(of: "http://", with: "https://"))
         let t = Track(title: p[1], artist: p[2], album: p[3], duration: dur, artworkURL: art, source: source)
         return (t, p[0].lowercased().contains("playing"), num(p[5]), num(p[7]))
     }
@@ -116,14 +125,26 @@ final class NowPlaying: ObservableObject {
         if running("com.spotify.client"), let r = run(spotifyScript), let x = parse(r, source: "Spotify") { found.append(x) }
         if running("com.apple.Music"), let r = run(musicScript), let x = parse(r, source: "Music") { found.append(x) }
         guard let pick = found.first(where: { $0.1 }) ?? found.first else {
-            if track != nil { track = nil; artwork = nil }
+            if track != nil {
+                track = nil
+                artwork = nil
+                artworkTrack = nil
+                colors = [.purple, .blue, .pink]
+            }
             if isPlaying {
                 isPlaying = false
                 rescheduleTimer()
             }
             return
         }
-        if track != pick.0 || artwork == nil { track = pick.0; loadArtwork(pick.0) }
+
+        let newTrack = pick.0
+        let trackChanged = (track != newTrack)
+        if trackChanged || artwork == nil || artworkTrack != newTrack {
+            track = newTrack
+            loadArtwork(newTrack, trackChanged: trackChanged)
+        }
+
         let wasPlaying = isPlaying
         isPlaying = pick.1
         if wasPlaying != isPlaying {
@@ -142,6 +163,9 @@ final class NowPlaying: ObservableObject {
         guard let app = app else { return }
         _ = run("tell application \"\(app)\" to \(cmd)")
         poll()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            self?.poll()
+        }
     }
 
     func seek(to s: Double) {
@@ -154,46 +178,80 @@ final class NowPlaying: ObservableObject {
 
     // MARK: artwork + colours
 
-    private func loadArtwork(_ t: Track) {
-        artTask?.cancel()
-        let cacheKey = "\(t.artist) - \(t.album.isEmpty ? t.title : t.album)" as NSString
-        if let cached = Self.artCache.object(forKey: cacheKey) {
-            self.artwork = cached
-            var c = cached.dominantColors()
-            if !c.isEmpty {
-                while c.count < 3 { c.append(c[c.count % max(1, c.count)]) }
-                self.colors = c
+    private func cacheKey(for t: Track) -> String {
+        if let u = t.artworkURL?.absoluteString, !u.isEmpty {
+            return u
+        }
+        if t.source == "Music" {
+            let albumKey = t.album.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !albumKey.isEmpty && albumKey.lowercased() != "single" && albumKey.lowercased() != "ep" {
+                return "Music:\(t.artist):\(albumKey)"
             }
+            return "Music:\(t.artist):\(t.title)"
+        }
+        return "\(t.source):\(t.artist):\(t.album):\(t.title)"
+    }
+
+    private func loadArtwork(_ t: Track, trackChanged: Bool) {
+        artTask?.cancel()
+        let key = cacheKey(for: t)
+
+        // 1. Instant cache hit check
+        if let cached = Self.artCache.object(forKey: key as NSString) {
+            self.artwork = cached
+            self.artworkTrack = t
+            applyColors(from: cached)
             return
         }
 
+        // 2. If track actually changed and is not in cache, immediately clear stale artwork!
+        // This guarantees that the previous song's artwork is never shown for the current song.
+        if trackChanged {
+            self.artwork = nil
+            self.artworkTrack = nil
+            self.colors = palette(t.artist + t.title)
+        }
+
+        // 3. Asynchronously fetch artwork
         artTask = Task {
             var loadedImage: NSImage?
 
-            // 1. Direct Apple Music raw data extraction (instantaneous, offline, zero network)
+            // A. Direct Apple Music raw embedded artwork (instantaneous, offline, zero network)
             if t.source == "Music" {
                 loadedImage = await Self.fetchMusicAppArtwork()
             }
 
-            // 2. Network URL download (Spotify or fallback)
-            if loadedImage == nil {
-                var url = t.artworkURL
-                if url == nil && t.source == "Music" {
-                    url = await Self.itunesArt(t)
+            // B. Network URL download (Spotify or track artwork URL)
+            if loadedImage == nil, let u = t.artworkURL {
+                if let (data, _) = try? await URLSession.shared.data(from: u) {
+                    loadedImage = NSImage(data: data)
                 }
-                if let u = url, let (data, _) = try? await URLSession.shared.data(from: u) {
+            }
+
+            // C. Fallback via iTunes Search API with sanitized queries & `+` term separators
+            if loadedImage == nil {
+                if let u = await Self.itunesArt(t), let (data, _) = try? await URLSession.shared.data(from: u) {
                     loadedImage = NSImage(data: data)
                 }
             }
 
             guard let finalImg = loadedImage, !Task.isCancelled else { return }
-            Self.artCache.setObject(finalImg, forKey: cacheKey)
+
+            // CRITICAL: Ensure track has not changed while network/script request was in-flight
+            guard self.track == t else { return }
+
+            Self.artCache.setObject(finalImg, forKey: key as NSString)
             self.artwork = finalImg
-            var c = finalImg.dominantColors()
-            if !c.isEmpty {
-                while c.count < 3 { c.append(c[c.count % max(1, c.count)]) }
-                self.colors = c
-            }
+            self.artworkTrack = t
+            applyColors(from: finalImg)
+        }
+    }
+
+    private func applyColors(from image: NSImage) {
+        var c = image.dominantColors()
+        if !c.isEmpty {
+            while c.count < 3 { c.append(c[c.count % max(1, c.count)]) }
+            self.colors = c
         }
     }
 
@@ -220,15 +278,73 @@ final class NowPlaying: ObservableObject {
         }.value
     }
 
-    /// Apple Music has no artwork URL via AppleScript, so look it up on the free iTunes Search API.
+    /// iTunes Search API artwork lookup with query sanitization and `+` word separators.
     private static func itunesArt(_ t: Track) async -> URL? {
-        struct R: Decodable { struct I: Decodable { var artworkUrl100: String? }; var results: [I] }
-        var c = URLComponents(string: "https://itunes.apple.com/search")!
-        c.queryItems = [.init(name: "term", value: "\(t.artist) \(t.title)"),
-                        .init(name: "entity", value: "song"), .init(name: "limit", value: "1")]
-        guard let (d, _) = try? await URLSession.shared.data(from: c.url!),
-              let r = try? JSONDecoder().decode(R.self, from: d),
-              let s = r.results.first?.artworkUrl100 else { return nil }
-        return URL(string: s.replacingOccurrences(of: "100x100", with: "600x600"))
+        struct R: Decodable {
+            struct Item: Decodable {
+                var artworkUrl100: String?
+            }
+            var results: [Item]
+        }
+
+        func queryiTunes(term: String) async -> URL? {
+            guard !term.isEmpty else { return nil }
+            // iTunes API specifically requires search terms to be separated by `+`
+            let words = term.split { $0.isWhitespace }.map(String.init)
+            guard !words.isEmpty else { return nil }
+            let joined = words.joined(separator: "+")
+            guard let encoded = joined.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+                  let url = URL(string: "https://itunes.apple.com/search?term=\(encoded)&entity=song&limit=1") else {
+                return nil
+            }
+            guard let (data, resp) = try? await URLSession.shared.data(from: url),
+                  let httpResp = resp as? HTTPURLResponse, httpResp.statusCode == 200,
+                  let r = try? JSONDecoder().decode(R.self, from: data),
+                  let s = r.results.first?.artworkUrl100 else {
+                return nil
+            }
+            return URL(string: s.replacingOccurrences(of: "100x100", with: "1200x1200bb"))
+                ?? URL(string: s.replacingOccurrences(of: "100x100", with: "600x600bb"))
+        }
+
+        let cleanTitle = cleanSearchTerm(t.title)
+
+        // 1. Try "Artist CleanTitle"
+        if let url = await queryiTunes(term: "\(t.artist) \(cleanTitle)") {
+            return url
+        }
+
+        // 2. Try "Artist FullTitle" if cleanTitle was different
+        if cleanTitle != t.title, let url = await queryiTunes(term: "\(t.artist) \(t.title)") {
+            return url
+        }
+
+        // 3. Try "Artist Album" if album is available and non-generic
+        let cleanAlbum = cleanSearchTerm(t.album)
+        if !cleanAlbum.isEmpty && cleanAlbum.lowercased() != "single" && cleanAlbum.lowercased() != "ep" {
+            if let url = await queryiTunes(term: "\(t.artist) \(cleanAlbum)") {
+                return url
+            }
+        }
+
+        // 4. Try just "CleanTitle"
+        if let url = await queryiTunes(term: cleanTitle) {
+            return url
+        }
+
+        return nil
+    }
+
+    private static func cleanSearchTerm(_ s: String) -> String {
+        var str = s
+        // Remove parenthesized/bracketed content: (feat. ...), [feat. ...], (Remastered...), etc.
+        if let regex = try? NSRegularExpression(pattern: "\\s*[\\(\\[][^\\)\\]]*[\\)\\]]", options: .caseInsensitive) {
+            str = regex.stringByReplacingMatches(in: str, range: NSRange(str.startIndex..., in: str), withTemplate: "")
+        }
+        // Remove " - Single", " - EP", " - Remastered..."
+        if let dashIdx = str.range(of: " - ") {
+            str = String(str[..<dashIdx.lowerBound])
+        }
+        return str.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

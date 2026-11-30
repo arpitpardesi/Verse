@@ -809,8 +809,9 @@ final class LockScreenController: ObservableObject {
         guard backgroundMode == .cinematicClock else { return false }
         let lockArtOption = UserDefaults.standard.object(forKey: "lockScreenArt") as? Bool ?? true
         guard lockArtOption else { return false }
-        guard NowPlaying.shared.track != nil else { return false }
+        guard let t = NowPlaying.shared.track else { return false }
         guard NowPlaying.shared.artwork != nil else { return false }
+        guard NowPlaying.shared.artworkTrack == t else { return false }
         return true
     }
 
@@ -821,15 +822,21 @@ final class LockScreenController: ObservableObject {
         let lockArtOption = UserDefaults.standard.object(forKey: "lockScreenArt") as? Bool ?? true
         guard lockArtOption else { return false }
         if isPreviewing { return true }
-        guard NowPlaying.shared.track != nil else { return false }
-        return NowPlaying.shared.artwork != nil
+        guard let t = NowPlaying.shared.track else { return false }
+        guard NowPlaying.shared.artwork != nil else { return false }
+        return NowPlaying.shared.artworkTrack == t
     }
 
     func syncWallpaperState() {
         if canApplyLockWallpaper {
             applyLockScreenWallpaper()
         } else {
-            restoreOriginalWallpaper()
+            let lockArtOption = UserDefaults.standard.object(forKey: "lockScreenArt") as? Bool ?? true
+            let lockEnabled = UserDefaults.standard.object(forKey: "lockScreenEnabled") as? Bool ?? true
+            let shouldRestore = !isLocked || !lockEnabled || backgroundMode != .cinematicClock || !lockArtOption || NowPlaying.shared.track == nil || !NowPlaying.shared.isPlaying
+            if shouldRestore {
+                restoreOriginalWallpaper()
+            }
         }
         updatePanelVisibility()
     }
@@ -867,15 +874,17 @@ final class LockScreenController: ObservableObject {
 
     func applyLockScreenWallpaper() {
         guard canApplyLockWallpaper else {
-            restoreOriginalWallpaper()
             return
         }
         guard !isRenderingWallpaper else { return }
         guard let screen = primaryScreen else { return }
-        guard let art = NowPlaying.shared.artwork else { return }
+        guard let t = NowPlaying.shared.track,
+              let art = NowPlaying.shared.artwork,
+              NowPlaying.shared.artworkTrack == t else { return }
 
         let currentEffect = artEffect.rawValue
-        let trackKey = abs("\((NowPlaying.shared.track?.title ?? "preview"))_\((NowPlaying.shared.track?.artist ?? "verse"))_\(currentEffect)".hashValue)
+        let artId = ObjectIdentifier(art).hashValue
+        let trackKey = abs("\(t.title)_\(t.artist)_\(currentEffect)_\(artId)".hashValue)
 
         if hasAppliedLockWallpaper && lastAppliedTrackKey == trackKey {
             return
@@ -2084,12 +2093,14 @@ struct LockScreenBackgroundView: View {
     var tint: Color
     var t: Double = Date().timeIntervalSinceReferenceDate
     @ObservedObject var lock: LockScreenController = LockScreenController.activeInstance
+    @ObservedObject var np: NowPlaying = NowPlaying.shared
 
     var body: some View {
         GeometryReader { geo in
             let sz = geo.size
-            let lum = artwork?.averageLuminance() ?? 0.25
-            let centerLum = artwork?.centerLuminance() ?? 0.25
+            let currentArt = (np.artworkTrack == np.track ? np.artwork : nil) ?? artwork ?? (lock.isPreviewing ? placeholderArt(np.colors) : nil)
+            let lum = currentArt?.averageLuminance() ?? 0.25
+            let centerLum = currentArt?.centerLuminance() ?? 0.25
             let maxLum = max(lum, centerLum)
             let extraDim = max(0.12, min(0.40, maxLum * 0.45))
 
@@ -2097,11 +2108,10 @@ struct LockScreenBackgroundView: View {
                 Color.black
 
                 // 1. Fullscreen Album Artwork with selected ArtEffect (Cinematic, Aura, Blur, Ken Burns, etc.)
-                let artToDraw = artwork ?? NowPlaying.shared.artwork ?? (lock.isPreviewing ? placeholderArt(NowPlaying.shared.colors) : nil)
-                if let art = artToDraw {
+                if let art = currentArt {
                     ArtBackground(
                         art: art,
-                        colors: NowPlaying.shared.colors,
+                        colors: np.colors,
                         effect: lock.artEffect.rawValue,
                         dim: extraDim,
                         animated: true

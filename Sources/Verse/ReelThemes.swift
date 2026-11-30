@@ -688,7 +688,7 @@ struct AudioCoronaOrbView: View {
 
                             // Central Album Artwork Disc
                             ZStack {
-                                if let art = NowPlaying.shared.artwork {
+                                if let art = NowPlaying.shared.artwork, NowPlaying.shared.artworkTrack == NowPlaying.shared.track {
                                     Image(nsImage: art)
                                         .resizable()
                                         .aspectRatio(contentMode: .fill)

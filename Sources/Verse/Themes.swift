@@ -2066,7 +2066,7 @@ struct CompactDiscView: View {
 
                     // Album Artwork Face (Picture Disc)
                     Group {
-                        if let art = np.artwork {
+                        if let art = np.artwork, np.artworkTrack == np.track {
                             Image(nsImage: art)
                                 .resizable()
                                 .scaledToFill()
