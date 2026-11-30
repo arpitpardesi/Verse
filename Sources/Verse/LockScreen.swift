@@ -812,7 +812,7 @@ final class LockScreenController: ObservableObject {
         guard isLocked else { return false }
         let lockEnabled = UserDefaults.standard.object(forKey: "lockScreenEnabled") as? Bool ?? true
         guard lockEnabled else { return false }
-        guard backgroundMode == .cinematicClock else { return false }
+        guard backgroundMode == .cinematicClock || backgroundMode == .artwork else { return false }
         let lockArtOption = UserDefaults.standard.object(forKey: "lockScreenArt") as? Bool ?? true
         guard lockArtOption else { return false }
         guard let t = NowPlaying.shared.track else { return false }
@@ -1255,14 +1255,8 @@ struct LockScreenFullScreenView: View {
                 // and merged as one with the artwork!
                 // When previewing on desktop, we render the artwork in the panel so the user can preview it.
                 switch lock.backgroundMode {
-                case .cinematicClock:
-                    if lock.canShowAlbumArt {
-                        LockScreenBackgroundView(artwork: np.artwork, tint: tint, t: t)
-                    } else {
-                        Color.clear
-                    }
-                case .artwork:
-                    if lock.canShowAlbumArt {
+                case .cinematicClock, .artwork:
+                    if lock.isPreviewing && lock.canShowAlbumArt {
                         LockScreenBackgroundView(artwork: np.artwork, tint: tint, t: t)
                     } else {
                         Color.clear
