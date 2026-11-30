@@ -2,12 +2,16 @@ import SwiftUI
 import AppKit
 
 enum ArtEffect: String, CaseIterable, Identifiable {
-    case cinematic, aura, blur, full, kenburns, duotone, split
+    case cinematic, aura, livingCanvas, liquidMesh, particleSwarm, prism, blur, full, kenburns, duotone, split
     var id: String { rawValue }
     var title: String {
         switch self {
         case .cinematic: return "Cinematic (Video Style)"
         case .aura: return "Atmospheric Aura"
+        case .livingCanvas: return "Living Canvas (Animated)"
+        case .liquidMesh: return "Liquid Chroma Waves"
+        case .particleSwarm: return "Celestial Particle Galaxy"
+        case .prism: return "Prismatic Glass Refraction"
         case .blur: return "Soft Blur"
         case .full: return "Full Art"
         case .kenburns: return "Ken Burns Motion"
@@ -183,6 +187,382 @@ struct ArtBackground: View {
                         center: .center,
                         startRadius: size.width * 0.32,
                         endRadius: max(size.width, size.height) * 0.76
+                    )
+                }
+            }
+
+        case "livingCanvas":
+            // The album artwork itself is the animated centerpiece of the display, with 3D floating perspective,
+            // holographic specular sweeps, expanding acoustic ripples on beat hits, and cosmic particle drift.
+            let heroSize = min(size.width * 0.44, size.height * 0.52)
+            if animated {
+                TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval)) { ctx in
+                    let t = ctx.date.timeIntervalSinceReferenceDate
+                    let snap = AudioReactor.shared.snapshot()
+                    let pulse = snap.active ? (snap.transient * 0.85 + snap.low * 0.45) : (0.5 + 0.5 * sin(t * 3.0))
+                    let bump = CGFloat(min(0.045, 0.035 * pulse))
+
+                    ZStack {
+                        Color.black
+
+                        // Deep diffused atmospheric glow from artwork
+                        fill(art, size)
+                            .blur(radius: 75)
+                            .saturation(1.7)
+                            .scaleEffect(1.2 + bump * 1.5)
+                            .opacity(0.62)
+
+                        // Ambient floating stardust motes matching album colors
+                        Canvas { c, sz in
+                            for i in 0..<36 {
+                                let id = Double(i)
+                                let spd = 0.25 + 0.20 * Double((i * 13) % 10) / 10.0
+                                let x = (sin(t * spd + id * 1.7) * 0.45 + 0.5) * sz.width
+                                let y = (cos(t * spd * 0.8 + id * 2.3) * 0.42 + 0.5) * sz.height
+                                let tw = 0.3 + 0.7 * (0.5 + 0.5 * sin(t * 2.5 + id))
+                                let r = CGFloat(2.0 + 3.0 * tw)
+                                let colr = colors.isEmpty ? Color.cyan : colors[i % colors.count]
+                                c.fill(
+                                    Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                                    with: .color(colr.opacity(tw * 0.75))
+                                )
+                            }
+                        }
+
+                        // Expanding acoustic ripples on beat
+                        if pulse > 0.3 {
+                            ForEach(0..<2, id: \.self) { ring in
+                                let ringAge = (t * 1.2 + Double(ring) * 0.5).truncatingRemainder(dividingBy: 1.0)
+                                let ringR = heroSize * 0.5 + CGFloat(ringAge) * 110.0
+                                RoundedRectangle(cornerRadius: 32 + CGFloat(ringAge) * 20, style: .continuous)
+                                    .stroke(accent.opacity(max(0, 1.0 - ringAge) * 0.55), lineWidth: 1.5)
+                                    .frame(width: ringR * 2, height: ringR * 2)
+                            }
+                        }
+
+                        // Centered 3D Living Album Artwork
+                        CoverView(art: art, size: heroSize, radius: 26, animated: true)
+                            .shadow(color: accent.opacity(0.60), radius: 32, y: 14)
+                            .shadow(color: Color.black.opacity(0.85), radius: 24, y: 10)
+
+                        // Outer contrast vignette
+                        RadialGradient(
+                            colors: [Color.clear, Color.black.opacity(dim * 0.65), Color.black.opacity(min(1.0, dim * 1.5))],
+                            center: .center,
+                            startRadius: heroSize * 0.75,
+                            endRadius: max(size.width, size.height) * 0.75
+                        )
+                    }
+                }
+            } else {
+                ZStack {
+                    Color.black
+                    fill(art, size).blur(radius: 75).saturation(1.7).scaleEffect(1.2).opacity(0.62)
+                    CoverView(art: art, size: heroSize, radius: 26, animated: false)
+                        .shadow(color: accent.opacity(0.60), radius: 32, y: 14)
+                        .shadow(color: Color.black.opacity(0.85), radius: 24, y: 10)
+                    RadialGradient(
+                        colors: [Color.clear, Color.black.opacity(dim * 0.65), Color.black.opacity(min(1.0, dim * 1.5))],
+                        center: .center,
+                        startRadius: heroSize * 0.75,
+                        endRadius: max(size.width, size.height) * 0.75
+                    )
+                }
+            }
+
+        case "liquidMesh":
+            // Undulating turbulent 3D liquid fluid color mesh created from dominant artwork colors
+            if animated {
+                TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval)) { ctx in
+                    let t = ctx.date.timeIntervalSinceReferenceDate
+                    let snap = AudioReactor.shared.snapshot()
+                    let pulse = snap.active ? (snap.transient * 0.8 + snap.low * 0.4) : (0.5 + 0.5 * sin(t * 2.5))
+
+                    ZStack {
+                        Color.black
+
+                        // Liquid Chroma Wave Canvas
+                        Canvas { c, sz in
+                            let w = sz.width, h = sz.height
+                            // Layer 1: Dominant Primary Swirl
+                            var path1 = Path()
+                            path1.move(to: CGPoint(x: 0, y: h))
+                            var x: CGFloat = 0
+                            while x <= w + 20 {
+                                let u = Double(x) / Double(w)
+                                let wave = sin(u * .pi * 3.0 + t * 0.75) * 0.6 + cos(u * .pi * 5.0 - t * 0.5) * 0.4
+                                let y = h * 0.55 + CGFloat(wave) * (h * 0.22 + CGFloat(pulse) * 45)
+                                path1.addLine(to: CGPoint(x: x, y: y))
+                                x += 20
+                            }
+                            path1.addLine(to: CGPoint(x: w, y: h))
+                            path1.closeSubpath()
+
+                            c.drawLayer { l in
+                                l.addFilter(.blur(radius: 55))
+                                l.fill(path1, with: .linearGradient(
+                                    Gradient(colors: [accent.opacity(0.80), sec.opacity(0.40), Color.clear]),
+                                    startPoint: CGPoint(x: 0, y: h * 0.4),
+                                    endPoint: CGPoint(x: w, y: h)
+                                ))
+                            }
+
+                            // Layer 2: Counter-Rotating Secondary Wave
+                            var path2 = Path()
+                            path2.move(to: CGPoint.zero)
+                            x = 0
+                            while x <= w + 20 {
+                                let u = Double(x) / Double(w)
+                                let wave = cos(u * .pi * 3.2 - t * 0.65) * 0.5 + sin(u * .pi * 6.0 + t * 0.8) * 0.5
+                                let y = h * 0.45 + CGFloat(wave) * (h * 0.20 + CGFloat(pulse) * 40)
+                                path2.addLine(to: CGPoint(x: x, y: y))
+                                x += 20
+                            }
+                            path2.addLine(to: CGPoint(x: w, y: 0))
+                            path2.closeSubpath()
+
+                            c.drawLayer { l in
+                                l.addFilter(.blur(radius: 60))
+                                l.fill(path2, with: .linearGradient(
+                                    Gradient(colors: [tri.opacity(0.75), accent.opacity(0.35), Color.clear]),
+                                    startPoint: CGPoint(x: w, y: 0),
+                                    endPoint: CGPoint(x: 0, y: h * 0.6)
+                                ))
+                            }
+                        }
+
+                        // Saturated diffused artwork overlay
+                        fill(art, size)
+                            .blur(radius: 70)
+                            .saturation(1.75)
+                            .scaleEffect(1.15)
+                            .opacity(0.55)
+
+                        // Ambient light wash
+                        RadialGradient(
+                            colors: [accent.opacity(0.32 + 0.18 * pulse), .clear],
+                            center: .center,
+                            startRadius: 80,
+                            endRadius: size.width * 0.65
+                        )
+                        .blendMode(.plusLighter)
+
+                        // Vignette
+                        RadialGradient(
+                            colors: [Color.clear, Color.black.opacity(dim * 0.7), Color.black.opacity(min(1.0, dim * 1.5))],
+                            center: .center,
+                            startRadius: size.width * 0.25,
+                            endRadius: max(size.width, size.height) * 0.72
+                        )
+                    }
+                }
+            } else {
+                ZStack {
+                    Color.black
+                    fill(art, size).blur(radius: 70).saturation(1.75).scaleEffect(1.15).opacity(0.55)
+                    RadialGradient(
+                        colors: [accent.opacity(0.32), .clear],
+                        center: .center,
+                        startRadius: 80,
+                        endRadius: size.width * 0.65
+                    )
+                    .blendMode(.plusLighter)
+                    RadialGradient(
+                        colors: [Color.clear, Color.black.opacity(dim * 0.7), Color.black.opacity(min(1.0, dim * 1.5))],
+                        center: .center,
+                        startRadius: size.width * 0.25,
+                        endRadius: max(size.width, size.height) * 0.72
+                    )
+                }
+            }
+
+        case "particleSwarm":
+            // Swirling living celestial galaxy of 128 starlight particles mapped to album artwork colors
+            if animated {
+                TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval)) { ctx in
+                    let t = ctx.date.timeIntervalSinceReferenceDate
+                    let snap = AudioReactor.shared.snapshot()
+                    let pulse = snap.active ? (snap.transient * 0.9 + snap.low * 0.45) : (0.5 + 0.5 * sin(t * 3.0))
+
+                    ZStack {
+                        Color.black
+
+                        // Saturated core haze
+                        fill(art, size)
+                            .blur(radius: 80)
+                            .saturation(1.6)
+                            .opacity(0.40)
+                            .scaleEffect(1.15)
+
+                        Canvas { c, sz in
+                            let center = CGPoint(x: sz.width * 0.5, y: sz.height * 0.5)
+                            let maxR = min(sz.width, sz.height) * 0.48
+                            let count = 128
+
+                            for i in 0..<count {
+                                let id = Double(i)
+                                let u = id / Double(count)
+                                let baseR = (0.12 + 0.88 * sqrt(u)) * maxR
+                                let r = baseR + CGFloat(pulse) * 45.0 * CGFloat(1.0 - u)
+                                let spd = (0.18 + 0.35 * (1.0 - u)) * (i % 2 == 0 ? 1.0 : -0.7)
+                                let angle = id * 137.5 * .pi / 180.0 + t * spd
+
+                                let pt = CGPoint(
+                                    x: center.x + cos(angle) * r,
+                                    y: center.y + sin(angle) * r * 0.78
+                                )
+
+                                let tw = 0.35 + 0.65 * (0.5 + 0.5 * sin(t * 2.8 + id * 1.9))
+                                let ptSize: CGFloat = (i % 5 == 0) ? (3.5 + 2.5 * CGFloat(tw)) : (1.6 + 1.4 * CGFloat(tw))
+                                let colr = colors.isEmpty ? Color.cyan : colors[i % colors.count]
+
+                                c.fill(
+                                    Path(ellipseIn: CGRect(x: pt.x - ptSize * 0.5, y: pt.y - ptSize * 0.5, width: ptSize, height: ptSize)),
+                                    with: .color(colr.opacity(tw * 0.85))
+                                )
+
+                                if i % 8 == 0 {
+                                    let flareLen = ptSize * 2.4
+                                    var star = Path()
+                                    star.move(to: CGPoint(x: pt.x - flareLen, y: pt.y)); star.addLine(to: CGPoint(x: pt.x + flareLen, y: pt.y))
+                                    star.move(to: CGPoint(x: pt.x, y: pt.y - flareLen)); star.addLine(to: CGPoint(x: pt.x, y: pt.y + flareLen))
+                                    c.stroke(star, with: .color(Color.white.opacity(tw * 0.75)), lineWidth: 1.0)
+                                }
+                            }
+                        }
+
+                        // Central gravitational bloom
+                        RadialGradient(
+                            colors: [accent.opacity(0.35 + 0.20 * pulse), .clear],
+                            center: .center,
+                            startRadius: 40,
+                            endRadius: size.width * 0.55
+                        )
+                        .blendMode(.plusLighter)
+
+                        // Vignette
+                        RadialGradient(
+                            colors: [Color.clear, Color.black.opacity(dim * 0.75), Color.black.opacity(min(1.0, dim * 1.5))],
+                            center: .center,
+                            startRadius: size.width * 0.25,
+                            endRadius: max(size.width, size.height) * 0.72
+                        )
+                    }
+                }
+            } else {
+                ZStack {
+                    Color.black
+                    fill(art, size).blur(radius: 80).saturation(1.6).opacity(0.40).scaleEffect(1.15)
+                    RadialGradient(
+                        colors: [accent.opacity(0.35), .clear],
+                        center: .center,
+                        startRadius: 40,
+                        endRadius: size.width * 0.55
+                    )
+                    .blendMode(.plusLighter)
+                    RadialGradient(
+                        colors: [Color.clear, Color.black.opacity(dim * 0.75), Color.black.opacity(min(1.0, dim * 1.5))],
+                        center: .center,
+                        startRadius: size.width * 0.25,
+                        endRadius: max(size.width, size.height) * 0.72
+                    )
+                }
+            }
+
+        case "prism":
+            // Prismatic glass refraction: chromatic aberration split layers, rotating diamond facets & rainbow specular sweeps
+            if animated {
+                TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval)) { ctx in
+                    let t = ctx.date.timeIntervalSinceReferenceDate
+                    let snap = AudioReactor.shared.snapshot()
+                    let pulse = snap.active ? (snap.transient * 0.8 + snap.low * 0.4) : (0.5 + 0.5 * sin(t * 3.0))
+                    let caX = CGFloat(sin(t * 0.4) * 6.0)
+                    let caY = CGFloat(cos(t * 0.35) * 4.5)
+                    let sweepAngle = (t * 24.0).truncatingRemainder(dividingBy: 360.0)
+
+                    ZStack {
+                        Color.black
+
+                        // Chromatic aberration RGB split layers
+                        fill(art, size)
+                            .offset(x: -caX, y: -caY)
+                            .colorMultiply(Color(red: 1.0, green: 0.25, blue: 0.25))
+                            .opacity(0.45)
+                            .blendMode(.screen)
+
+                        fill(art, size)
+                            .offset(x: caX, y: caY)
+                            .colorMultiply(Color(red: 0.25, green: 0.40, blue: 1.0))
+                            .opacity(0.45)
+                            .blendMode(.screen)
+
+                        // Central crisp artwork
+                        fill(art, size)
+                            .contrast(1.15)
+                            .opacity(0.75)
+
+                        // Prismatic Rainbow Specular Sweep
+                        Canvas { c, sz in
+                            let sweepCenter = CGPoint(x: sz.width * 0.5, y: sz.height * 0.5)
+                            let sweepGrad = GraphicsContext.Shading.conicGradient(
+                                Gradient(colors: [
+                                    Color.red.opacity(0.18),
+                                    Color.orange.opacity(0.25),
+                                    Color.yellow.opacity(0.35),
+                                    Color.green.opacity(0.30),
+                                    Color.cyan.opacity(0.38),
+                                    Color.blue.opacity(0.28),
+                                    Color.purple.opacity(0.22),
+                                    Color.red.opacity(0.18)
+                                ]),
+                                center: sweepCenter,
+                                angle: .degrees(sweepAngle)
+                            )
+                            c.drawLayer { l in
+                                l.addFilter(.blur(radius: 40))
+                                l.fill(Path(CGRect(origin: .zero, size: sz)), with: sweepGrad)
+                            }
+                        }
+                        .blendMode(.plusLighter)
+
+                        // Crystalline facet highlights
+                        Canvas { c, sz in
+                            let fSize: CGFloat = min(sz.width, sz.height) * 0.28
+                            let centers = [
+                                CGPoint(x: sz.width * 0.35, y: sz.height * 0.40),
+                                CGPoint(x: sz.width * 0.65, y: sz.height * 0.60),
+                                CGPoint(x: sz.width * 0.50, y: sz.height * 0.50)
+                            ]
+                            for cpt in centers {
+                                var diamond = Path()
+                                diamond.move(to: CGPoint(x: cpt.x, y: cpt.y - fSize * 0.5))
+                                diamond.addLine(to: CGPoint(x: cpt.x + fSize * 0.5, y: cpt.y))
+                                diamond.addLine(to: CGPoint(x: cpt.x, y: cpt.y + fSize * 0.5))
+                                diamond.addLine(to: CGPoint(x: cpt.x - fSize * 0.5, y: cpt.y))
+                                diamond.closeSubpath()
+
+                                c.stroke(diamond, with: .color(Color.white.opacity(0.12 + 0.08 * pulse)), lineWidth: 1.2)
+                            }
+                        }
+
+                        // Vignette
+                        RadialGradient(
+                            colors: [Color.clear, Color.black.opacity(dim * 0.70), Color.black.opacity(min(1.0, dim * 1.5))],
+                            center: .center,
+                            startRadius: size.width * 0.25,
+                            endRadius: max(size.width, size.height) * 0.72
+                        )
+                    }
+                }
+            } else {
+                ZStack {
+                    Color.black
+                    fill(art, size).contrast(1.15).opacity(0.75)
+                    RadialGradient(
+                        colors: [Color.clear, Color.black.opacity(dim * 0.70), Color.black.opacity(min(1.0, dim * 1.5))],
+                        center: .center,
+                        startRadius: size.width * 0.25,
+                        endRadius: max(size.width, size.height) * 0.72
                     )
                 }
             }

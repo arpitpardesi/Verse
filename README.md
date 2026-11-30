@@ -184,10 +184,15 @@ Turn your entire display into an ambient music visualizer:
 
 ---
 
-## 🎨 Atmospheric Album Art Backgrounds
+## 🎨 Atmospheric Album Art Backgrounds & Living Cover Motion
 
-Add rich visual depth behind lyrics and inside the Island with 7 selectable effects:
+Add rich visual depth behind lyrics, on the lock screen, and inside the Island with 11 selectable effects and living cover animation:
 
+- **Living Cover Animation**: Brings physical album artwork to life with subtle 3D gyroscopic perspective tilt, diagonal holographic lacquer specular sheen sweeps, audio-reactive bass kick breathing (`scaleEffect(1.0 + bump)`), tactile bevel highlights, and ambient chromatic aura.
+- **Living Canvas (Animated)**: Suspends the 3D animated album cover in the center of the display with expanding acoustic beat ripples, cosmic stardust particle drift, and deep atmospheric backdrops.
+- **Liquid Chroma Waves**: Undulating, turbulent 3D fluid liquid color mesh generated directly from the album artwork's dominant palette, reacting dynamically to audio frequencies.
+- **Celestial Particle Galaxy**: Swirling galaxy of 128 starlight and nebular particles mapped to the album colors, expanding into orbital shockwaves on bass drops.
+- **Prismatic Glass Refraction**: Crystalline diamond glass refraction with RGB chromatic aberration split layers, rotating facets, and rainbow specular sweeps.
 - **Cinematic**: Photographic silver-gelatin monochrome contrast with slow Ken Burns drift, soft perimeter vignette, and an authentic sweeping celestial light beam cutting through atmospheric haze.
 - **Aura**: Multi-layered ambient chromatic bloom with fluid orbiting color orbs and radial gradients.
 - **Soft Blur**: Heavy 60px atmospheric blur with gentle scrim.
@@ -195,7 +200,7 @@ Add rich visual depth behind lyrics and inside the Island with 7 selectable effe
 - **Ken Burns**: Slow, cinematic panning and zoom camera motion.
 - **Duotone**: Saturated dual-tone monochrome wash matching the album's primary accent color.
 - **Split**: Elegant modern asymmetrical layout with lateral gradient fade across the canvas.
-- Features dedicated toggles for the Lyrics window and Island, plus an adjustable dimming slider.
+- Features dedicated toggles for the Lyrics window, Island, Lock Screen, and adjustable dimming sliders.
 
 ---
 

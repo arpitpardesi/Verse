@@ -239,15 +239,21 @@ struct ArtTab: View {
     @AppStorage(K.artIsland) private var artIsland = true
     @AppStorage(K.artEffect) private var effect = "aura"
     @AppStorage(K.artDim) private var dim = 0.45
+    @AppStorage(K.animateCover) private var animateCover = true
 
     var body: some View {
         let art = np.artwork ?? placeholderArt(np.colors)
         Form {
+            Section("Album cover motion") {
+                Toggle("Animate album art itself (Living Cover)", isOn: $animateCover)
+                Text("Brings album covers to life with subtle 3D gyroscopic tilt, holographic lacquer sheen sweeps, and audio-reactive bass breathing on lock screen and desktop.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Show album art") {
                 Toggle("Behind the lyrics (window and full screen)", isOn: $artOn)
                 Toggle("Behind the expanded island", isOn: $artIsland)
             }
-            Section("Effect") {
+            Section("Background effect") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
                     ForEach(ArtEffect.allCases) { e in
                         ZStack {

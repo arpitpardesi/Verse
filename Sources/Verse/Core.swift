@@ -12,6 +12,7 @@ enum K {
     static let record = "recordWidget", recordStyle = "recordStyle"
     static let scatter = "scatter", lean = "lean"
     static let artLyrics = "artLyrics", artIsland = "artIsland", artEffect = "artEffect", artDim = "artDim"
+    static let animateCover = "animateCover"
     static let glowStyle = "glowStyle", glowSync = "glowSync", glowColor = "glowColor"
     static let glowIntensity = "glowIntensity", glowWidth = "glowWidth", glowBPM = "glowBPM", glowSens = "glowSens"
     static let city = "city", unit = "tempUnit", expanded = "islandExpanded"
@@ -295,16 +296,91 @@ struct CoverView: View {
     var art: NSImage?
     var size: CGFloat
     var radius: CGFloat? = nil
+    var animated: Bool? = nil
+    @AppStorage(K.animateCover) private var animateCover = true
+    @ObservedObject private var np = NowPlaying.shared
+
+    private var isLiveAnimated: Bool {
+        if let a = animated { return a && np.isPlaying }
+        return animateCover && size >= 70 && np.isPlaying
+    }
+
     var body: some View {
-        Group {
-            if let art {
-                Image(nsImage: art).resizable().scaledToFill()
-            } else {
-                ZStack { Color.white.opacity(0.12); Image(systemName: "music.note").foregroundStyle(.white.opacity(0.6)) }
+        let r = radius ?? size * 0.22
+        if isLiveAnimated, let art {
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !np.isPlaying)) { ctx in
+                let t = ctx.date.timeIntervalSinceReferenceDate
+                let snap = AudioReactor.shared.snapshot()
+                let pulse = snap.active ? (snap.transient * 0.75 + snap.low * 0.35) : (0.5 + 0.5 * sin(t * 2.8))
+                let bump = CGFloat(min(0.045, 0.035 * pulse))
+
+                // Gyroscopic 3D perspective tilt
+                let pitch = sin(t * 0.7) * 3.8
+                let roll = cos(t * 0.55) * 4.2
+                let sheenOffset = CGFloat((t * 0.32).truncatingRemainder(dividingBy: 2.2) - 0.6) * size * 2.2
+
+                ZStack {
+                    // 1. Ambient chromatic aura bloom behind cover
+                    if size >= 100 {
+                        let auraColor = np.colors.first ?? .cyan
+                        RoundedRectangle(cornerRadius: r * 1.15, style: .continuous)
+                            .fill(auraColor.opacity(0.38 + 0.22 * pulse))
+                            .blur(radius: size * 0.15)
+                            .scaleEffect(1.0 + bump * 1.4)
+                    }
+
+                    // 2. Physical Album Cover artwork
+                    Image(nsImage: art)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: size, height: size)
+                        .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
+                        .overlay(
+                            // 3. Holographic Specular Light Sheen (sweeps diagonally across lacquer finish)
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: Color.white.opacity(0.0), location: 0.35),
+                                    .init(color: Color.white.opacity(0.35), location: 0.50),
+                                    .init(color: Color.white.opacity(0.0), location: 0.65),
+                                    .init(color: .clear, location: 1.0)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            .offset(x: sheenOffset, y: sheenOffset)
+                            .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
+                            .blendMode(.plusLighter)
+                        )
+                        .overlay(
+                            // 4. Subtle physical rim bevel highlight
+                            RoundedRectangle(cornerRadius: r, style: .continuous)
+                                .stroke(
+                                    LinearGradient(
+                                        colors: [Color.white.opacity(0.35), Color.white.opacity(0.08), Color.black.opacity(0.40)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 1.2
+                                )
+                        )
+                }
+                .scaleEffect(1.0 + bump)
+                .rotation3DEffect(.degrees(pitch), axis: (x: 1, y: 0, z: 0), perspective: 0.75)
+                .rotation3DEffect(.degrees(roll), axis: (x: 0, y: 1, z: 0), perspective: 0.75)
             }
+            .frame(width: size, height: size)
+        } else {
+            Group {
+                if let art {
+                    Image(nsImage: art).resizable().scaledToFill()
+                } else {
+                    ZStack { Color.white.opacity(0.12); Image(systemName: "music.note").foregroundStyle(.white.opacity(0.6)) }
+                }
+            }
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: radius ?? size * 0.22, style: .continuous))
     }
 }
 
