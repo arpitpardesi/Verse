@@ -4,6 +4,48 @@ All notable changes to **Verse** will be documented in this file.
 
 ---
 
+## [2.4] - 2026-12-01
+
+### 🌈 100% Borderless Edge Glow & Ambilight Overhaul
+- **Zero White Borders & Wireframes**: Completely removed all white border strokes, razor-sharp wireframe lines, and white gradient cores across all Edge Glow styles. Light now blooms organically from the display bezels with pure Gaussian diffusion fading smoothly to `.clear`.
+- **Pure Chromatic Saturation**: Edge glow color palettes now use saturated tones derived directly from album artwork without artificial white core stops.
+- **Redesigned Classic Styles**:
+  - **Atmospheric Bloom (`border`)**: 4-tier borderless ambient light wash with wide room bleed, mid-depth focused radiance, near-bezel halo, and corner blooms.
+  - **Orbital Beam (`rim`)**: Circulating chromatic energy stream traveling around display margins with velocity modulated by playback tempo and transients.
+  - **Spectrum Pulse (`spectrum`)**: Sleek acoustic light pillars rising from the bottom bezel and softly floating from the top bezel with smooth rounded caps and frequency-band energy interpolation.
+  - **Corner Blooms (`corners`)**: Soft atmospheric quadrant flares anchored in the 4 display corners with quadratic radial falloff, pulsing to sub-bass kicks and melodic highs.
+  - **Aurora Borealis (`aurora`)**: 4 undulating harmonic northern-lights curtain waves with organic phase shifts and shimmering upward wash.
+
+### ⚡ Brand New Animated Edge Glow Effects
+- **Laser Pulse (`laser`)**: Dual high-velocity counter-propagating laser energy streaks sweeping clockwise and counter-clockwise along screen perimeters, unleashing explosive collision flares on bass transients.
+- **Plasma Flow (`plasma`)**: Undulating, turbulent solar corona eddies with multi-wave sinusoidal fluid displacement hugging all four screen margins.
+- **Cosmic Embers (`stardust`)**: 48 floating starlight motes and embers dancing along display borders that dynamically drift inward with delicate diamond sparkles on bass drops.
+- **Legacy Ripple Removal**: Completely removed the legacy Bass Ripple effect from all pickers, drawers, settings, and lock screen menus.
+
+### 🔊 Spectral-Flux Audio Reactor DSP Engine
+- **Sub-Bass Spectral Flux Onset Detection**: Upgraded `AudioReactor` with real-time sub-bass spectral flux analysis ($\max(0, E_{\text{low}} - E_{\text{prevLow}})$) to detect kick drum hits, 808 transients, and bass drops with zero latency.
+- **Dedicated 120 Hz Cascaded Filter**: Isolates pure sub-bass punch (<120 Hz), preventing acoustic guitars or vocals from false-triggering beat pulses.
+- **Adaptive Dynamic Range Scaling**: Rapid instantaneous attack with natural musical decay (~1.2s half-life) and dynamic floor tracking, providing high contrast and expressive visual dynamics even at low volume levels.
+- **Punchy Transient Coupling**: `BeatSample` now exposes high-speed `transient` spike energy directly coupled to edge glow flaring.
+
+### ✨ Star Constellation Theme Complete Revamp
+- **Dynamic Word-by-Word Photon Beam Physics**: Progressive shooting light beam with traveling white-hot spark particle, node ignition shockwave, and astronomical chord triangulation connecting words in real time.
+- **8-Pass Poisson Repulsion Relaxation**: Enforces wide, spacious node distribution (130–180pt minimum distance) across the entire display, clearing the MacBook notch, clock header, avatar, and Touch ID.
+- **Eliminated Rogue Top-Left Crosshair**: Removed unanchored pointer artifact in the top-left corner by migrating all reticle ticks and starbursts directly into Canvas Cartesian coordinate offsets.
+
+### 🖼️ Album Artwork Synchronization & Resolution
+- **Fixed Stale Artwork Sync**: Fixed a race condition where previous song artwork persisted during song transitions by coupling artwork state directly to active track identity (`artworkTrack`).
+- **High-Resolution Artwork Fetching**: Upgraded Apple iTunes Search API resolution to `1200x1200bb` with query sanitization and `+` space encoding for crystal-clear Retina display rendering.
+- **Lock Screen Wallpaper Coherence**: Eliminated wallpaper generation race conditions on rapid track changes.
+
+### 🎬 Signature Animated Reel Themes Overhaul
+- **Kinetic Neon Cascade**: 3D cascading typography stream with perspective depth, pop-out 74pt heavyweight active word, 4-tier luminous neon tube glow, and drifting ambient embers.
+- **Apple Maps Live Activity**: Authentic iOS navigation card featuring 3D perspective city blocks with illuminated rooftops, glowing highway arteries with moving traffic lights, curved water body, and elevated 3D beacon pin with double concentric pulsing sonar rings.
+- **iMessage Chat Bubbles**: Authentic Apple curved speech bubble tails (`AppleBubbleShape`), graphite & iOS blue gradients, spring pop physics, and delivered receipts.
+- **Audio Corona Orb**: 360° rotating album orb encircled by 72 pulsating radial spectrum bars with word-by-word kinetic typography reveal.
+
+---
+
 ## [2.3.1] - 2026-11-29
 
 ### 🔒 Native Lock Screen Fidelity & Layout
