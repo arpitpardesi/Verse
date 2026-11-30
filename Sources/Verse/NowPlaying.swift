@@ -167,21 +167,57 @@ final class NowPlaying: ObservableObject {
             return
         }
 
-        artwork = nil
-        colors = palette(t.title)
         artTask = Task {
-            var url = t.artworkURL
-            if url == nil { url = await Self.itunesArt(t) }
-            guard let u = url, let (data, _) = try? await URLSession.shared.data(from: u),
-                  let img = NSImage(data: data), !Task.isCancelled else { return }
-            Self.artCache.setObject(img, forKey: cacheKey)
-            artwork = img
-            var c = img.dominantColors()
+            var loadedImage: NSImage?
+
+            // 1. Direct Apple Music raw data extraction (instantaneous, offline, zero network)
+            if t.source == "Music" {
+                loadedImage = await Self.fetchMusicAppArtwork()
+            }
+
+            // 2. Network URL download (Spotify or fallback)
+            if loadedImage == nil {
+                var url = t.artworkURL
+                if url == nil && t.source == "Music" {
+                    url = await Self.itunesArt(t)
+                }
+                if let u = url, let (data, _) = try? await URLSession.shared.data(from: u) {
+                    loadedImage = NSImage(data: data)
+                }
+            }
+
+            guard let finalImg = loadedImage, !Task.isCancelled else { return }
+            Self.artCache.setObject(finalImg, forKey: cacheKey)
+            self.artwork = finalImg
+            var c = finalImg.dominantColors()
             if !c.isEmpty {
                 while c.count < 3 { c.append(c[c.count % max(1, c.count)]) }
-                colors = c
+                self.colors = c
             }
         }
+    }
+
+    /// Extract raw embedded artwork directly from the macOS Music app process.
+    private static func fetchMusicAppArtwork() async -> NSImage? {
+        await Task.detached(priority: .userInitiated) { () -> NSImage? in
+            let script = """
+            tell application "Music"
+                try
+                    set t to current track
+                    set a to artwork 1 of t
+                    return raw data of a
+                on error
+                    return ""
+                end try
+            end tell
+            """
+            var err: NSDictionary?
+            guard let appleScript = NSAppleScript(source: script) else { return nil }
+            let descriptor = appleScript.executeAndReturnError(&err)
+            let data = descriptor.data
+            guard !data.isEmpty else { return nil }
+            return NSImage(data: data)
+        }.value
     }
 
     /// Apple Music has no artwork URL via AppleScript, so look it up on the free iTunes Search API.

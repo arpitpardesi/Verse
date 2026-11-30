@@ -275,6 +275,8 @@ final class LockScreenController: ObservableObject {
     private var originalWallpaperURL: URL?
     private let savedWallpaperKey = "verseSavedOriginalWallpaperURL"
     private var isRenderingWallpaper = false
+    private var hasAppliedLockWallpaper = false
+    private var lastAppliedTrackKey: Int?
 
     enum LockScreenBackgroundMode: String, CaseIterable, Identifiable {
         case cinematicClock = "cinematicClock" // Merged Lock Screen: Cinematic artwork wallpaper + Native macOS clock & UI
@@ -446,6 +448,7 @@ final class LockScreenController: ObservableObject {
                 guard let self else { return }
                 self.syncWallpaperState()
                 self.updatePanelVisibility()
+                self.objectWillChange.send()
             }
             .store(in: &bag)
 
@@ -454,6 +457,7 @@ final class LockScreenController: ObservableObject {
             .sink { [weak self] _ in
                 guard let self else { return }
                 self.syncWallpaperState()
+                self.objectWillChange.send()
             }
             .store(in: &bag)
 
@@ -463,25 +467,7 @@ final class LockScreenController: ObservableObject {
                 guard let self else { return }
                 self.syncWallpaperState()
                 self.updatePanelVisibility()
-            }
-            .store(in: &bag)
-
-        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                guard let self else { return }
-                if let effStr = UserDefaults.standard.string(forKey: "artEffect"),
-                   let eff = ArtEffect(rawValue: effStr),
-                   eff != self.artEffect {
-                    self.artEffect = eff
-                }
-                if let bgStr = UserDefaults.standard.string(forKey: "lockScreenBackground"),
-                   let bg = LockScreenBackgroundMode(rawValue: bgStr),
-                   bg != self.backgroundMode {
-                    self.backgroundMode = bg
-                }
-                self.syncWallpaperState()
-                self.updatePanelVisibility()
+                self.objectWillChange.send()
             }
             .store(in: &bag)
 
@@ -756,15 +742,15 @@ final class LockScreenController: ObservableObject {
     /// 1. Screen is locked (never applied on desktop!)
     /// 2. Lock screen feature is enabled
     /// 3. Background mode is cinematicClock
-    /// 4. "Backdrop Album Art" (artLyrics) option in menu/Settings is ENABLED
+    /// 4. "Show Album Art on Lock Screen" setting is enabled (defaults to true)
     /// 5. A track is actively PLAYING (NowPlaying.shared.isPlaying == true and track != nil)
     /// 6. High-res album artwork is present
     var canApplyLockWallpaper: Bool {
         guard isLocked else { return false }
         guard UserDefaults.standard.bool(forKey: "lockScreenEnabled") else { return false }
         guard backgroundMode == .cinematicClock else { return false }
-        let artOption = UserDefaults.standard.object(forKey: K.artLyrics) == nil ? true : UserDefaults.standard.bool(forKey: K.artLyrics)
-        guard artOption else { return false }
+        let lockArtOption = UserDefaults.standard.object(forKey: "lockScreenArt") == nil ? true : UserDefaults.standard.bool(forKey: "lockScreenArt")
+        guard lockArtOption else { return false }
         guard NowPlaying.shared.isPlaying && NowPlaying.shared.track != nil else { return false }
         guard NowPlaying.shared.artwork != nil else { return false }
         return true
@@ -772,8 +758,11 @@ final class LockScreenController: ObservableObject {
 
     /// Determines whether album art should be displayed on the lock screen overlay in .artwork mode.
     var canShowAlbumArt: Bool {
-        let artOption = UserDefaults.standard.object(forKey: K.artLyrics) == nil ? true : UserDefaults.standard.bool(forKey: K.artLyrics)
-        return artOption && NowPlaying.shared.isPlaying && NowPlaying.shared.artwork != nil
+        guard UserDefaults.standard.bool(forKey: "lockScreenEnabled") else { return false }
+        let lockArtOption = UserDefaults.standard.object(forKey: "lockScreenArt") == nil ? true : UserDefaults.standard.bool(forKey: "lockScreenArt")
+        guard lockArtOption else { return false }
+        guard NowPlaying.shared.isPlaying && NowPlaying.shared.track != nil else { return false }
+        return NowPlaying.shared.artwork != nil
     }
 
     func syncWallpaperState() {
@@ -822,6 +811,14 @@ final class LockScreenController: ObservableObject {
         }
         guard !isRenderingWallpaper else { return }
         guard let screen = primaryScreen else { return }
+        guard let art = NowPlaying.shared.artwork else { return }
+
+        let currentEffect = artEffect.rawValue
+        let trackKey = abs("\((NowPlaying.shared.track?.title ?? "preview"))_\((NowPlaying.shared.track?.artist ?? "verse"))_\(currentEffect)".hashValue)
+
+        if hasAppliedLockWallpaper && lastAppliedTrackKey == trackKey {
+            return
+        }
 
         // Save original wallpaper URL if not already captured
         if originalWallpaperURL == nil {
@@ -835,12 +832,9 @@ final class LockScreenController: ObservableObject {
             }
         }
 
-        guard let art = NowPlaying.shared.artwork else { return }
-
         isRenderingWallpaper = true
         let sf = screen.frame
 
-        let currentEffect = artEffect.rawValue
         let composition = LockScreenCinematicWallpaperView(
             artwork: art,
             size: sf.size,
@@ -860,7 +854,6 @@ final class LockScreenController: ObservableObject {
 
         let dir = supportDir().appendingPathComponent("VerseLockWallpapers")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let trackKey = abs("\((NowPlaying.shared.track?.title ?? "preview"))_\((NowPlaying.shared.track?.artist ?? "verse"))_\(currentEffect)".hashValue)
         let fileURL = dir.appendingPathComponent("lock_art_\(trackKey).png")
 
         if let tiff = renderedImage.tiffRepresentation,
@@ -870,6 +863,8 @@ final class LockScreenController: ObservableObject {
                 try data.write(to: fileURL)
                 if canApplyLockWallpaper {
                     try NSWorkspace.shared.setDesktopImageURL(fileURL, for: screen, options: [:])
+                    hasAppliedLockWallpaper = true
+                    lastAppliedTrackKey = trackKey
                     lockLog("applyLockScreenWallpaper: applied wallpaper \(fileURL.path)")
                 } else {
                     restoreOriginalWallpaper()
@@ -883,6 +878,12 @@ final class LockScreenController: ObservableObject {
     }
 
     func restoreOriginalWallpaper() {
+        guard hasAppliedLockWallpaper || originalWallpaperURL != nil || UserDefaults.standard.string(forKey: savedWallpaperKey) != nil else {
+            return
+        }
+        hasAppliedLockWallpaper = false
+        lastAppliedTrackKey = nil
+
         guard let screen = primaryScreen else { return }
         let targetURL = originalWallpaperURL ?? (UserDefaults.standard.string(forKey: savedWallpaperKey).flatMap { URL(string: $0) })
         let fallbackURL = URL(fileURLWithPath: "/System/Library/CoreServices/DefaultDesktop.heic")
@@ -895,7 +896,7 @@ final class LockScreenController: ObservableObject {
             restoreURL = fallbackURL
         }
 
-        // Only call setDesktopImageURL if the desktop is currently displaying a Verse wallpaper or different
+        // Only call setDesktopImageURL if the desktop is currently displaying a Verse wallpaper
         if let current = NSWorkspace.shared.desktopImageURL(for: screen),
            (current.path.contains("VerseLockWallpapers") || current.path.contains("LockWallpapers") || current.path != restoreURL.path) {
             do {
@@ -907,7 +908,9 @@ final class LockScreenController: ObservableObject {
         }
 
         originalWallpaperURL = nil
-        UserDefaults.standard.removeObject(forKey: savedWallpaperKey)
+        if UserDefaults.standard.string(forKey: savedWallpaperKey) != nil {
+            UserDefaults.standard.removeObject(forKey: savedWallpaperKey)
+        }
     }
 
     func restoreOriginalWallpaperIfSaved() {

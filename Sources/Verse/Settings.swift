@@ -302,6 +302,7 @@ struct IslandTab: View {
 
 struct LockScreenTab: View {
     @AppStorage("lockScreenEnabled") private var lockScreenEnabled = true
+    @AppStorage("lockScreenArt") private var lockScreenArt = true
     @AppStorage("lockScreenLayout") private var lockScreenLayout = "fullscreen"
     @AppStorage("lockScreenTheme") private var lockScreenTheme = "stars"
     @AppStorage("lockScreenEdgeLight") private var lockScreenEdgeLight = true
@@ -319,6 +320,10 @@ struct LockScreenTab: View {
             Section("Lock Screen Player") {
                 Toggle("Show album player on Lock Screen", isOn: $lockScreenEnabled)
                 if lockScreenEnabled {
+                    Toggle("Show Album Art on Lock Screen", isOn: $lockScreenArt)
+                        .onChange(of: lockScreenArt) { _, _ in
+                            lock.syncWallpaperState()
+                        }
                     Picker("Layout Mode", selection: $lockScreenLayout) {
                         Text("Full Screen (Immersive Canvas)").tag("fullscreen")
                         Text("Compact Card (Center Widget)").tag("compact")

@@ -10,6 +10,7 @@ struct MenuView: View {
     @AppStorage(K.mode) private var mode = "island"
     @AppStorage(K.theme) private var theme = LyricTheme.bigWord.rawValue
     @AppStorage(K.artLyrics) private var artLyrics = true
+    @AppStorage("lockScreenArt") private var lockScreenArt = true
     @AppStorage(K.artIsland) private var artIsland = true
     @AppStorage(K.artEffect) private var artEffect = "aura"
     @AppStorage(K.glow) private var glow = false
@@ -523,6 +524,21 @@ struct MenuView: View {
                 }
                 .toggleStyle(.switch)
                 .controlSize(.small)
+
+                Spacer()
+            }
+
+            HStack {
+                Toggle(isOn: $lockScreenArt) {
+                    Label("Lock Screen Album Art", systemImage: "lock.display")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .onChange(of: lockScreenArt) { _, _ in
+                    LockScreenController.shared.syncWallpaperState()
+                }
 
                 Spacer()
             }
