@@ -4,6 +4,24 @@ All notable changes to **Verse** will be documented in this file.
 
 ---
 
+## [2.4.1] - 2026-12-01
+
+### 🖼️ Living Album Art Animations
+- **3D Gyroscopic Cover Tilt**: Album artwork now responds with subtle perspective tilt, audio-reactive bass breathing (`scaleEffect`), and a holographic lacquer sheen sweep.
+- **4 New Album Art Visualizers**:
+  - **Living Canvas** — Full-bleed edge-to-edge artwork with 2.5D cinematic camera drift, volumetric light rays, and cosmic stardust embers.
+  - **Liquid Chroma Waves** — Deep-blurred saturated color wash with acoustic ripple rings and centered 3D living cover.
+  - **Celestial Particle Galaxy** — Album-colored particle swarm orbiting the centered cover with dynamic stardust motes.
+  - **Prismatic Glass Refraction** — Multi-faceted kaleidoscopic prismatic shard reflections radiating from the artwork.
+
+### 🔧 Bug Fixes & Polish
+- **Removed Diagonal White Line**: Completely removed the sweeping celestial light beam that drew a diagonal white line across both the lock screen and cinematic artwork effect.
+- **Lock Screen Transparency Restored**: Fixed lock screen overlay rendering opaque backgrounds on the live lock screen, which was hiding macOS's native clock, date, avatar, and password field. The overlay is now transparent during actual lock, with artwork applied as a macOS wallpaper underneath.
+- **Star Theme Word Pacing**: Fixed lyrics appearing sluggish and out of sync in the Star constellation theme. Words now advance at a natural spoken pace (~0.38s per word) instead of being linearly stretched across the entire line duration. Once all words are spoken, the last word holds until the next lyric line begins — no more artificially slow crawl during musical interludes.
+- **Star Constellation Pointer Cleanup**: Diamond star sparkles replace soft radial blooms on select nodes; geometric triangulation chords add depth to the constellation network.
+
+---
+
 ## [2.4] - 2026-12-01
 
 ### 🌈 100% Borderless Edge Glow & Ambilight Overhaul
