@@ -533,6 +533,15 @@ struct ThemeBackground: View {
             CotodamaFlowBackground(c0: c0, c1: c1, animated: animated)
         case .cotodamaBeat:
             CotodamaBeatBackground(tint: c0, animated: animated)
+        case .kineticNeon:
+            LinearGradient(colors: [c0.opacity(0.85), c1.opacity(0.40), .black], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .appleMaps, .imessage:
+            Color.black
+        case .audioCorona:
+            ZStack {
+                Color.black
+                RadialGradient(colors: [c0.opacity(0.35), .clear], center: .center, startRadius: 0, endRadius: 500)
+            }
         case .cotodamaBox:
             CotodamaBoxBackground(tint: c0, animated: animated)
         case .aura where !animated:
@@ -1448,6 +1457,26 @@ struct SyncedLyrics: View {
 
         case .cotodamaBox:
             CotodamaBoxView(cur: cur, next: text(index + 1), index: index, progress: progress, accent: s.accent, animated: animated, s: s)
+                .id(index)
+                .transition(.opacity)
+
+        case .kineticNeon:
+            KineticNeonCascadeView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s)
+                .id(index)
+                .transition(.opacity)
+
+        case .appleMaps:
+            AppleMapsCardView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s)
+                .id(index)
+                .transition(.scale(scale: 0.94).combined(with: .opacity))
+
+        case .imessage:
+            IMessageLyricsView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s)
+                .id(index)
+                .transition(.opacity)
+
+        case .audioCorona:
+            AudioCoronaOrbView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s)
                 .id(index)
                 .transition(.opacity)
         }
@@ -3327,7 +3356,7 @@ struct LyricsView: View {
     /// Fill-style themes need smooth progress; the rest only change per word/line.
     var tick: Double {
         guard np.isPlaying else { return 1.0 }
-        let smooth: [LyricTheme] = [.cotodama, .cotodamaVisualizer, .cotodamaCanvas, .cotodamaFlow, .cotodamaBeat, .cotodamaBox, .karaoke, .poster, .typewriter, .metric, .pop, .glitch, .cinema, .stars, .cyberpunk, .quantum, .prism, .aurora, .cassette, .spotlight, .magazine, .ipod, .matrix, .horizon, .disc]
+        let smooth: [LyricTheme] = [.cotodama, .cotodamaVisualizer, .cotodamaCanvas, .cotodamaFlow, .cotodamaBeat, .cotodamaBox, .karaoke, .poster, .typewriter, .metric, .pop, .glitch, .cinema, .stars, .cyberpunk, .quantum, .prism, .aurora, .cassette, .spotlight, .magazine, .ipod, .matrix, .horizon, .disc, .kineticNeon, .appleMaps, .imessage, .audioCorona]
         let interval = PowerOptimizer.shared.isLowPowerMode ? 0.033 : 0.016
         return smooth.contains(theme) ? interval : 0.1
     }

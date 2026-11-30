@@ -22,10 +22,14 @@ extension Notification.Name {
 }
 
 enum LyricTheme: String, CaseIterable, Identifiable {
-    case cotodama, cotodamaCanvas, cotodamaFlow, cotodamaBeat, cotodamaBox, cotodamaVisualizer, bigWord, jumble, metric, wave, pop, echo, cinema, liquid, synthwave, vinyl, glitch, orbit, bigWords, karaoke, neon, terminal, aura, minimal, lens, stars, typewriter, poster, cyberpunk, quantum, whisper, zen, prism, aurora, cassette, spotlight, magazine, ipod, matrix, horizon, disc
+    case cotodama, cotodamaCanvas, cotodamaFlow, cotodamaBeat, cotodamaBox, cotodamaVisualizer, bigWord, jumble, metric, wave, pop, echo, cinema, liquid, synthwave, vinyl, glitch, orbit, bigWords, karaoke, neon, terminal, aura, minimal, lens, stars, typewriter, poster, cyberpunk, quantum, whisper, zen, prism, aurora, cassette, spotlight, magazine, ipod, matrix, horizon, disc, kineticNeon, appleMaps, imessage, audioCorona
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .kineticNeon: return "Kinetic Neon Cascade"
+        case .appleMaps: return "Apple Maps Live Activity"
+        case .imessage: return "iMessage Chat Bubbles"
+        case .audioCorona: return "Audio Corona Orb"
         case .cotodama: return "COTODAMA (Lyric Sync Engine)"
         case .cotodamaVisualizer: return "COTODAMA Visualizer"
         case .cotodamaCanvas: return "Cotodama Canvas"

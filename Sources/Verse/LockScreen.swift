@@ -325,9 +325,24 @@ final class LockScreenController: ObservableObject {
     }
 
     enum LockTheme: String, CaseIterable, Identifiable {
-        case subtle = "subtle"
+        // --- Reel 2026 Signatures ---
+        case kineticNeon = "kineticNeon"
+        case appleMaps = "appleMaps"
+        case imessage = "imessage"
+        case audioCorona = "audioCorona"
         case stars = "stars"
+
+        // --- Core Verse Themes ---
         case horizon = "horizon"
+        case neon = "neon"
+        case karaoke = "karaoke"
+        case synthwave = "synthwave"
+        case matrix = "matrix"
+        case terminal = "terminal"
+        case minimal = "minimal"
+        case aura = "aura"
+        case ipod = "ipod"
+        case subtle = "subtle"
         case cotodamaFlow = "cotodamaFlow"
         case cotodamaBeat = "cotodamaBeat"
         case cotodamaCanvas = "cotodamaCanvas"
@@ -338,9 +353,21 @@ final class LockScreenController: ObservableObject {
 
         var title: String {
             switch self {
-            case .subtle: return "Subtle Lyrics"
+            case .kineticNeon: return "Kinetic Neon Cascade"
+            case .appleMaps: return "Apple Maps Live Activity"
+            case .imessage: return "iMessage Chat Bubbles"
+            case .audioCorona: return "Audio Corona Orb"
             case .stars: return "Stars (Constellation)"
             case .horizon: return "Celestial Horizon"
+            case .neon: return "Neon Studio"
+            case .karaoke: return "Karaoke"
+            case .synthwave: return "Synthwave"
+            case .matrix: return "Matrix"
+            case .terminal: return "Terminal"
+            case .minimal: return "Minimal"
+            case .aura: return "Aura"
+            case .ipod: return "Classic Pod"
+            case .subtle: return "Subtle Lyrics"
             case .cotodamaFlow: return "Cotodama Flow"
             case .cotodamaBeat: return "Cotodama Kinetic"
             case .cotodamaCanvas: return "Kinetic Canvas"
@@ -351,15 +378,31 @@ final class LockScreenController: ObservableObject {
 
         var icon: String {
             switch self {
-            case .subtle: return "text.quote"
+            case .kineticNeon: return "bolt.horizontal.fill"
+            case .appleMaps: return "map.fill"
+            case .imessage: return "message.fill"
+            case .audioCorona: return "circle.circle.fill"
             case .stars: return "sparkles"
             case .horizon: return "sun.horizon.fill"
+            case .neon: return "lightbulb.fill"
+            case .karaoke: return "mic.fill"
+            case .synthwave: return "waveform.path"
+            case .matrix: return "qrcode"
+            case .terminal: return "terminal.fill"
+            case .minimal: return "text.alignleft"
+            case .aura: return "aqi.medium"
+            case .ipod: return "ipod"
+            case .subtle: return "text.quote"
             case .cotodamaFlow: return "wind"
             case .cotodamaBeat: return "bolt.fill"
             case .cotodamaCanvas: return "square.grid.2x2"
             case .turntable: return "record.circle"
             case .artwork: return "photo"
             }
+        }
+
+        var asLyricTheme: LyricTheme? {
+            LyricTheme(rawValue: self.rawValue)
         }
     }
 
@@ -1299,6 +1342,42 @@ struct LockScreenFullScreenView: View {
                         let activePos = (lock.theme == .stars) ? (pos + starLeadTime) : pos
                         let idx = lineIndex(lines, activePos)
                         switch lock.theme {
+                        case .kineticNeon:
+                            KineticNeonCascadeView(
+                                lines: lines,
+                                index: idx,
+                                pos: pos,
+                                accent: tint,
+                                animated: np.isPlaying,
+                                s: style
+                            )
+                        case .appleMaps:
+                            AppleMapsCardView(
+                                lines: lines,
+                                index: idx,
+                                pos: pos,
+                                accent: tint,
+                                animated: np.isPlaying,
+                                s: style
+                            )
+                        case .imessage:
+                            IMessageLyricsView(
+                                lines: lines,
+                                index: idx,
+                                pos: pos,
+                                accent: tint,
+                                animated: np.isPlaying,
+                                s: style
+                            )
+                        case .audioCorona:
+                            AudioCoronaOrbView(
+                                lines: lines,
+                                index: idx,
+                                pos: pos,
+                                accent: tint,
+                                animated: np.isPlaying,
+                                s: style
+                            )
                         case .subtle:
                             LockScreenSubtleLyricsView(
                                 lines: lines,
@@ -1396,6 +1475,27 @@ struct LockScreenFullScreenView: View {
                                     .shadow(color: .black.opacity(0.6), radius: 18, y: 8)
                                 Spacer()
                             }
+                        default:
+                            if let mapped = lock.theme.asLyricTheme {
+                                SyncedLyrics(
+                                    theme: mapped,
+                                    lines: lines,
+                                    index: idx,
+                                    pos: pos,
+                                    s: style,
+                                    animated: np.isPlaying
+                                )
+                                .padding(.horizontal, 40)
+                            } else {
+                                LockScreenSubtleLyricsView(
+                                    lines: lines,
+                                    index: idx,
+                                    pos: pos,
+                                    accent: tint,
+                                    animated: np.isPlaying,
+                                    s: style
+                                )
+                            }
                         }
                     } else {
                         // Instrumental or awaiting lyrics: show Constellation waiting chart or Visualizer
@@ -1433,6 +1533,52 @@ struct LockScreenFullScreenView: View {
                                     animated: np.isPlaying,
                                     s: style
                                 )
+                            } else if lock.theme == .kineticNeon {
+                                KineticNeonCascadeView(
+                                    lines: [],
+                                    index: -1,
+                                    pos: pos,
+                                    accent: tint,
+                                    animated: np.isPlaying,
+                                    s: style
+                                )
+                            } else if lock.theme == .appleMaps {
+                                AppleMapsCardView(
+                                    lines: [],
+                                    index: -1,
+                                    pos: pos,
+                                    accent: tint,
+                                    animated: np.isPlaying,
+                                    s: style
+                                )
+                            } else if lock.theme == .imessage {
+                                IMessageLyricsView(
+                                    lines: [],
+                                    index: -1,
+                                    pos: pos,
+                                    accent: tint,
+                                    animated: np.isPlaying,
+                                    s: style
+                                )
+                            } else if lock.theme == .audioCorona {
+                                AudioCoronaOrbView(
+                                    lines: [],
+                                    index: -1,
+                                    pos: pos,
+                                    accent: tint,
+                                    animated: np.isPlaying,
+                                    s: style
+                                )
+                            } else if let mapped = lock.theme.asLyricTheme {
+                                SyncedLyrics(
+                                    theme: mapped,
+                                    lines: [],
+                                    index: -1,
+                                    pos: pos,
+                                    s: style,
+                                    animated: np.isPlaying
+                                )
+                                .padding(.horizontal, 40)
                             } else {
                                 StarLyricsConstellationView(
                                     lines: [],
@@ -2058,15 +2204,48 @@ struct LockScreenControlsBar: View {
                     }
                 }
 
-                Section("Lock Screen Themes") {
-                    ForEach(LockScreenController.LockTheme.allCases) { th in
+                Section("Reel Signatures") {
+                    ForEach([
+                        LockScreenController.LockTheme.kineticNeon,
+                        LockScreenController.LockTheme.appleMaps,
+                        LockScreenController.LockTheme.imessage,
+                        LockScreenController.LockTheme.audioCorona,
+                        LockScreenController.LockTheme.stars
+                    ]) { th in
                         Button {
                             withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
                                 lock.theme = th
                             }
                             UserDefaults.standard.set(th.rawValue, forKey: "lockScreenTheme")
                         } label: {
-                            Label(th.title, systemImage: th.icon)
+                            HStack {
+                                Label(th.title, systemImage: th.icon)
+                                if lock.theme == th {
+                                    Spacer()
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Section("More Themes") {
+                    ForEach(LockScreenController.LockTheme.allCases.filter { th in
+                        th != .kineticNeon && th != .appleMaps && th != .imessage && th != .audioCorona && th != .stars
+                    }) { th in
+                        Button {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                                lock.theme = th
+                            }
+                            UserDefaults.standard.set(th.rawValue, forKey: "lockScreenTheme")
+                        } label: {
+                            HStack {
+                                Label(th.title, systemImage: th.icon)
+                                if lock.theme == th {
+                                    Spacer()
+                                    Image(systemName: "checkmark")
+                                }
+                            }
                         }
                     }
                 }

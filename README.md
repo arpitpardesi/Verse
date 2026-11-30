@@ -49,6 +49,10 @@ Every theme in Verse is designed with its own unique layout, motion identity, gr
 
 | Theme | Aesthetic & Behavior |
 |---|---|
+| **Kinetic Neon Cascade** ⚡ | Vertically stacked kinetic typography with vibrant multi-tier neon letter glow on active lyrics, fluid vertical sliding cascade, and backdrop illumination. |
+| **Apple Maps Live Activity** 🗺️ | Floating iOS Live Activity navigation card with satellite dark mode vector grid, pulsating purple radar beacon pin, dynamic destination tag, and Apple Pay badge. |
+| **iMessage Chat Bubbles** 💬 | Authentic iOS Messages conversation thread with alternating blue outgoing / graphite incoming bubble tails, contact avatar header, and "Delivered" delivery status. |
+| **Audio Corona Orb** 🪐 | 360° circular audio spectrum corona with 72 pulsating reactive frequency bars surrounding a central album art orb, paired with cinematic uppercase typography. |
 | **Cassette** 📼 | Vintage 1980s Walkman cassette tape with dual spinning geared sprockets, moving magnetic tape, mixtape label, and tape counter. |
 | **Spotlight** 🔦 | Moody theatrical overhead spotlight cutting through atmospheric haze with floor light pool, cast shadow, and illuminated lyrics. |
 | **Magazine** 📰 | High-fashion editorial spread with oversized volume index, two-column grid, giant drop-cap initials, and barcode accents. |
@@ -95,7 +99,7 @@ Every theme in Verse is designed with its own unique layout, motion identity, gr
 - **Compact Card with Subtle Synced Lyrics**:
   - **3-Line Subtle Synced Lyrics**: Features smooth active-line scaling, soft accent glow, and automatic line-by-line scrolling.
   - **Interactive Seek Bar & Scrubber**: Displays a live playback progress bar with elapsed and remaining timestamps alongside full playback controls (Previous, Play/Pause, Next).
-  - **Dynamic Theme Cycling**: Click to switch between Subtle Lyrics, Stars Constellation, Celestial Horizon, Vinyl Turntable, and Full Album Artwork.
+  - **Dynamic Theme Cycling & Lock Themes**: Switch seamlessly between Reel Signatures (Kinetic Neon, Apple Maps Live Activity, iMessage Bubbles, Audio Corona Orb, Stars Constellation), Core Themes (Celestial Horizon, Neon Studio, Karaoke, Synthwave, Matrix, Terminal, Minimal, Aura, Classic Pod, Cotodama Flow/Beat/Canvas, Turntable, Album Art), and customize all 7 Backdrop Art Effects (Cinematic, Aura, Blur, Duotone, Split, Full, Ken Burns) directly on your lock screen.
 - **Sweeping Celestial Light Beam**: Atmospheric starlight beam sweeps dynamically across the lock screen with authentic Gaussian bloom and `.plusLighter` blend mode.
 - **Desktop Preview**: Test and customize your lock screen look anytime from within macOS using the in-app preview toggle in Settings, complete with a dedicated preview digital clock.
 - **Face Unlock (Beta)**:
@@ -367,6 +371,7 @@ Sources/Verse/
 ├── Lyrics.swift         # LRCLIB API client, LRC parser & sync store
 ├── LyricsChrome.swift   # Hover-activated floating control bars for lyrics
 ├── Themes.swift         # 40+ typography lyric themes & theme rendering container
+├── ReelThemes.swift     # Kinetic Neon, Apple Maps, iMessage, and Audio Corona implementations
 ├── Art.swift            # Atmospheric album art effects (Cinematic beam, Aura, etc.)
 ├── Island.swift         # Dynamic Island (Notch & Floating), seeker & media controls
 ├── Glow.swift           # ScreenCaptureKit live audio reactor & edge glow renderer
