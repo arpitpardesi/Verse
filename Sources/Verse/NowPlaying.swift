@@ -123,7 +123,7 @@ final class NowPlaying: ObservableObject {
             }
             return
         }
-        if track != pick.0 { track = pick.0; loadArtwork(pick.0) }
+        if track != pick.0 || artwork == nil { track = pick.0; loadArtwork(pick.0) }
         let wasPlaying = isPlaying
         isPlaying = pick.1
         if wasPlaying != isPlaying {
