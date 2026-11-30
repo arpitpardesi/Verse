@@ -2273,11 +2273,20 @@ struct Constellation: View, Equatable {
                 let starLeadTime: Double = 0.45
                 let realPos = animated ? (NowPlaying.shared.position(at: ctx.date) + LyricsStore.shared.totalOffset + starLeadTime) : (pos + starLeadTime)
                 let elapsed = max(0, realPos - curLine.time)
-                let lineProg = min(1.0, max(0.0, elapsed / (lineDur * 0.94)))
 
                 let curWords = wordsOf(curLine.text)
                 let totalWords = max(1, curWords.count)
-                let wordPos = lineProg * Double(totalWords)
+
+                // Natural word pacing: each word gets ~0.38s, capped so all words finish
+                // within 70% of the line duration (the rest is hold time on the last word).
+                let naturalWordDur = 0.38
+                let spokenDur = min(lineDur * 0.70, naturalWordDur * Double(totalWords))
+                let wordPos: Double
+                if elapsed >= spokenDur {
+                    wordPos = Double(totalWords) - 0.001
+                } else {
+                    wordPos = min(Double(totalWords) - 0.001, (elapsed / spokenDur) * Double(totalWords))
+                }
                 let curWordIdx = min(totalWords - 1, max(0, Int(wordPos)))
                 let wordFraction = wordPos - Double(curWordIdx)
 

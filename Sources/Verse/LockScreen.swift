@@ -1756,12 +1756,22 @@ struct StarLyricsConstellationView: View {
         let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curLine.time + 4.0)
         let duration = max(1.0, nextTime - curLine.time)
         let elapsed = max(0.0, curTime - curLine.time)
-        let lineProgress = min(1.0, max(0.0, elapsed / (duration * 0.94)))
 
         let rawCurWords = curLine.text.split(separator: " ").map(String.init).filter(isValidWord)
         let curWords = rawCurWords.isEmpty ? curLine.text.split(separator: " ").map(String.init) : rawCurWords
         let totalWords = max(1, curWords.count)
-        let wordPos = lineProgress * Double(totalWords)
+
+        // Natural word pacing: each word gets ~0.38s, capped so all words finish
+        // within 70% of the line duration (the rest is hold time on the last word).
+        let naturalWordDur = 0.38
+        let spokenDur = min(duration * 0.70, naturalWordDur * Double(totalWords))
+        let wordPos: Double
+        if elapsed >= spokenDur {
+            // All words spoken — hold on last word
+            wordPos = Double(totalWords) - 0.001
+        } else {
+            wordPos = min(Double(totalWords) - 0.001, (elapsed / spokenDur) * Double(totalWords))
+        }
         let curWordIdx = min(totalWords - 1, max(0, Int(wordPos)))
         let wordFraction = wordPos - Double(curWordIdx)
         let activeWord = curWordIdx < curWords.count ? curWords[curWordIdx] : ""
