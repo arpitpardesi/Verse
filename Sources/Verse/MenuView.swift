@@ -391,11 +391,14 @@ struct MenuView: View {
 
             // Menu Dropdown
             Menu {
-                Section("Signature Reel Themes") {
+                Section("Signature Reel & Full-Screen Themes") {
                     themeItem(.kineticNeon)
                     themeItem(.appleMaps)
                     themeItem(.imessage)
                     themeItem(.audioCorona)
+                    themeItem(.kineticGrid)
+                    themeItem(.zeroGravity)
+                    themeItem(.hyperTunnel)
                 }
 
                 Section("COTODAMA Lyric Speaker") {

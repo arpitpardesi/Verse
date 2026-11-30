@@ -49,10 +49,13 @@ Every theme in Verse is designed with its own unique layout, motion identity, gr
 
 | Theme | Aesthetic & Behavior |
 |---|---|
-| **Kinetic Neon Cascade** ⚡ | Vertically stacked kinetic typography with vibrant multi-tier neon letter glow on active lyrics, fluid vertical sliding cascade, and backdrop illumination. |
-| **Apple Maps Live Activity** 🗺️ | Floating iOS Live Activity navigation card with satellite dark mode vector grid, pulsating purple radar beacon pin, dynamic destination tag, and Apple Pay badge. |
-| **iMessage Chat Bubbles** 💬 | Authentic iOS Messages conversation thread with alternating blue outgoing / graphite incoming bubble tails, contact avatar header, and "Delivered" delivery status. |
-| **Audio Corona Orb** 🪐 | 360° circular audio spectrum corona with 72 pulsating reactive frequency bars surrounding a central album art orb, paired with cinematic uppercase typography. |
+| **Kinetic Neon Cascade** ⚡ | Vertically flowing 3D kinetic typography stream where words glide down with physical depth; the active word pops into the foreground in giant heavyweight typography with 4-tier luminous neon tube glow, 3D perspective tilt, and floating ember particles. |
+| **Apple Maps Live Activity** 🗺️ | 3D satellite perspective map card featuring isometric city blocks, glowing highway arteries, elevated purple beacon pin with concentric radar sonar rings, ambient screen perimeter glow, and Apple Pay badge. |
+| **iMessage Chat Bubbles** 💬 | Authentic iOS Messages conversation floating in space with genuine Apple curved tail shapes, iOS blue outgoing & graphite incoming bubbles, spring pop physics, and "Delivered" receipts. |
+| **Audio Corona Orb** 🪐 | 360° celestial audio spectrum corona with 72 pulsating reactive frequency bars surrounding a rotating album orb, set against a curved planetary horizon with word-by-word kinetic typography reveal. |
+| **Full-Screen Kinetic Poster** 📐 | Expansive full-screen typography composition with giant background watermark drift, multi-angle kinetic lyric columns, live equalizer bars, and technical coordinate HUD utilizing 100% of the display. |
+| **Zero-Gravity Word Float** 🫧 | Playful full-screen physics canvas where lyric words float and drift organically like zero-gravity cosmic bubbles, with the active word magnetically accelerating to the center with explosive glow. |
+| **Hyperdrive 3D Warp Tunnel** 🚀 | Deep 3D sci-fi warp tunnel with radiating star streaks; lyrics rush forward from deep 3D Z-perspective and punch through the camera plane in full screen at the vocal beat. |
 | **Cassette** 📼 | Vintage 1980s Walkman cassette tape with dual spinning geared sprockets, moving magnetic tape, mixtape label, and tape counter. |
 | **Spotlight** 🔦 | Moody theatrical overhead spotlight cutting through atmospheric haze with floor light pool, cast shadow, and illuminated lyrics. |
 | **Magazine** 📰 | High-fashion editorial spread with oversized volume index, two-column grid, giant drop-cap initials, and barcode accents. |

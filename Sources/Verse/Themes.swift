@@ -537,10 +537,15 @@ struct ThemeBackground: View {
             LinearGradient(colors: [c0.opacity(0.85), c1.opacity(0.40), .black], startPoint: .topLeading, endPoint: .bottomTrailing)
         case .appleMaps, .imessage:
             Color.black
-        case .audioCorona:
+        case .audioCorona, .kineticGrid, .zeroGravity:
             ZStack {
                 Color.black
-                RadialGradient(colors: [c0.opacity(0.35), .clear], center: .center, startRadius: 0, endRadius: 500)
+                RadialGradient(colors: [c0.opacity(0.35), .clear], center: .center, startRadius: 0, endRadius: 600)
+            }
+        case .hyperTunnel:
+            ZStack {
+                Color.black
+                RadialGradient(colors: [c0.opacity(0.45), c1.opacity(0.20), .black], center: .center, startRadius: 0, endRadius: 750)
             }
         case .cotodamaBox:
             CotodamaBoxBackground(tint: c0, animated: animated)
@@ -1477,6 +1482,21 @@ struct SyncedLyrics: View {
 
         case .audioCorona:
             AudioCoronaOrbView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s)
+                .id(index)
+                .transition(.opacity)
+
+        case .kineticGrid:
+            KineticPosterGridView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s)
+                .id(index)
+                .transition(.opacity)
+
+        case .zeroGravity:
+            ZeroGravityWordsView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s)
+                .id(index)
+                .transition(.opacity)
+
+        case .hyperTunnel:
+            HyperdriveTunnelView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s)
                 .id(index)
                 .transition(.opacity)
         }
@@ -3356,7 +3376,7 @@ struct LyricsView: View {
     /// Fill-style themes need smooth progress; the rest only change per word/line.
     var tick: Double {
         guard np.isPlaying else { return 1.0 }
-        let smooth: [LyricTheme] = [.cotodama, .cotodamaVisualizer, .cotodamaCanvas, .cotodamaFlow, .cotodamaBeat, .cotodamaBox, .karaoke, .poster, .typewriter, .metric, .pop, .glitch, .cinema, .stars, .cyberpunk, .quantum, .prism, .aurora, .cassette, .spotlight, .magazine, .ipod, .matrix, .horizon, .disc, .kineticNeon, .appleMaps, .imessage, .audioCorona]
+        let smooth: [LyricTheme] = [.cotodama, .cotodamaVisualizer, .cotodamaCanvas, .cotodamaFlow, .cotodamaBeat, .cotodamaBox, .karaoke, .poster, .typewriter, .metric, .pop, .glitch, .cinema, .stars, .cyberpunk, .quantum, .prism, .aurora, .cassette, .spotlight, .magazine, .ipod, .matrix, .horizon, .disc, .kineticNeon, .appleMaps, .imessage, .audioCorona, .kineticGrid, .zeroGravity, .hyperTunnel]
         let interval = PowerOptimizer.shared.isLowPowerMode ? 0.033 : 0.016
         return smooth.contains(theme) ? interval : 0.1
     }

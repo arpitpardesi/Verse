@@ -325,11 +325,14 @@ final class LockScreenController: ObservableObject {
     }
 
     enum LockTheme: String, CaseIterable, Identifiable {
-        // --- Reel 2026 Signatures ---
+        // --- Reel & Full-Screen Signatures ---
         case kineticNeon = "kineticNeon"
         case appleMaps = "appleMaps"
         case imessage = "imessage"
         case audioCorona = "audioCorona"
+        case kineticGrid = "kineticGrid"
+        case zeroGravity = "zeroGravity"
+        case hyperTunnel = "hyperTunnel"
         case stars = "stars"
 
         // --- Core Verse Themes ---
@@ -357,6 +360,9 @@ final class LockScreenController: ObservableObject {
             case .appleMaps: return "Apple Maps Live Activity"
             case .imessage: return "iMessage Chat Bubbles"
             case .audioCorona: return "Audio Corona Orb"
+            case .kineticGrid: return "Full-Screen Kinetic Poster"
+            case .zeroGravity: return "Zero-Gravity Word Float"
+            case .hyperTunnel: return "Hyperdrive 3D Warp Tunnel"
             case .stars: return "Stars (Constellation)"
             case .horizon: return "Celestial Horizon"
             case .neon: return "Neon Studio"
@@ -382,6 +388,9 @@ final class LockScreenController: ObservableObject {
             case .appleMaps: return "map.fill"
             case .imessage: return "message.fill"
             case .audioCorona: return "circle.circle.fill"
+            case .kineticGrid: return "square.grid.3x3.fill"
+            case .zeroGravity: return "bubbles.and.sparkles.fill"
+            case .hyperTunnel: return "speedometer"
             case .stars: return "sparkles"
             case .horizon: return "sun.horizon.fill"
             case .neon: return "lightbulb.fill"
@@ -1477,6 +1486,7 @@ struct LockScreenFullScreenView: View {
                             }
                         default:
                             if let mapped = lock.theme.asLyricTheme {
+                                let isFullScreen = (lock.theme == .kineticGrid || lock.theme == .zeroGravity || lock.theme == .hyperTunnel)
                                 SyncedLyrics(
                                     theme: mapped,
                                     lines: lines,
@@ -1485,7 +1495,7 @@ struct LockScreenFullScreenView: View {
                                     s: style,
                                     animated: np.isPlaying
                                 )
-                                .padding(.horizontal, 40)
+                                .padding(.horizontal, isFullScreen ? 0 : 40)
                             } else {
                                 LockScreenSubtleLyricsView(
                                     lines: lines,
@@ -1570,6 +1580,7 @@ struct LockScreenFullScreenView: View {
                                     s: style
                                 )
                             } else if let mapped = lock.theme.asLyricTheme {
+                                let isFullScreen = (lock.theme == .kineticGrid || lock.theme == .zeroGravity || lock.theme == .hyperTunnel)
                                 SyncedLyrics(
                                     theme: mapped,
                                     lines: [],
@@ -1578,7 +1589,7 @@ struct LockScreenFullScreenView: View {
                                     s: style,
                                     animated: np.isPlaying
                                 )
-                                .padding(.horizontal, 40)
+                                .padding(.horizontal, isFullScreen ? 0 : 40)
                             } else {
                                 StarLyricsConstellationView(
                                     lines: [],
@@ -2204,12 +2215,15 @@ struct LockScreenControlsBar: View {
                     }
                 }
 
-                Section("Reel Signatures") {
+                Section("Reel & Full-Screen Signatures") {
                     ForEach([
                         LockScreenController.LockTheme.kineticNeon,
                         LockScreenController.LockTheme.appleMaps,
                         LockScreenController.LockTheme.imessage,
                         LockScreenController.LockTheme.audioCorona,
+                        LockScreenController.LockTheme.kineticGrid,
+                        LockScreenController.LockTheme.zeroGravity,
+                        LockScreenController.LockTheme.hyperTunnel,
                         LockScreenController.LockTheme.stars
                     ]) { th in
                         Button {
@@ -2231,7 +2245,7 @@ struct LockScreenControlsBar: View {
 
                 Section("More Themes") {
                     ForEach(LockScreenController.LockTheme.allCases.filter { th in
-                        th != .kineticNeon && th != .appleMaps && th != .imessage && th != .audioCorona && th != .stars
+                        th != .kineticNeon && th != .appleMaps && th != .imessage && th != .audioCorona && th != .kineticGrid && th != .zeroGravity && th != .hyperTunnel && th != .stars
                     }) { th in
                         Button {
                             withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {

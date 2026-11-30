@@ -72,11 +72,14 @@ struct LyricsContainer: View {
             // Theme & View Menus
             HStack(spacing: 8) {
                 Menu {
-                    Section("Signature Reel Themes") {
+                    Section("Signature Reel & Full-Screen Themes") {
                         Button("Kinetic Neon Cascade") { theme = LyricTheme.kineticNeon.rawValue }
                         Button("Apple Maps Live Activity") { theme = LyricTheme.appleMaps.rawValue }
                         Button("iMessage Chat Bubbles") { theme = LyricTheme.imessage.rawValue }
                         Button("Audio Corona Orb") { theme = LyricTheme.audioCorona.rawValue }
+                        Button("Full-Screen Kinetic Poster") { theme = LyricTheme.kineticGrid.rawValue }
+                        Button("Zero-Gravity Word Float") { theme = LyricTheme.zeroGravity.rawValue }
+                        Button("Hyperdrive 3D Warp Tunnel") { theme = LyricTheme.hyperTunnel.rawValue }
                     }
                     Section("COTODAMA Lyric Speaker") {
                         Button("COTODAMA (Lyric Sync Engine)") { theme = LyricTheme.cotodama.rawValue }
