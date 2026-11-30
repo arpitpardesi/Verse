@@ -1256,7 +1256,7 @@ struct LockScreenFullScreenView: View {
                 // When previewing on desktop, we render the artwork in the panel so the user can preview it.
                 switch lock.backgroundMode {
                 case .cinematicClock:
-                    if lock.isPreviewing && lock.canShowAlbumArt {
+                    if lock.canShowAlbumArt {
                         LockScreenBackgroundView(artwork: np.artwork, tint: tint, t: t)
                     } else {
                         Color.clear
@@ -1492,13 +1492,13 @@ struct LockScreenFullScreenView: View {
                                 Spacer()
                             }
                         case .artwork:
-                            VStack {
-                                Spacer()
-                                CoverView(art: np.artwork, size: 280, radius: 28)
-                                    .shadow(color: tint.opacity(0.5), radius: 28, y: 12)
-                                    .shadow(color: .black.opacity(0.6), radius: 18, y: 8)
-                                Spacer()
-                            }
+                            LockScreenFullscreenArtworkThemeView(
+                                artwork: np.artwork,
+                                colors: np.colors,
+                                tint: tint,
+                                t: t,
+                                animated: np.isPlaying
+                            )
                         default:
                             if let mapped = lock.theme.asLyricTheme {
                                 let isFullScreen = (lock.theme == .kineticGrid || lock.theme == .zeroGravity || lock.theme == .hyperTunnel)
@@ -1533,12 +1533,13 @@ struct LockScreenFullScreenView: View {
                                 Spacer()
                             }
                         case .artwork:
-                            VStack {
-                                Spacer()
-                                CoverView(art: np.artwork, size: 280, radius: 28)
-                                    .shadow(color: tint.opacity(0.5), radius: 28, y: 12)
-                                Spacer()
-                            }
+                            LockScreenFullscreenArtworkThemeView(
+                                artwork: np.artwork,
+                                colors: np.colors,
+                                tint: tint,
+                                t: t,
+                                animated: np.isPlaying
+                            )
                         default:
                             if lock.theme == .subtle {
                                 LockScreenSubtleLyricsView(
@@ -1854,11 +1855,11 @@ struct StarLyricsConstellationView: View {
             return ([], nil, "", 0.0, 0)
         }
 
-        // Spacious boundary constraints (clear of notch, clock, avatar & Touch ID)
-        let minX = sz.width * 0.09
-        let maxX = sz.width * 0.91
-        let minY = max(sz.height * 0.30, 150.0) // Clear of notch and clock header
-        let maxY = sz.height * 0.80             // Clear of bottom login avatar
+        // Spacious boundary constraints (guaranteed clear of top-left, notch, clock header, avatar & Touch ID)
+        let minX = sz.width * 0.14
+        let maxX = sz.width * 0.86
+        let minY = max(sz.height * 0.36, 180.0) // Clear of notch and clock header
+        let maxY = sz.height * 0.74             // Clear of bottom login avatar
 
         // 1. Organic harmonic celestial wave distribution
         let totalCount = allWordItems.count
@@ -1944,27 +1945,7 @@ struct StarLyricsConstellationView: View {
         let baseColor = pal.heroColor
         let activeIdx = nodes.firstIndex(where: { $0.isCurrent }) ?? -1
 
-        // 1. Subtle Triangulation Chords (creates geometric constellation polygons)
-        if nodes.count >= 3 {
-            for i in 0..<(nodes.count - 2) {
-                for j in (i + 2)..<min(nodes.count, i + 4) {
-                    let p0 = nodes[i].pt
-                    let p1 = nodes[j].pt
-                    let dx = p1.x - p0.x
-                    let dy = p1.y - p0.y
-                    let dist = sqrt(dx * dx + dy * dy)
-                    if dist < size.width * 0.28 && abs(dy) < size.height * 0.26 {
-                        var chord = Path()
-                        chord.move(to: p0)
-                        chord.addLine(to: p1)
-                        c.stroke(chord, with: .color(Color.black.opacity(0.35)), lineWidth: 1.8)
-                        c.stroke(chord, with: .color(baseColor.opacity(0.18)), lineWidth: 0.9)
-                    }
-                }
-            }
-        }
-
-        // 2. Sequential Connections & Dynamic Growing Photon Beam
+        // Sequential Connections & Dynamic Growing Photon Beam (Matching Reference Reel)
         for i in 0..<(nodes.count - 1) {
             let n0 = nodes[i]
             let n1 = nodes[i + 1]
@@ -2042,31 +2023,17 @@ struct StarLyricsConstellationView: View {
                 with: .color(baseColor.opacity(alpha))
             )
 
-            // 4-point diamond star sparkle on select nodes
-            if node.hasDiamondStar {
-                let flareLen: CGFloat = 10.0 + 2.5 * CGFloat(sin(t * 2.2 + Double(node.id % 50)))
-                let flareW: CGFloat = 1.6
-
-                var hStar = Path()
-                hStar.move(to: CGPoint(x: pt.x - flareLen, y: pt.y))
-                hStar.addLine(to: CGPoint(x: pt.x, y: pt.y - flareW))
-                hStar.addLine(to: CGPoint(x: pt.x + flareLen, y: pt.y))
-                hStar.addLine(to: CGPoint(x: pt.x, y: pt.y + flareW))
-                hStar.closeSubpath()
-
-                var vStar = Path()
-                vStar.move(to: CGPoint(x: pt.x, y: pt.y - flareLen))
-                vStar.addLine(to: CGPoint(x: pt.x - flareW, y: pt.y))
-                vStar.addLine(to: CGPoint(x: pt.x, y: pt.y + flareLen))
-                vStar.addLine(to: CGPoint(x: pt.x + flareW, y: pt.y))
-                vStar.closeSubpath()
-
-                c.drawLayer { l in
-                    l.addFilter(.shadow(color: Color.black.opacity(0.90), radius: 3))
-                    l.fill(hStar, with: .color(baseColor.opacity(alpha * 0.90)))
-                    l.fill(vStar, with: .color(baseColor.opacity(alpha * 0.90)))
-                }
-            }
+            // Soft celestial radial starlight bloom for star nodes (clean circular star, no pointer crosshairs)
+            let glowR: CGFloat = 4.8 + 1.2 * CGFloat(sin(t * 2.2 + Double(node.id % 50)))
+            c.fill(
+                Path(ellipseIn: CGRect(x: pt.x - glowR, y: pt.y - glowR, width: glowR * 2, height: glowR * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [baseColor.opacity(alpha * 0.40), .clear]),
+                    center: pt,
+                    startRadius: 0,
+                    endRadius: glowR
+                )
+            )
         }
     }
 
@@ -3133,5 +3100,216 @@ struct LockScreenCompactTurntableDeck: View {
             .animation(.spring(response: 0.7, dampingFraction: 0.75), value: np.isPlaying)
         }
         .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
+    }
+}
+
+// MARK: - Fullscreen Animated Living Artwork Theme View
+
+struct LockScreenFullscreenArtworkThemeView: View {
+    let artwork: NSImage?
+    let colors: [Color]
+    let tint: Color
+    var t: Double = Date().timeIntervalSinceReferenceDate
+    var animated: Bool = true
+    @ObservedObject var np: NowPlaying = NowPlaying.shared
+
+    var body: some View {
+        GeometryReader { geo in
+            let sz = geo.size
+            let snap = AudioReactor.shared.snapshot()
+            let pulse = snap.active ? (snap.transient * 0.85 + snap.low * 0.45) : (0.5 + 0.5 * sin(t * 3.0))
+            let bump = CGFloat(min(0.06, 0.045 * pulse))
+
+            // 2.5D Cinematic camera coordinates
+            let panX = CGFloat(sin(t * 0.16)) * 28.0
+            let panY = CGFloat(cos(t * 0.12)) * 18.0
+            let camScale = 1.08 + 0.035 * CGFloat(sin(t * 0.22)) + bump * 1.8
+            let pitchDeg = sin(t * 0.18) * 3.2
+            let yawDeg = cos(t * 0.14) * 3.8
+
+            let artToRender = artwork ?? placeholderArt(colors)
+
+            ZStack {
+                Color.black
+
+                // 1. Atmospheric Diffuse Color Halo
+                Image(nsImage: artToRender)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: sz.width, height: sz.height)
+                    .blur(radius: 80)
+                    .saturation(1.75)
+                    .scaleEffect(1.25)
+                    .opacity(0.65)
+
+                // 2. Full-Bleed 2.5D Living Artwork
+                Image(nsImage: artToRender)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: sz.width, height: sz.height)
+                    .scaleEffect(camScale)
+                    .offset(x: panX, y: panY)
+                    .rotation3DEffect(
+                        .degrees(pitchDeg),
+                        axis: (x: 1.0, y: 0.0, z: 0.0),
+                        perspective: 0.45
+                    )
+                    .rotation3DEffect(
+                        .degrees(yawDeg),
+                        axis: (x: 0.0, y: 1.0, z: 0.0),
+                        perspective: 0.45
+                    )
+                    .contrast(1.08)
+                    .saturation(1.10)
+
+                // 3. Volumetric Sweeping Starlight Ray (60 FPS shimmer cutting across highlights)
+                Canvas { c, canvasSize in
+                    let beamAngle = t * 0.20
+                    let startX = canvasSize.width * 0.48 + CGFloat(sin(beamAngle)) * canvasSize.width * 0.22
+                    let startY = canvasSize.height * 0.40 - CGFloat(cos(beamAngle)) * canvasSize.height * 0.15
+                    let endX = canvasSize.width * 0.90 + CGFloat(sin(beamAngle * 1.2)) * canvasSize.width * 0.15
+                    let endY = -canvasSize.height * 0.10
+
+                    var beam = Path()
+                    beam.move(to: CGPoint(x: startX, y: startY))
+                    beam.addLine(to: CGPoint(x: endX, y: endY))
+
+                    let shimmer = 0.55 + 0.25 * sin(t * 0.7) + 0.20 * Double(pulse)
+                    c.drawLayer { l in
+                        l.addFilter(.blur(radius: 26))
+                        l.stroke(
+                            beam,
+                            with: .linearGradient(
+                                Gradient(stops: [
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: tint.opacity(0.35 * shimmer), location: 0.35),
+                                    .init(color: Color.white.opacity(0.75 * shimmer), location: 0.75),
+                                    .init(color: Color.white.opacity(0.95 * shimmer), location: 1.0)
+                                ]),
+                                startPoint: CGPoint(x: startX, y: startY),
+                                endPoint: CGPoint(x: endX, y: endY)
+                            ),
+                            lineWidth: 32
+                        )
+                    }
+                }
+                .blendMode(.plusLighter)
+
+                // 4. Expanding Acoustic Shockwave Ripples on beat
+                if pulse > 0.25 {
+                    ForEach(0..<2, id: \.self) { ring in
+                        let ringAge = (t * 1.1 + Double(ring) * 0.5).truncatingRemainder(dividingBy: 1.0)
+                        let ringR = min(sz.width, sz.height) * 0.35 + CGFloat(ringAge) * (min(sz.width, sz.height) * 0.45)
+                        Circle()
+                            .stroke(
+                                tint.opacity(max(0, 1.0 - ringAge) * 0.45),
+                                lineWidth: 1.8
+                            )
+                            .frame(width: ringR * 2, height: ringR * 2)
+                            .scaleEffect(1.0 + bump)
+                    }
+                }
+
+                // 5. Floating Cosmic Stardust Embers Mapped to Album Palette
+                Canvas { c, canvasSize in
+                    for i in 0..<36 {
+                        let id = Double(i)
+                        let spd = 0.22 + 0.18 * Double((i * 13) % 10) / 10.0
+                        let x = (sin(t * spd + id * 1.7) * 0.46 + 0.5) * canvasSize.width
+                        let y = (cos(t * spd * 0.8 + id * 2.3) * 0.44 + 0.5) * canvasSize.height
+                        let tw = 0.3 + 0.7 * (0.5 + 0.5 * sin(t * 2.5 + id))
+                        let r = CGFloat(1.8 + 2.8 * tw)
+                        let colr = colors.isEmpty ? Color.cyan : colors[i % colors.count]
+                        c.fill(
+                            Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                            with: .color(colr.opacity(tw * 0.75))
+                        )
+                    }
+                }
+
+                // 6. Contrast-Preserving Deep Peripheral Vignette
+                RadialGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.42),
+                        .init(color: Color.black.opacity(0.35), location: 0.72),
+                        .init(color: Color.black.opacity(0.75), location: 1.0)
+                    ],
+                    center: .center,
+                    startRadius: min(sz.width, sz.height) * 0.30,
+                    endRadius: max(sz.width, sz.height) * 0.75
+                )
+
+                // 7. Minimalist Track Metadata HUD with 16-bar Audio Spectrum (Bottom-Left)
+                VStack {
+                    Spacer()
+                    HStack(alignment: .bottom, spacing: 20) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let title = np.track?.title, !title.isEmpty {
+                                Text(title)
+                                    .font(.system(size: min(34, sz.height * 0.048), weight: .bold, design: .rounded))
+                                    .foregroundStyle(Color.white)
+                                    .shadow(color: Color.black.opacity(0.90), radius: 6, x: 0, y: 2)
+                                    .shadow(color: tint.opacity(0.55), radius: 18)
+                            }
+                            if let artist = np.track?.artist, !artist.isEmpty {
+                                Text(artist)
+                                    .font(.system(size: min(18, sz.height * 0.026), weight: .medium, design: .default))
+                                    .foregroundStyle(Color.white.opacity(0.85))
+                                    .shadow(color: Color.black.opacity(0.80), radius: 4, x: 0, y: 1)
+                            }
+                            if let album = np.track?.album, !album.isEmpty {
+                                Text(album.uppercased())
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .tracking(2.5)
+                                    .foregroundStyle(tint.opacity(0.95))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.black.opacity(0.55), in: Capsule())
+                                    .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 0.8))
+                            }
+                        }
+
+                        Spacer()
+
+                        // 16-Bar Real-Time Audio Spectrum Visualizer
+                        HStack(alignment: .bottom, spacing: 3.5) {
+                            ForEach(0..<16, id: \.self) { bar in
+                                let barHeight: CGFloat = {
+                                    let base = sin(t * 3.5 + Double(bar) * 0.45) * 0.5 + 0.5
+                                    let audioFactor: Double = {
+                                        if snap.active {
+                                            if bar < 4 { return Double(snap.low) * 1.2 }
+                                            else if bar < 11 { return Double(snap.mid) * 1.0 }
+                                            else { return Double(snap.high) * 0.9 }
+                                        }
+                                        return 0.35
+                                    }()
+                                    let val = min(1.0, max(0.10, base * 0.35 + audioFactor * 0.75))
+                                    return CGFloat(val) * 44.0 + 4.0
+                                }()
+
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [tint, Color.white],
+                                            startPoint: .bottom,
+                                            endPoint: .top
+                                        )
+                                    )
+                                    .frame(width: 4.5, height: barHeight)
+                                    .shadow(color: tint.opacity(0.7), radius: 4)
+                            }
+                        }
+                        .padding(.trailing, 10)
+                        .padding(.bottom, 6)
+                    }
+                    .padding(.horizontal, max(sz.width * 0.06, 36))
+                    .padding(.bottom, max(sz.height * 0.08, 48))
+                }
+            }
+            .frame(width: sz.width, height: sz.height)
+            .clipped()
+        }
+        .ignoresSafeArea()
     }
 }

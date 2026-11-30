@@ -2328,11 +2328,11 @@ struct Constellation: View, Equatable {
 
                 guard !allWordItems.isEmpty else { return }
 
-                // Safe spacious bounds
-                let minX = sz.width * 0.08
-                let maxX = sz.width * 0.92
-                let minY = max(sz.height * 0.18, 50.0)
-                let maxY = sz.height * 0.84
+                // Safe spacious bounds (guaranteed clear of top-left, notch, clock, avatar & Touch ID)
+                let minX = sz.width * 0.14
+                let maxX = sz.width * 0.86
+                let minY = max(sz.height * 0.36, 180.0)
+                let maxY = sz.height * 0.74
 
                 // 1. Organic harmonic celestial wave placement
                 var points: [CGPoint] = []
@@ -2395,24 +2395,7 @@ struct Constellation: View, Equatable {
 
                 guard !stars.isEmpty else { return }
 
-                // 4. Draw Geometric Triangulation Chords
-                if stars.count >= 3 {
-                    for i in 0..<(stars.count - 2) {
-                        for j in (i + 2)..<min(stars.count, i + 4) {
-                            let p0 = stars[i].pt
-                            let p1 = stars[j].pt
-                            let dx = p1.x - p0.x
-                            let dy = p1.y - p0.y
-                            let dist = sqrt(dx * dx + dy * dy)
-                            if dist < sz.width * 0.28 && abs(dy) < sz.height * 0.26 {
-                                var chord = Path(); chord.move(to: p0); chord.addLine(to: p1)
-                                c.stroke(chord, with: .color(Color.white.opacity(0.18)), lineWidth: 0.8 * CGFloat(k_scale))
-                            }
-                        }
-                    }
-                }
-
-                // 5. Draw Dynamic Growing Connections & Traveling Photon Beam
+                // 4. Sequential Connections & Dynamic Growing Photon Beam (Matching Reference Reel)
                 if stars.count > 1 {
                     for i in 0..<(stars.count - 1) {
                         let n0 = stars[i]
@@ -2532,24 +2515,17 @@ struct Constellation: View, Equatable {
                         c.fill(Path(ellipseIn: CGRect(x: p.x - 2.0 * CGFloat(k_scale), y: p.y - 2.0 * CGFloat(k_scale), width: 4.0 * CGFloat(k_scale), height: 4.0 * CGFloat(k_scale))),
                                with: .color(Color.white.opacity(alpha)))
 
-                        // 4-point diamond star sparkle on select nodes
-                        if star.hasDiamondStar {
-                            let flareLen: CGFloat = (10 + 2.5 * sin(t * 2.2 + Double(star.id % 50))) * CGFloat(k_scale)
-                            let flareW: CGFloat = 1.6 * CGFloat(k_scale)
-
-                            var hStar = Path()
-                            hStar.move(to: CGPoint(x: p.x - flareLen, y: p.y)); hStar.addLine(to: CGPoint(x: p.x, y: p.y - flareW))
-                            hStar.addLine(to: CGPoint(x: p.x + flareLen, y: p.y)); hStar.addLine(to: CGPoint(x: p.x, y: p.y + flareW)); hStar.closeSubpath()
-                            var vStar = Path()
-                            vStar.move(to: CGPoint(x: p.x, y: p.y - flareLen)); vStar.addLine(to: CGPoint(x: p.x - flareW, y: p.y))
-                            vStar.addLine(to: CGPoint(x: p.x, y: p.y + flareLen)); vStar.addLine(to: CGPoint(x: p.x + flareW, y: p.y)); vStar.closeSubpath()
-
-                            c.drawLayer { l in
-                                l.addFilter(.shadow(color: Color.black.opacity(0.90), radius: 3))
-                                l.fill(hStar, with: .color(Color.white.opacity(alpha * 0.90)))
-                                l.fill(vStar, with: .color(Color.white.opacity(alpha * 0.90)))
-                            }
-                        }
+                        // Soft celestial radial starlight bloom for star nodes (clean circular star, no pointer crosshairs)
+                        let glowR: CGFloat = (4.8 + 1.2 * sin(t * 2.2 + Double(star.id % 50))) * CGFloat(k_scale)
+                        c.fill(
+                            Path(ellipseIn: CGRect(x: p.x - glowR, y: p.y - glowR, width: glowR * 2, height: glowR * 2)),
+                            with: .radialGradient(
+                                Gradient(colors: [Color.white.opacity(alpha * 0.40), .clear]),
+                                center: p,
+                                startRadius: 0,
+                                endRadius: glowR
+                            )
+                        )
 
                         // Surrounding word label with dark drop shadow
                         let text = Text(star.text.lowercased())

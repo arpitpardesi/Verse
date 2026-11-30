@@ -192,35 +192,106 @@ struct ArtBackground: View {
             }
 
         case "livingCanvas":
-            // The album artwork itself is the animated centerpiece of the display, with 3D floating perspective,
-            // holographic specular sweeps, expanding acoustic ripples on beat hits, and cosmic particle drift.
-            let heroSize = min(size.width * 0.44, size.height * 0.52)
+            // Full-bleed edge-to-edge living album artwork brought dynamically to life with 2.5D cinematic camera drift,
+            // audio-reactive zoom breathing, gyroscopic 3D perspective, volumetric celestial light rays, and cosmic stardust embers.
             if animated {
                 TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval)) { ctx in
                     let t = ctx.date.timeIntervalSinceReferenceDate
                     let snap = AudioReactor.shared.snapshot()
                     let pulse = snap.active ? (snap.transient * 0.85 + snap.low * 0.45) : (0.5 + 0.5 * sin(t * 3.0))
-                    let bump = CGFloat(min(0.045, 0.035 * pulse))
+                    let bump = CGFloat(min(0.06, 0.045 * pulse))
+
+                    // 2.5D Cinematic camera coordinates
+                    let panX = CGFloat(sin(t * 0.16)) * 28.0
+                    let panY = CGFloat(cos(t * 0.12)) * 18.0
+                    let camScale = 1.08 + 0.035 * CGFloat(sin(t * 0.22)) + bump * 1.8
+                    let pitchDeg = sin(t * 0.18) * 3.2
+                    let yawDeg = cos(t * 0.14) * 3.8
 
                     ZStack {
                         Color.black
 
-                        // Deep diffused atmospheric glow from artwork
+                        // 1. Deep diffused atmospheric color halo
                         fill(art, size)
-                            .blur(radius: 75)
-                            .saturation(1.7)
-                            .scaleEffect(1.2 + bump * 1.5)
-                            .opacity(0.62)
+                            .blur(radius: 80)
+                            .saturation(1.75)
+                            .scaleEffect(1.25)
+                            .opacity(0.65)
 
-                        // Ambient floating stardust motes matching album colors
+                        // 2. Full-Bleed 2.5D Living Album Artwork
+                        fill(art, size)
+                            .scaleEffect(camScale)
+                            .offset(x: panX, y: panY)
+                            .rotation3DEffect(
+                                .degrees(pitchDeg),
+                                axis: (x: 1.0, y: 0.0, z: 0.0),
+                                perspective: 0.45
+                            )
+                            .rotation3DEffect(
+                                .degrees(yawDeg),
+                                axis: (x: 0.0, y: 1.0, z: 0.0),
+                                perspective: 0.45
+                            )
+                            .contrast(1.08)
+                            .saturation(1.10)
+
+                        // 3. Volumetric Sweeping Starlight Ray (60 FPS shimmer cutting across highlights)
+                        Canvas { c, sz in
+                            let beamAngle = t * 0.20
+                            let startX = sz.width * 0.48 + CGFloat(sin(beamAngle)) * sz.width * 0.22
+                            let startY = sz.height * 0.40 - CGFloat(cos(beamAngle)) * sz.height * 0.15
+                            let endX = sz.width * 0.90 + CGFloat(sin(beamAngle * 1.2)) * sz.width * 0.15
+                            let endY = -sz.height * 0.10
+
+                            var beam = Path()
+                            beam.move(to: CGPoint(x: startX, y: startY))
+                            beam.addLine(to: CGPoint(x: endX, y: endY))
+
+                            let shimmer = 0.55 + 0.25 * sin(t * 0.7) + 0.20 * Double(pulse)
+                            c.drawLayer { l in
+                                l.addFilter(.blur(radius: 26))
+                                l.stroke(
+                                    beam,
+                                    with: .linearGradient(
+                                        Gradient(stops: [
+                                            .init(color: .clear, location: 0.0),
+                                            .init(color: accent.opacity(0.35 * shimmer), location: 0.35),
+                                            .init(color: Color.white.opacity(0.75 * shimmer), location: 0.75),
+                                            .init(color: Color.white.opacity(0.95 * shimmer), location: 1.0)
+                                        ]),
+                                        startPoint: CGPoint(x: startX, y: startY),
+                                        endPoint: CGPoint(x: endX, y: endY)
+                                    ),
+                                    lineWidth: 32
+                                )
+                            }
+                        }
+                        .blendMode(.plusLighter)
+
+                        // 4. Expanding Acoustic Shockwave Ripples on beat
+                        if pulse > 0.25 {
+                            ForEach(0..<2, id: \.self) { ring in
+                                let ringAge = (t * 1.1 + Double(ring) * 0.5).truncatingRemainder(dividingBy: 1.0)
+                                let ringR = min(size.width, size.height) * 0.35 + CGFloat(ringAge) * (min(size.width, size.height) * 0.45)
+                                Circle()
+                                    .stroke(
+                                        accent.opacity(max(0, 1.0 - ringAge) * 0.45),
+                                        lineWidth: 1.8
+                                    )
+                                    .frame(width: ringR * 2, height: ringR * 2)
+                                    .scaleEffect(1.0 + bump)
+                            }
+                        }
+
+                        // 5. Floating Cosmic Stardust Embers Mapped to Album Palette
                         Canvas { c, sz in
                             for i in 0..<36 {
                                 let id = Double(i)
-                                let spd = 0.25 + 0.20 * Double((i * 13) % 10) / 10.0
-                                let x = (sin(t * spd + id * 1.7) * 0.45 + 0.5) * sz.width
-                                let y = (cos(t * spd * 0.8 + id * 2.3) * 0.42 + 0.5) * sz.height
+                                let spd = 0.22 + 0.18 * Double((i * 13) % 10) / 10.0
+                                let x = (sin(t * spd + id * 1.7) * 0.46 + 0.5) * sz.width
+                                let y = (cos(t * spd * 0.8 + id * 2.3) * 0.44 + 0.5) * sz.height
                                 let tw = 0.3 + 0.7 * (0.5 + 0.5 * sin(t * 2.5 + id))
-                                let r = CGFloat(2.0 + 3.0 * tw)
+                                let r = CGFloat(1.8 + 2.8 * tw)
                                 let colr = colors.isEmpty ? Color.cyan : colors[i % colors.count]
                                 c.fill(
                                     Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
@@ -229,27 +300,15 @@ struct ArtBackground: View {
                             }
                         }
 
-                        // Expanding acoustic ripples on beat
-                        if pulse > 0.3 {
-                            ForEach(0..<2, id: \.self) { ring in
-                                let ringAge = (t * 1.2 + Double(ring) * 0.5).truncatingRemainder(dividingBy: 1.0)
-                                let ringR = heroSize * 0.5 + CGFloat(ringAge) * 110.0
-                                RoundedRectangle(cornerRadius: 32 + CGFloat(ringAge) * 20, style: .continuous)
-                                    .stroke(accent.opacity(max(0, 1.0 - ringAge) * 0.55), lineWidth: 1.5)
-                                    .frame(width: ringR * 2, height: ringR * 2)
-                            }
-                        }
-
-                        // Centered 3D Living Album Artwork
-                        CoverView(art: art, size: heroSize, radius: 26, animated: true)
-                            .shadow(color: accent.opacity(0.60), radius: 32, y: 14)
-                            .shadow(color: Color.black.opacity(0.85), radius: 24, y: 10)
-
-                        // Outer contrast vignette
+                        // 6. Contrast-Preserving Deep Peripheral Vignette
                         RadialGradient(
-                            colors: [Color.clear, Color.black.opacity(dim * 0.65), Color.black.opacity(min(1.0, dim * 1.5))],
+                            stops: [
+                                .init(color: .clear, location: 0.42),
+                                .init(color: Color.black.opacity(dim * 0.55), location: 0.72),
+                                .init(color: Color.black.opacity(min(1.0, dim * 1.4)), location: 1.0)
+                            ],
                             center: .center,
-                            startRadius: heroSize * 0.75,
+                            startRadius: min(size.width, size.height) * 0.30,
                             endRadius: max(size.width, size.height) * 0.75
                         )
                     }
@@ -257,14 +316,17 @@ struct ArtBackground: View {
             } else {
                 ZStack {
                     Color.black
-                    fill(art, size).blur(radius: 75).saturation(1.7).scaleEffect(1.2).opacity(0.62)
-                    CoverView(art: art, size: heroSize, radius: 26, animated: false)
-                        .shadow(color: accent.opacity(0.60), radius: 32, y: 14)
-                        .shadow(color: Color.black.opacity(0.85), radius: 24, y: 10)
+                    fill(art, size)
+                        .scaleEffect(1.08)
+                        .contrast(1.08)
                     RadialGradient(
-                        colors: [Color.clear, Color.black.opacity(dim * 0.65), Color.black.opacity(min(1.0, dim * 1.5))],
+                        stops: [
+                            .init(color: .clear, location: 0.42),
+                            .init(color: Color.black.opacity(dim * 0.55), location: 0.72),
+                            .init(color: Color.black.opacity(min(1.0, dim * 1.4)), location: 1.0)
+                        ],
                         center: .center,
-                        startRadius: heroSize * 0.75,
+                        startRadius: min(size.width, size.height) * 0.30,
                         endRadius: max(size.width, size.height) * 0.75
                     )
                 }

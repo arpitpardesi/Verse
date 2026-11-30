@@ -311,13 +311,13 @@ struct CoverView: View {
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !np.isPlaying)) { ctx in
                 let t = ctx.date.timeIntervalSinceReferenceDate
                 let snap = AudioReactor.shared.snapshot()
-                let pulse = snap.active ? (snap.transient * 0.75 + snap.low * 0.35) : (0.5 + 0.5 * sin(t * 2.8))
-                let bump = CGFloat(min(0.045, 0.035 * pulse))
+                let pulse = snap.active ? (snap.transient * 0.85 + snap.low * 0.45) : (0.5 + 0.5 * sin(t * 2.8))
+                let bump = CGFloat(min(0.065, 0.05 * pulse))
 
                 // Gyroscopic 3D perspective tilt
-                let pitch = sin(t * 0.7) * 3.8
-                let roll = cos(t * 0.55) * 4.2
-                let sheenOffset = CGFloat((t * 0.32).truncatingRemainder(dividingBy: 2.2) - 0.6) * size * 2.2
+                let pitch = sin(t * 0.8) * 6.5
+                let roll = cos(t * 0.65) * 7.5
+                let sheenOffset = CGFloat((t * 0.38).truncatingRemainder(dividingBy: 2.2) - 0.6) * size * 2.2
 
                 ZStack {
                     // 1. Ambient chromatic aura bloom behind cover
