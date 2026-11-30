@@ -281,21 +281,21 @@ enum GlowRenderer {
 
         switch style {
         case "rim":
-            // Circulating radiant ambient bloom around screen perimeter (no hard stroke/box)
+            // Circulating radiant ambient bloom around screen perimeter with crisp neon edge
             let speed = 40.0 + 30.0 * smp.level
             let angle = (t * speed).truncatingRemainder(dividingBy: 360.0)
             let reach = max(42.0, w * (5.0 + 2.5 * CGFloat(pulse)))
-            let alpha = min(0.92, power * 0.95)
+            let alpha = min(0.96, power * 0.98)
 
             // Dynamic circulating gradient
             let rimColors = [
-                col(0).opacity(0.12),
-                col(1).opacity(0.40),
-                Color.white.opacity(0.95), // Leading radiant head
-                col(2).opacity(0.80),
-                col(0).opacity(0.45),
-                col(1).opacity(0.20),
-                col(0).opacity(0.12)
+                col(0).opacity(0.20),
+                col(1).opacity(0.55),
+                Color.white.opacity(0.98), // Leading radiant head
+                col(2).opacity(0.85),
+                col(0).opacity(0.55),
+                col(1).opacity(0.30),
+                col(0).opacity(0.20)
             ]
             let conic = GraphicsContext.Shading.conicGradient(
                 Gradient(colors: rimColors),
@@ -303,11 +303,13 @@ enum GlowRenderer {
                 angle: .degrees(angle)
             )
 
-            // Soft perimeter ambient glow bleed (Ambilight style, borderless)
+            let borderRect = rect.insetBy(dx: 1.5, dy: 1.5)
+            let borderPath = Path(roundedRect: borderRect, cornerRadius: 16)
+
+            // Soft perimeter ambient glow bleed (Ambilight style)
             c.drawLayer { l in
                 l.addFilter(.blur(radius: max(32.0, w * 4.5)))
                 l.opacity = min(0.88, alpha)
-                // Draw 4 edge bleeds shaded by the dynamic conic wave
                 l.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: reach * 1.3)), with: conic)
                 l.fill(Path(CGRect(x: 0, y: size.height - reach * 1.3, width: size.width, height: reach * 1.3)), with: conic)
                 l.fill(Path(CGRect(x: 0, y: 0, width: reach * 1.3, height: size.height)), with: conic)
@@ -317,11 +319,23 @@ enum GlowRenderer {
             // Focused inner ambient bloom
             c.drawLayer { l in
                 l.addFilter(.blur(radius: max(14.0, w * 2.0)))
-                l.opacity = min(0.75, alpha * 0.85)
+                l.opacity = min(0.82, alpha * 0.90)
                 l.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: reach * 0.7)), with: conic)
                 l.fill(Path(CGRect(x: 0, y: size.height - reach * 0.7, width: size.width, height: reach * 0.7)), with: conic)
                 l.fill(Path(CGRect(x: 0, y: 0, width: reach * 0.7, height: size.height)), with: conic)
                 l.fill(Path(CGRect(x: size.width - reach * 0.7, y: 0, width: reach * 0.7, height: size.height)), with: conic)
+            }
+
+            // High-intensity neon inner rim
+            c.drawLayer { l in
+                l.addFilter(.blur(radius: 5.0))
+                l.opacity = min(0.95, alpha)
+                l.stroke(borderPath, with: conic, lineWidth: max(4.0, w * 0.85))
+            }
+
+            // Razor-sharp circulating core wire
+            c.drawLayer { l in
+                l.stroke(borderPath, with: conic, lineWidth: max(2.2, w * 0.42))
             }
 
         case "ripple":
@@ -383,19 +397,21 @@ enum GlowRenderer {
                                                 endPoint: CGPoint(x: 0, y: size.height - h * 1.1)))
             }
 
-        default: // border - Pure borderless atmospheric screen glow (Ambilight)
-            // No stroke paths, no boxes, no visible borders: soft perimeter light bloom radiating inward.
-            let reach = max(45.0, CGFloat(width) * (5.5 + 2.5 * CGFloat(pulse)))
-            let alpha = min(0.90, power * 0.92)
+        default: // border - Video-matching perimeter luminous neon edge glow (Ambilight + sharp razor neon core)
+            let reach = max(42.0, CGFloat(width) * (5.2 + 2.5 * CGFloat(pulse)))
+            let alpha = min(1.0, power * 0.98)
 
             let c0 = col(0)
             let c1 = col(1)
             let c2 = col(2)
 
+            let borderRect = rect.insetBy(dx: 1.5, dy: 1.5)
+            let borderPath = Path(roundedRect: borderRect, cornerRadius: 16)
+
             // 1. Deep atmospheric outer bloom from all 4 edges
             c.drawLayer { l in
                 l.addFilter(.blur(radius: max(32.0, CGFloat(width) * 4.2)))
-                l.opacity = min(0.88, alpha)
+                l.opacity = min(0.90, alpha * 0.95)
 
                 // Top edge bleed
                 l.fill(
@@ -441,12 +457,12 @@ enum GlowRenderer {
             // 2. Focused mid-depth ambient glow
             c.drawLayer { l in
                 l.addFilter(.blur(radius: max(14.0, CGFloat(width) * 1.9)))
-                l.opacity = min(0.78, alpha * 0.85)
+                l.opacity = min(0.82, alpha * 0.88)
 
                 l.fill(
                     Path(CGRect(x: 0, y: 0, width: size.width, height: reach * 0.65)),
                     with: .linearGradient(
-                        Gradient(colors: [Color.white.opacity(0.65), c0.opacity(0.40), Color.clear]),
+                        Gradient(colors: [Color.white.opacity(0.70), c0.opacity(0.45), Color.clear]),
                         startPoint: CGPoint(x: size.width * 0.5, y: 0),
                         endPoint: CGPoint(x: size.width * 0.5, y: reach * 0.65)
                     )
@@ -454,7 +470,7 @@ enum GlowRenderer {
                 l.fill(
                     Path(CGRect(x: 0, y: size.height - reach * 0.65, width: size.width, height: reach * 0.65)),
                     with: .linearGradient(
-                        Gradient(colors: [Color.clear, c2.opacity(0.40), Color.white.opacity(0.65)]),
+                        Gradient(colors: [Color.clear, c2.opacity(0.45), Color.white.opacity(0.70)]),
                         startPoint: CGPoint(x: size.width * 0.5, y: size.height - reach * 0.65),
                         endPoint: CGPoint(x: size.width * 0.5, y: size.height)
                     )
@@ -462,7 +478,7 @@ enum GlowRenderer {
                 l.fill(
                     Path(CGRect(x: 0, y: 0, width: reach * 0.65, height: size.height)),
                     with: .linearGradient(
-                        Gradient(colors: [Color.white.opacity(0.65), c1.opacity(0.40), Color.clear]),
+                        Gradient(colors: [Color.white.opacity(0.70), c1.opacity(0.45), Color.clear]),
                         startPoint: CGPoint(x: 0, y: size.height * 0.5),
                         endPoint: CGPoint(x: reach * 0.65, y: size.height * 0.5)
                     )
@@ -470,7 +486,7 @@ enum GlowRenderer {
                 l.fill(
                     Path(CGRect(x: size.width - reach * 0.65, y: 0, width: reach * 0.65, height: size.height)),
                     with: .linearGradient(
-                        Gradient(colors: [Color.clear, c1.opacity(0.40), Color.white.opacity(0.65)]),
+                        Gradient(colors: [Color.clear, c1.opacity(0.45), Color.white.opacity(0.70)]),
                         startPoint: CGPoint(x: size.width - reach * 0.65, y: size.height * 0.5),
                         endPoint: CGPoint(x: size.width, y: size.height * 0.5)
                     )
@@ -498,6 +514,23 @@ enum GlowRenderer {
                         )
                     )
                 }
+            }
+
+            // 4. Vibrant high-intensity neon inner rim
+            c.drawLayer { l in
+                l.addFilter(.blur(radius: 5.5))
+                l.opacity = min(0.96, alpha)
+                l.stroke(borderPath, with: .color(c0.opacity(0.95)), lineWidth: max(4.5, CGFloat(width) * 0.9))
+            }
+
+            // 5. Razor-sharp luminous white/tinted neon core wire (matching reference video)
+            c.drawLayer { l in
+                let coreColor = Color.white.opacity(min(1.0, 0.90 + 0.10 * pulse))
+                l.stroke(
+                    borderPath,
+                    with: .color(coreColor),
+                    lineWidth: max(2.2, CGFloat(width) * 0.42)
+                )
             }
         }
     }

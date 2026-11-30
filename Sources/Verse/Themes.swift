@@ -2027,8 +2027,7 @@ struct Constellation: View, Equatable {
                 // Current line (all words)
                 for (k, w) in curWords.enumerated() {
                     let pt = posOf(index, k, curWords.count, w)
-                    let seed = seedOf(index, k, w)
-                    stars.append(StarNode(id: index * 1000 + k, text: w, pt: pt, isCurrent: (k == curWordIdx), isPast: (k < curWordIdx), hasDiamondStar: (seed % 4 == 0)))
+                    stars.append(StarNode(id: index * 1000 + k, text: w, pt: pt, isCurrent: (k == curWordIdx), isPast: (k < curWordIdx), hasDiamondStar: true))
                 }
 
                 // Next line (up to 4 words)
@@ -2123,13 +2122,11 @@ struct Constellation: View, Equatable {
                         cStar.addLine(to: CGPoint(x: p.x, y: p.y + fLen)); cStar.addLine(to: CGPoint(x: p.x + fW, y: p.y)); cStar.closeSubpath()
                         c.fill(cStar, with: .color(Color.white))
 
-                        // Active Hero Typography: massive bold lowercase text positioned beside reticle
-                        let isLeft = p.x < sz.width * 0.5
-                        let heroOffset: CGFloat = isLeft ? (reticleR + 18) : -(reticleR + 18)
-                        let anchor: UnitPoint = isLeft ? .leading : .trailing
-                        let at = CGPoint(x: p.x + heroOffset, y: p.y)
+                        // Active Hero Typography: bold glowing lowercase text positioned directly under reticle (matching reference reels)
+                        let at = CGPoint(x: p.x, y: p.y + 26 * CGFloat(k_scale))
+                        let anchor: UnitPoint = .top
 
-                        let fs = min(sz.height * 0.10, 52) * CGFloat(k_scale)
+                        let fs = min(sz.height * 0.082, 44) * CGFloat(k_scale)
                         let label = Text(star.text.lowercased()).font(.system(size: fs, weight: .black, design: .default)).foregroundColor(Color.white)
                         c.drawLayer { l in
                             l.addFilter(.shadow(color: Color.black.opacity(0.85), radius: 6))

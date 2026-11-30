@@ -1459,6 +1459,33 @@ struct LockScreenFullScreenView: View {
                     }
                     Spacer()
                 }
+
+                // 7. Bottom-Right Mini Spinning Album Disc (Matching Reference Reel)
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        if let art = np.artwork {
+                            HStack(spacing: 8) {
+                                Image(nsImage: art)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                                    .frame(width: 38, height: 38)
+                                    .clipShape(Circle())
+                                    .overlay(
+                                        Circle()
+                                            .stroke(Color.white.opacity(0.85), lineWidth: 1.2)
+                                    )
+                                    .shadow(color: tint.opacity(0.80), radius: 8)
+                                    .shadow(color: Color.black.opacity(0.75), radius: 6, x: 0, y: 2)
+                                    .rotationEffect(.degrees(np.isPlaying ? (t * 40).truncatingRemainder(dividingBy: 360) : 0))
+                            }
+                            .padding(.trailing, 36)
+                            .padding(.bottom, 32)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
             }
         }
         .ignoresSafeArea()
@@ -1549,26 +1576,22 @@ struct StarLyricsConstellationView: View {
                         drawSurroundingWords(c: c, nodes: nodes, accent: accent, size: canvasSize, pal: pal)
                     }
 
-                    // Active Hero Typography: bold glowing lowercase text positioned beside reticle
+                    // Active Hero Typography: bold glowing lowercase text centered directly under reticle (matching reference reels)
                     if let activeNode = activeNode, !activeWord.isEmpty {
-                        let isLeft = activeNode.pt.x < sz.width * 0.5
                         let fSize = heroFontSize(word: activeWord, in: sz)
-                        let reticleR: CGFloat = 22
-                        let heroOffset: CGFloat = isLeft ? (reticleR + 18) : -(reticleR + 18)
+                        let boundedX = min(sz.width * 0.86, max(sz.width * 0.14, activeNode.pt.x))
 
                         Text(activeWord.lowercased())
                             .font(.system(size: fSize, weight: .black, design: .default))
                             .foregroundStyle(Color.white)
-                            .shadow(color: Color.black.opacity(0.95), radius: 5, x: 0, y: 2)
+                            .shadow(color: Color.black.opacity(0.95), radius: 6, x: 0, y: 2)
                             .shadow(color: Color.black.opacity(0.85), radius: 14, x: 0, y: 0)
-                            .shadow(color: Color.black.opacity(0.70), radius: 26, x: 0, y: 0)
-                            .shadow(color: pal.accentGlow, radius: 34)
-                            .frame(maxWidth: sz.width * 0.44, alignment: isLeft ? .leading : .trailing)
+                            .shadow(color: pal.accentGlow, radius: 24)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: sz.width * 0.40)
                             .position(
-                                x: isLeft
-                                    ? min(sz.width * 0.80, activeNode.pt.x + heroOffset + (sz.width * 0.20))
-                                    : max(sz.width * 0.20, activeNode.pt.x + heroOffset - (sz.width * 0.20)),
-                                y: activeNode.pt.y
+                                x: boundedX,
+                                y: activeNode.pt.y + 28
                             )
                             .animation(.spring(response: 0.36, dampingFraction: 0.82), value: activeWordKey)
                             .id(activeWordKey)
@@ -1601,11 +1624,11 @@ struct StarLyricsConstellationView: View {
 
     private func heroFontSize(word: String, in sz: CGSize) -> CGFloat {
         if word.count > 10 {
-            return min(48, sz.height * 0.078)
+            return min(32, sz.height * 0.056)
         } else if word.count > 6 {
-            return min(56, sz.height * 0.092)
+            return min(38, sz.height * 0.068)
         } else {
-            return min(64, sz.height * 0.105)
+            return min(46, sz.height * 0.082)
         }
     }
 
@@ -1646,14 +1669,13 @@ struct StarLyricsConstellationView: View {
         let effectiveCurWords = filteredCurWords.isEmpty ? curWords : filteredCurWords
         for (k, w) in effectiveCurWords.enumerated() {
             let pt = nodePosition(absoluteLine: index, wordIdx: k, totalWords: effectiveCurWords.count, word: w, in: sz)
-            let seed = Self.deterministicSeed(index, k, w)
             result.append(ConstellationWordNode(
                 id: index * 1000 + k,
                 text: w,
                 pt: pt,
                 isCurrent: (k == activeWordIdx),
                 isPast: (k < activeWordIdx),
-                hasDiamondStar: (seed % 4 == 0) && isValidWord(w)
+                hasDiamondStar: isValidWord(w)
             ))
         }
 
@@ -1741,7 +1763,7 @@ struct StarLyricsConstellationView: View {
             }
         }
 
-        // 2. Subtle local triangulation for natural close neighbors (NEVER shooting diagonally across screen)
+        // 2. Subtle local triangulation for natural close neighbors (creates geometric constellation polygons)
         if nodes.count >= 3 {
             for i in 0..<(nodes.count - 2) {
                 let p0 = nodes[i].pt
@@ -1749,12 +1771,12 @@ struct StarLyricsConstellationView: View {
                 let dx = p2.x - p0.x
                 let dy = p2.y - p0.y
                 let dist = sqrt(dx * dx + dy * dy)
-                if dist < 170 && abs(dy) < 110 {
+                if dist < size.width * 0.32 && abs(dy) < size.height * 0.22 {
                     var chord = Path()
                     chord.move(to: p0)
                     chord.addLine(to: p2)
-                    c.stroke(chord, with: .color(Color.black.opacity(0.25)), lineWidth: 1.8)
-                    c.stroke(chord, with: .color(baseColor.opacity(0.20)), lineWidth: 0.9)
+                    c.stroke(chord, with: .color(Color.black.opacity(0.35)), lineWidth: 2.0)
+                    c.stroke(chord, with: .color(baseColor.opacity(0.35)), lineWidth: 1.1)
                 }
             }
         }
