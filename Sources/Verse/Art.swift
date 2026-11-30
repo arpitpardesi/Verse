@@ -60,15 +60,13 @@ struct ArtBackground: View {
 
         switch effect {
         case "cinematic":
-            // Crisp, photographic high-contrast monochrome artwork with sweeping celestial light beam matching the video
+            // Crisp, photographic high-contrast monochrome artwork with subtle drift & soft perimeter vignette
             if animated {
                 TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval)) { ctx in
                     let t = ctx.date.timeIntervalSinceReferenceDate
                     let driftX = sin(t * 0.08) * size.width * 0.016
                     let driftY = cos(t * 0.06) * size.height * 0.014
                     let pulse = 1.03 + 0.024 * sin(t * 0.18)
-                    let beamShimmer = 0.58 + 0.22 * sin(t * 0.5)
-                    let beamSway = sin(t * 0.25) * 18.0
 
                     ZStack {
                         Color.black
@@ -81,55 +79,7 @@ struct ArtBackground: View {
                             .scaleEffect(pulse)
                             .offset(x: driftX, y: driftY)
 
-                        // 2. Video-Matching Sweeping Celestial Light Beam
-                        Canvas { c, sz in
-                            let start = CGPoint(x: sz.width * 0.52 + beamSway, y: sz.height * 0.44 - beamSway * 0.5)
-                            let end = CGPoint(x: sz.width * 0.88 + beamSway * 1.5, y: -sz.height * 0.08)
-                            var beamPath = Path()
-                            beamPath.move(to: start)
-                            beamPath.addLine(to: end)
-
-                            // Soft outer glow of the beam
-                            c.drawLayer { l in
-                                l.addFilter(.blur(radius: 22))
-                                l.stroke(
-                                    beamPath,
-                                    with: .linearGradient(
-                                        Gradient(stops: [
-                                            .init(color: .clear, location: 0.0),
-                                            .init(color: Color.white.opacity(0.35 * beamShimmer), location: 0.30),
-                                            .init(color: Color.white.opacity(0.70 * beamShimmer), location: 0.70),
-                                            .init(color: Color.white.opacity(0.90 * beamShimmer), location: 1.0)
-                                        ]),
-                                        startPoint: start,
-                                        endPoint: end
-                                    ),
-                                    lineWidth: 28
-                                )
-                            }
-
-                            // Crisp radiant core of the beam
-                            c.drawLayer { l in
-                                l.addFilter(.blur(radius: 6))
-                                l.stroke(
-                                    beamPath,
-                                    with: .linearGradient(
-                                        Gradient(stops: [
-                                            .init(color: .clear, location: 0.0),
-                                            .init(color: Color.white.opacity(0.55 * beamShimmer), location: 0.25),
-                                            .init(color: Color.white.opacity(0.95 * beamShimmer), location: 0.75),
-                                            .init(color: Color.white, location: 1.0)
-                                        ]),
-                                        startPoint: start,
-                                        endPoint: end
-                                    ),
-                                    lineWidth: 10
-                                )
-                            }
-                        }
-                        .blendMode(.plusLighter)
-
-                        // 3. Soft, clean perimeter vignette (preserves edge contrast)
+                        // 2. Soft, clean perimeter vignette (preserves edge contrast)
                         RadialGradient(
                             stops: [
                                 .init(color: .clear, location: 0.50),
@@ -150,33 +100,6 @@ struct ArtBackground: View {
                         .grayscale(0.88)
                         .contrast(1.25)
                         .brightness(-0.02)
-
-                    Canvas { c, sz in
-                        let start = CGPoint(x: sz.width * 0.52, y: sz.height * 0.44)
-                        let end = CGPoint(x: sz.width * 0.88, y: -sz.height * 0.08)
-                        var beamPath = Path()
-                        beamPath.move(to: start)
-                        beamPath.addLine(to: end)
-
-                        c.drawLayer { l in
-                            l.addFilter(.blur(radius: 20))
-                            l.stroke(
-                                beamPath,
-                                with: .linearGradient(
-                                    Gradient(stops: [
-                                        .init(color: .clear, location: 0.0),
-                                        .init(color: Color.white.opacity(0.35), location: 0.30),
-                                        .init(color: Color.white.opacity(0.70), location: 0.70),
-                                        .init(color: Color.white.opacity(0.90), location: 1.0)
-                                    ]),
-                                    startPoint: start,
-                                    endPoint: end
-                                ),
-                                lineWidth: 24
-                            )
-                        }
-                    }
-                    .blendMode(.plusLighter)
 
                     RadialGradient(
                         stops: [

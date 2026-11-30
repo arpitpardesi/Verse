@@ -1278,58 +1278,7 @@ struct LockScreenFullScreenView: View {
                     LockScreenEdgeLightView(tint: tint, t: t, smp: smp, animated: np.isPlaying)
                 }
 
-                // 3. Video-Matching Sweeping Celestial Light Beam (Live 60 FPS animation over actual lockscreen)
-                if (lock.backgroundMode == .cinematicClock || lock.artEffect == .cinematic) && lock.canShowAlbumArt {
-                    Canvas { c, sz in
-                        let beamSway = sin(t * 0.25) * 18.0
-                        let beamShimmer = 0.58 + 0.22 * sin(t * 0.5)
-                        let start = CGPoint(x: sz.width * 0.52 + beamSway, y: sz.height * 0.44 - beamSway * 0.5)
-                        let end = CGPoint(x: sz.width * 0.88 + beamSway * 1.5, y: -sz.height * 0.08)
-                        var beamPath = Path()
-                        beamPath.move(to: start)
-                        beamPath.addLine(to: end)
-
-                        c.drawLayer { l in
-                            l.addFilter(.blur(radius: 22))
-                            l.stroke(
-                                beamPath,
-                                with: .linearGradient(
-                                    Gradient(stops: [
-                                        .init(color: .clear, location: 0.0),
-                                        .init(color: Color.white.opacity(0.35 * beamShimmer), location: 0.30),
-                                        .init(color: Color.white.opacity(0.70 * beamShimmer), location: 0.70),
-                                        .init(color: Color.white.opacity(0.90 * beamShimmer), location: 1.0)
-                                    ]),
-                                    startPoint: start,
-                                    endPoint: end
-                                ),
-                                lineWidth: 28
-                            )
-                        }
-
-                        c.drawLayer { l in
-                            l.addFilter(.blur(radius: 6))
-                            l.stroke(
-                                beamPath,
-                                with: .linearGradient(
-                                    Gradient(stops: [
-                                        .init(color: .clear, location: 0.0),
-                                        .init(color: Color.white.opacity(0.55 * beamShimmer), location: 0.25),
-                                        .init(color: Color.white.opacity(0.95 * beamShimmer), location: 0.75),
-                                        .init(color: Color.white, location: 1.0)
-                                    ]),
-                                    startPoint: start,
-                                    endPoint: end
-                                ),
-                                lineWidth: 10
-                            )
-                        }
-                    }
-                    .blendMode(.plusLighter)
-                    .allowsHitTesting(false)
-                }
-
-                // 4. Top Header: Clock Header ONLY during desktop preview in cinematicClock mode;
+                // 3. Top Header: Clock Header ONLY during desktop preview in cinematicClock mode;
                 // on actual lock screen, macOS's native clock is naturally visible!
                 if lock.backgroundMode == .cinematicClock && lock.isPreviewing {
                     LockScreenClockHeaderView(
