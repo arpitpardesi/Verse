@@ -1736,7 +1736,8 @@ struct StarLyricsConstellationView: View {
                     // Active Hero Typography: bold glowing lowercase text centered directly under reticle (matching reference reels)
                     if let activeNode = activeNode, !activeWord.isEmpty {
                         let fSize = heroFontSize(word: activeWord, in: sz)
-                        let boundedX = min(sz.width * 0.86, max(sz.width * 0.14, activeNode.pt.x))
+                        let boundedX = min(sz.width * 0.88, max(sz.width * 0.12, activeNode.pt.x))
+                        let textY = activeNode.pt.y > sz.height * 0.72 ? (activeNode.pt.y - 32) : (activeNode.pt.y + 30)
 
                         Text(activeWord.lowercased())
                             .font(.system(size: fSize, weight: .black, design: .default))
@@ -1745,10 +1746,10 @@ struct StarLyricsConstellationView: View {
                             .shadow(color: Color.black.opacity(0.85), radius: 14, x: 0, y: 0)
                             .shadow(color: pal.accentGlow, radius: 24)
                             .multilineTextAlignment(.center)
-                            .frame(maxWidth: sz.width * 0.40)
+                            .frame(maxWidth: sz.width * 0.55)
                             .position(
                                 x: boundedX,
-                                y: activeNode.pt.y + 28
+                                y: textY
                             )
                             .animation(.spring(response: 0.36, dampingFraction: 0.82), value: activeWordKey)
                             .id(activeWordKey)
@@ -1807,7 +1808,7 @@ struct StarLyricsConstellationView: View {
             if takeCount > 0 && startIdx < prevWords.count {
                 for k in startIdx..<prevWords.count {
                     let w = prevWords[k]
-                    let pt = nodePosition(absoluteLine: index - 1, wordIdx: k - startIdx, totalWords: takeCount, word: w, in: sz)
+                    let pt = nodePosition(lineDiff: -1, wordIdx: k - startIdx, totalWords: takeCount, word: w, in: sz)
                     let seed = Self.deterministicSeed(index - 1, k, w)
                     result.append(ConstellationWordNode(
                         id: (index - 1) * 1000 + k,
@@ -1825,7 +1826,7 @@ struct StarLyricsConstellationView: View {
         let filteredCurWords = curWords.filter(isValidWord)
         let effectiveCurWords = filteredCurWords.isEmpty ? curWords : filteredCurWords
         for (k, w) in effectiveCurWords.enumerated() {
-            let pt = nodePosition(absoluteLine: index, wordIdx: k, totalWords: effectiveCurWords.count, word: w, in: sz)
+            let pt = nodePosition(lineDiff: 0, wordIdx: k, totalWords: effectiveCurWords.count, word: w, in: sz)
             result.append(ConstellationWordNode(
                 id: index * 1000 + k,
                 text: w,
@@ -1843,7 +1844,7 @@ struct StarLyricsConstellationView: View {
             if takeCount > 0 {
                 for k in 0..<takeCount {
                     let w = nextWords[k]
-                    let pt = nodePosition(absoluteLine: index + 1, wordIdx: k, totalWords: takeCount, word: w, in: sz)
+                    let pt = nodePosition(lineDiff: 1, wordIdx: k, totalWords: takeCount, word: w, in: sz)
                     let seed = Self.deterministicSeed(index + 1, k, w)
                     result.append(ConstellationWordNode(
                         id: (index + 1) * 1000 + k,
@@ -1860,32 +1861,32 @@ struct StarLyricsConstellationView: View {
         return result
     }
 
-    private func nodePosition(absoluteLine: Int, wordIdx: Int, totalWords: Int, word: String, in sz: CGSize) -> CGPoint {
-        let seed = Self.deterministicSeed(absoluteLine, wordIdx, word)
+    private func nodePosition(lineDiff: Int, wordIdx: Int, totalWords: Int, word: String, in sz: CGSize) -> CGPoint {
+        let seed = Self.deterministicSeed(lineDiff, wordIdx, word)
         let u = Double(wordIdx) / Double(max(1, totalWords - 1))
         let jx = Double((seed % 1000)) / 1000.0
         let jy = Double(((seed / 1000) % 1000)) / 1000.0
 
-        let minX = sz.width * 0.16
-        let maxX = sz.width * 0.84
-        let baseX = minX + (maxX - minX) * (CGFloat(u) * 0.76 + CGFloat(jx) * 0.24)
+        // Spacious full-width lateral distribution (8% to 92%)
+        let minX = sz.width * 0.08
+        let maxX = sz.width * 0.92
+        let baseX = minX + (maxX - minX) * (CGFloat(u) * 0.84 + CGFloat(jx) * 0.16)
 
-        // Distribute in vertical band safely away from notch, clock, and bottom login area
-        let lineTier = absoluteLine % 3
+        // Spacious full-height vertical tiers (20% to 82%)
         let baseY: CGFloat
-        let hasClock = (LockScreenController.shared.backgroundMode == .cinematicClock)
-        let clockPad: CGFloat = hasClock ? 0.05 : 0.0
-        switch lineTier {
-        case 0:
-            let wave = sin(u * .pi * 2.0) * 0.04
-            baseY = sz.height * (0.48 + clockPad * 0.6 + CGFloat(wave) + 0.06 * CGFloat(jy))
-        case 1:
-            baseY = sz.height * (0.43 + clockPad * 0.6 + 0.06 * CGFloat(jy))
-        default:
-            baseY = sz.height * (0.55 + clockPad * 0.4 + 0.06 * CGFloat(jy))
+        if lineDiff < 0 {
+            // Previous line: upper celestial tier
+            baseY = sz.height * (0.22 + 0.12 * CGFloat(jy))
+        } else if lineDiff == 0 {
+            // Current line: wide sweeping central celestial arc
+            let arc = sin(u * .pi) * 0.12
+            baseY = sz.height * (0.44 + CGFloat(arc) + 0.08 * CGFloat(jy))
+        } else {
+            // Next line: lower celestial horizon
+            baseY = sz.height * (0.70 + 0.10 * CGFloat(jy))
         }
 
-        let clampedY = min(sz.height * 0.68, max(sz.height * 0.42, baseY))
+        let clampedY = min(sz.height * 0.82, max(sz.height * 0.18, baseY))
         return CGPoint(x: baseX, y: clampedY)
     }
 

@@ -63,7 +63,7 @@ Every theme in Verse is designed with its own unique layout, motion identity, gr
 | **Matrix** 🟢 | Digital rain canvas with streaming phosphor green katakana/hex glyphs and prompt cursor where lyric lines materialize. |
 | **Celestial Horizon** 🌌 | Deep cosmic midnight backdrop with stardust particulate drift, undulating sinusoidal energy ribbons pulsing to music frequencies, and glowing starlight typography. |
 | **CD Disc** 💿 | Picture-disc compact disc with live spinning album artwork, shimmering rainbow diffraction reflections, data tracks, and clear spindle hub. |
-| **Stars** ✨ | Fluid celestial constellation where lyrics ignite as glowing star beacons connected by traveling photon energy webs and precision sub-frame vocal sync. |
+| **Stars** ✨ | Expansive full-screen celestial constellation spanning 8% to 92% width and 18% to 84% height; lyrics ignite as glowing star beacons across tiered celestial orbits connected by luminous photon filaments and precision traveling target reticle. |
 | **COTODAMA Suite** 🎶 | Inspired by the COTODAMA Lyric Speaker, featuring dedicated typography visualizers, kinetic beat layout, canvas, and flow engines. |
 | **Neon** 💡 | Retro neon sign on dark acrylic mount with luminous tube glow, white-hot filament core, and live on-air indicator. |
 | **Minimal** 🫧 | Continuous vertical flowing lyric stream (Apple Music style) with active line sharp and surrounding lines gently blurred. |
