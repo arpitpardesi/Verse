@@ -749,13 +749,20 @@ final class LockScreenController: ObservableObject {
     /// 2. Lock screen feature is enabled
     /// 3. Background mode is cinematicClock
     /// 4. "Show Album Art on Lock Screen" setting is enabled (defaults to true)
-    /// 5. A track is actively PLAYING (NowPlaying.shared.isPlaying == true and track != nil)
-    /// 6. High-res album artwork is present
+    /// 5. A track is active and high-res album artwork is present
     var canApplyLockWallpaper: Bool {
-        return false // Lock screen artwork is rendered directly in LockInteractivePanel at 60 FPS
+        guard isLocked else { return false }
+        let lockEnabled = UserDefaults.standard.object(forKey: "lockScreenEnabled") as? Bool ?? true
+        guard lockEnabled else { return false }
+        guard backgroundMode == .cinematicClock else { return false }
+        let lockArtOption = UserDefaults.standard.object(forKey: "lockScreenArt") as? Bool ?? true
+        guard lockArtOption else { return false }
+        guard NowPlaying.shared.track != nil else { return false }
+        guard NowPlaying.shared.artwork != nil else { return false }
+        return true
     }
 
-    /// Determines whether album art should be displayed on the lock screen overlay.
+    /// Determines whether album art should be displayed on the lock screen overlay in .artwork mode.
     var canShowAlbumArt: Bool {
         let lockEnabled = UserDefaults.standard.object(forKey: "lockScreenEnabled") as? Bool ?? true
         guard lockEnabled else { return false }
@@ -767,6 +774,11 @@ final class LockScreenController: ObservableObject {
     }
 
     func syncWallpaperState() {
+        if canApplyLockWallpaper {
+            applyLockScreenWallpaper()
+        } else {
+            restoreOriginalWallpaper()
+        }
         updatePanelVisibility()
     }
 
@@ -802,20 +814,112 @@ final class LockScreenController: ObservableObject {
     // MARK: - Native Lock Screen Wallpaper Integration
 
     func applyLockScreenWallpaper() {
-        // No-op: Lock screen album art is rendered live directly in LockInteractivePanel
-        // at 60 FPS without modifying the user's desktop wallpaper or causing disk I/O.
+        guard canApplyLockWallpaper else {
+            restoreOriginalWallpaper()
+            return
+        }
+        guard !isRenderingWallpaper else { return }
+        guard let screen = primaryScreen else { return }
+        guard let art = NowPlaying.shared.artwork else { return }
+
+        let currentEffect = artEffect.rawValue
+        let trackKey = abs("\((NowPlaying.shared.track?.title ?? "preview"))_\((NowPlaying.shared.track?.artist ?? "verse"))_\(currentEffect)".hashValue)
+
+        if hasAppliedLockWallpaper && lastAppliedTrackKey == trackKey {
+            return
+        }
+
+        // Save original wallpaper URL if not already captured
+        if originalWallpaperURL == nil {
+            if let currentURL = NSWorkspace.shared.desktopImageURL(for: screen) {
+                if !currentURL.path.contains("VerseLockWallpapers") && !currentURL.path.contains("LockWallpapers") {
+                    originalWallpaperURL = currentURL
+                    UserDefaults.standard.set(currentURL.absoluteString, forKey: savedWallpaperKey)
+                    lockLog("applyLockScreenWallpaper: captured original wallpaper \(currentURL.path)")
+                }
+            }
+        }
+
+        isRenderingWallpaper = true
+        let sf = screen.frame
+
+        let composition = LockScreenCinematicWallpaperView(
+            artwork: art,
+            size: sf.size,
+            colors: NowPlaying.shared.colors,
+            effect: currentEffect
+        )
+        .frame(width: sf.width, height: sf.height)
+
+        let renderer = ImageRenderer(content: composition)
+        renderer.proposedSize = .init(sf.size)
+        renderer.scale = 2.0 // Render at Retina 2x fidelity
+
+        guard let renderedImage = renderer.nsImage else {
+            isRenderingWallpaper = false
+            return
+        }
+
+        let dir = supportDir().appendingPathComponent("VerseLockWallpapers")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let fileURL = dir.appendingPathComponent("lock_art_\(trackKey).png")
+
+        if let tiff = renderedImage.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let data = rep.representation(using: .png, properties: [:]) {
+            do {
+                try data.write(to: fileURL)
+                if canApplyLockWallpaper {
+                    for s in NSScreen.screens {
+                        try? NSWorkspace.shared.setDesktopImageURL(fileURL, for: s, options: [:])
+                    }
+                    hasAppliedLockWallpaper = true
+                    lastAppliedTrackKey = trackKey
+                    lockLog("applyLockScreenWallpaper: applied wallpaper \(fileURL.path)")
+                } else {
+                    restoreOriginalWallpaper()
+                }
+            } catch {
+                lockLog("applyLockScreenWallpaper: failed to set wallpaper: \(error)")
+            }
+        }
+
+        isRenderingWallpaper = false
     }
 
     func restoreOriginalWallpaper() {
-        guard let screen = primaryScreen else { return }
-        if let current = NSWorkspace.shared.desktopImageURL(for: screen),
-           (current.path.contains("VerseLockWallpapers") || current.path.contains("LockWallpapers")) {
-            let fallbackURL = URL(fileURLWithPath: "/System/Library/CoreServices/DefaultDesktop.heic")
-            try? NSWorkspace.shared.setDesktopImageURL(fallbackURL, for: screen, options: [:])
-            lockLog("restoreOriginalWallpaper: cleaned up leftover Verse wallpaper")
+        guard hasAppliedLockWallpaper || originalWallpaperURL != nil || UserDefaults.standard.string(forKey: savedWallpaperKey) != nil else {
+            return
         }
+        let wasApplied = hasAppliedLockWallpaper
         hasAppliedLockWallpaper = false
         lastAppliedTrackKey = nil
+
+        let targetURL = originalWallpaperURL ?? (UserDefaults.standard.string(forKey: savedWallpaperKey).flatMap { URL(string: $0) })
+        let fallbackURL = URL(fileURLWithPath: "/System/Library/CoreServices/DefaultDesktop.heic")
+        let restoreURL: URL
+        if let target = targetURL,
+           !target.path.contains("VerseLockWallpapers"),
+           !target.path.contains("LockWallpapers") {
+            restoreURL = target
+        } else {
+            restoreURL = fallbackURL
+        }
+
+        for s in NSScreen.screens {
+            if let current = NSWorkspace.shared.desktopImageURL(for: s) {
+                let isVerseWallpaper = current.path.contains("VerseLockWallpapers") || current.path.contains("LockWallpapers")
+                if isVerseWallpaper || wasApplied {
+                    do {
+                        try NSWorkspace.shared.setDesktopImageURL(restoreURL, for: s, options: [:])
+                        lockLog("restoreOriginalWallpaper: restored \(restoreURL.path)")
+                    } catch {
+                        lockLog("restoreOriginalWallpaper: failed to restore: \(error)")
+                    }
+                }
+            }
+        }
+
         originalWallpaperURL = nil
         if UserDefaults.standard.string(forKey: savedWallpaperKey) != nil {
             UserDefaults.standard.removeObject(forKey: savedWallpaperKey)
@@ -1078,8 +1182,19 @@ struct LockScreenFullScreenView: View {
 
             ZStack {
                 // 1. Seamless Background Layer:
+                // In cinematicClock mode, when locked, the background is transparent (Color.clear)
+                // because macOS itself displays the cinematic album art as the lockscreen wallpaper!
+                // The native macOS clock, date, avatar, and password field are naturally visible
+                // and merged as one with the artwork!
+                // When previewing on desktop, we render the artwork in the panel so the user can preview it.
                 switch lock.backgroundMode {
-                case .cinematicClock, .artwork:
+                case .cinematicClock:
+                    if lock.isPreviewing && lock.canShowAlbumArt {
+                        LockScreenBackgroundView(artwork: np.artwork, tint: tint, t: t)
+                    } else {
+                        Color.clear
+                    }
+                case .artwork:
                     if lock.canShowAlbumArt {
                         LockScreenBackgroundView(artwork: np.artwork, tint: tint, t: t)
                     } else {
@@ -1147,8 +1262,9 @@ struct LockScreenFullScreenView: View {
                     .allowsHitTesting(false)
                 }
 
-                // 4. Top Header: Clock Header in cinematicClock mode, Album Title in others
-                if lock.backgroundMode == .cinematicClock {
+                // 4. Top Header: Clock Header ONLY during desktop preview in cinematicClock mode;
+                // on actual lock screen, macOS's native clock is naturally visible!
+                if lock.backgroundMode == .cinematicClock && lock.isPreviewing {
                     LockScreenClockHeaderView(
                         date: ctx.date,
                         album: np.track?.album,
