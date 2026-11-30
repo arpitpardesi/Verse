@@ -1658,7 +1658,7 @@ struct LockScreenFullScreenView: View {
     }
 }
 
-// MARK: - The "Star Theme" (Constellation Network Graph) matching Video
+// MARK: - The "Star Theme" (Dynamic Celestial Physics Constellation) matching Video
 
 struct StarLyricsConstellationView: View {
     let lines: [LyricLine]
@@ -1670,12 +1670,15 @@ struct StarLyricsConstellationView: View {
     var t: Double = Date().timeIntervalSinceReferenceDate
     var palette: AdaptiveLyricsPalette? = nil
 
-    struct ConstellationWordNode: Identifiable {
+    struct Node: Identifiable {
         let id: Int
         let text: String
-        let pt: CGPoint
+        var pt: CGPoint
+        let lineDiff: Int // -1: prev, 0: current, 1: next
+        let wordIdx: Int
         let isCurrent: Bool
         let isPast: Bool
+        let isNext: Bool
         let hasDiamondStar: Bool
     }
 
@@ -1700,28 +1703,17 @@ struct StarLyricsConstellationView: View {
         GeometryReader { geo in
             let sz = geo.size
             if sz.width > 50 && sz.height > 50 {
-                let hasLyrics = !lines.isEmpty && index >= 0 && index < lines.count
-                let curLine = hasLyrics ? lines[index] : nil
-                let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : ((curLine?.time ?? curTime) + 4.0)
-                let duration = max(1.2, nextTime - (curLine?.time ?? curTime))
-                let elapsed = max(0, curTime - (curLine?.time ?? curTime))
-                let lineProgress = min(1.0, max(0.0, elapsed / (duration * 0.94)))
-
-                let rawWords = curLine?.text.split(separator: " ").map(String.init) ?? []
-                let curWords = rawWords.isEmpty ? [] : rawWords
-                let totalWords = curWords.count
-                let wordProgress = totalWords > 0 ? lineProgress * Double(totalWords) : 0
-                let activeWordIdx = totalWords > 0 ? min(totalWords - 1, max(0, Int(wordProgress))) : 0
-                let activeWord = (totalWords > 0 && activeWordIdx < curWords.count) ? curWords[activeWordIdx] : ""
-
-                let nodes = buildNodes(lines: lines, index: index, curWords: curWords, activeWordIdx: activeWordIdx, in: sz)
-                let activeNode = nodes.first(where: { $0.isCurrent })
-                let activeWordKey = index * 1000 + activeWordIdx
+                let computed = computeConstellationNodes(in: sz, curTime: curTime)
+                let nodes = computed.nodes
+                let activeNode = computed.activeNode
+                let activeWord = computed.activeWord
+                let wordFraction = computed.wordFraction
+                let activeWordKey = computed.activeKey
 
                 ZStack {
-                    // Ambient celestial micro-stars (subtle background depth)
+                    // 1. Ambient celestial micro-stars (subtle background depth)
                     Canvas { c, canvasSize in
-                        for i in 1..<28 {
+                        for i in 1..<32 {
                             let seedX = Double((i * 4919) % 940 + 30) / 1000.0
                             let seedY = Double((i * 84729) % 940 + 30) / 1000.0
                             let spd = 0.8 + 1.0 * Double((i * 37) % 50) / 50.0
@@ -1735,18 +1727,30 @@ struct StarLyricsConstellationView: View {
                         }
                     }
 
-                    // Constellation Canvas: lines, chords, and word node markers
+                    // 2. Constellation Network: dynamic lines, traveling photon beams, node vertices, and reticle
                     Canvas { c, canvasSize in
-                        drawConstellationLines(c: c, nodes: nodes, activeWordIdx: activeWordIdx, accent: accent, size: canvasSize, t: t, pal: pal)
+                        drawConstellationNetwork(
+                            c: c,
+                            nodes: nodes,
+                            activeNode: activeNode,
+                            accent: accent,
+                            size: canvasSize,
+                            t: t,
+                            pal: pal,
+                            wordFraction: wordFraction
+                        )
                         drawNodeVertices(c: c, nodes: nodes, accent: accent, size: canvasSize, t: t, pal: pal)
                         drawSurroundingWords(c: c, nodes: nodes, accent: accent, size: canvasSize, pal: pal)
+                        if let active = activeNode {
+                            drawCelestialReticle(c: c, pt: active.pt, accent: accent, t: t, pal: pal, wordFraction: wordFraction)
+                        }
                     }
 
-                    // Active Hero Typography: bold glowing lowercase text centered directly under reticle (matching reference reels)
+                    // 3. Active Hero Typography: bold glowing lowercase text positioned directly adjacent to reticle
                     if let activeNode = activeNode, !activeWord.isEmpty {
                         let fSize = heroFontSize(word: activeWord, in: sz)
-                        let boundedX = min(sz.width * 0.88, max(sz.width * 0.12, activeNode.pt.x))
-                        let textY = activeNode.pt.y > sz.height * 0.72 ? (activeNode.pt.y - 32) : (activeNode.pt.y + 30)
+                        let boundedX = min(sz.width * 0.86, max(sz.width * 0.14, activeNode.pt.x))
+                        let textY = activeNode.pt.y > sz.height * 0.70 ? (activeNode.pt.y - 38) : (activeNode.pt.y + 34)
 
                         Text(activeWord.lowercased())
                             .font(.system(size: fSize, weight: .black, design: .default))
@@ -1756,23 +1760,13 @@ struct StarLyricsConstellationView: View {
                             .shadow(color: pal.accentGlow, radius: 24)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: sz.width * 0.55)
-                            .position(
-                                x: boundedX,
-                                y: textY
-                            )
+                            .position(x: boundedX, y: textY)
                             .animation(.spring(response: 0.36, dampingFraction: 0.82), value: activeWordKey)
                             .id(activeWordKey)
                             .transition(.scale(scale: 0.92).combined(with: .opacity))
                     }
 
-                    // Traveling Celestial Star Reticle (Target Ring)
-                    if let activeNode = activeNode, !activeWord.isEmpty {
-                        CrosshairReticleView(accent: accent, t: t, palette: pal)
-                            .position(activeNode.pt)
-                            .animation(.spring(response: 0.36, dampingFraction: 0.82), value: activeWordKey)
-                    }
-
-                    // If waiting for lyrics or instrumental intro, show subtle ambient indicator
+                    // 4. Idle / instrumental state indicator
                     if nodes.isEmpty {
                         VStack(spacing: 8) {
                             Image(systemName: "sparkles")
@@ -1799,175 +1793,253 @@ struct StarLyricsConstellationView: View {
         }
     }
 
-    private func buildNodes(lines: [LyricLine], index: Int, curWords: [String], activeWordIdx: Int, in sz: CGSize) -> [ConstellationWordNode] {
-        var result: [ConstellationWordNode] = []
+    private func computeConstellationNodes(in sz: CGSize, curTime: Double) -> (nodes: [Node], activeNode: Node?, activeWord: String, wordFraction: Double, activeKey: Int) {
         guard !lines.isEmpty && index >= 0 && index < lines.count else {
-            return result
+            return ([], nil, "", 0.0, 0)
         }
 
-        func isValidWord(_ s: String) -> Bool {
-            !s.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).isEmpty
+        func isValidWord(_ str: String) -> Bool {
+            !str.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).isEmpty
         }
 
-        // Previous line nodes (up to 4 valid words)
+        let curLine = lines[index]
+        let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curLine.time + 4.0)
+        let duration = max(1.0, nextTime - curLine.time)
+        let elapsed = max(0.0, curTime - curLine.time)
+        let lineProgress = min(1.0, max(0.0, elapsed / (duration * 0.94)))
+
+        let rawCurWords = curLine.text.split(separator: " ").map(String.init).filter(isValidWord)
+        let curWords = rawCurWords.isEmpty ? curLine.text.split(separator: " ").map(String.init) : rawCurWords
+        let totalWords = max(1, curWords.count)
+        let wordPos = lineProgress * Double(totalWords)
+        let curWordIdx = min(totalWords - 1, max(0, Int(wordPos)))
+        let wordFraction = wordPos - Double(curWordIdx)
+        let activeWord = curWordIdx < curWords.count ? curWords[curWordIdx] : ""
+        let activeKey = index * 1000 + curWordIdx
+
+        // Build list of sequential word items
+        var allWordItems: [(lineDiff: Int, wordIdx: Int, text: String, lineIdx: Int)] = []
+
+        // Previous line: last 2-3 words
         if index > 0 && index - 1 < lines.count {
             let prevWords = lines[index - 1].text.split(separator: " ").map(String.init).filter(isValidWord)
-            let takeCount = min(4, prevWords.count)
+            let takeCount = min(3, prevWords.count)
             let startIdx = max(0, prevWords.count - takeCount)
-            if takeCount > 0 && startIdx < prevWords.count {
-                for k in startIdx..<prevWords.count {
-                    let w = prevWords[k]
-                    let pt = nodePosition(lineDiff: -1, wordIdx: k - startIdx, totalWords: takeCount, word: w, in: sz)
-                    let seed = Self.deterministicSeed(index - 1, k, w)
-                    result.append(ConstellationWordNode(
-                        id: (index - 1) * 1000 + k,
-                        text: w,
-                        pt: pt,
-                        isCurrent: false,
-                        isPast: true,
-                        hasDiamondStar: (seed % 4 == 0)
-                    ))
-                }
+            for k in startIdx..<prevWords.count {
+                allWordItems.append((-1, k, prevWords[k], index - 1))
             }
         }
 
-        // Current line nodes (all valid words)
-        let filteredCurWords = curWords.filter(isValidWord)
-        let effectiveCurWords = filteredCurWords.isEmpty ? curWords : filteredCurWords
-        for (k, w) in effectiveCurWords.enumerated() {
-            let pt = nodePosition(lineDiff: 0, wordIdx: k, totalWords: effectiveCurWords.count, word: w, in: sz)
-            result.append(ConstellationWordNode(
-                id: index * 1000 + k,
-                text: w,
-                pt: pt,
-                isCurrent: (k == activeWordIdx),
-                isPast: (k < activeWordIdx),
-                hasDiamondStar: isValidWord(w)
-            ))
+        // Current line: all words
+        for (k, w) in curWords.enumerated() {
+            allWordItems.append((0, k, w, index))
         }
 
-        // Next line nodes (up to 4 valid words)
+        // Next line: first 2 words as upcoming beacons
         if index + 1 < lines.count {
             let nextWords = lines[index + 1].text.split(separator: " ").map(String.init).filter(isValidWord)
-            let takeCount = min(4, nextWords.count)
-            if takeCount > 0 {
-                for k in 0..<takeCount {
-                    let w = nextWords[k]
-                    let pt = nodePosition(lineDiff: 1, wordIdx: k, totalWords: takeCount, word: w, in: sz)
-                    let seed = Self.deterministicSeed(index + 1, k, w)
-                    result.append(ConstellationWordNode(
-                        id: (index + 1) * 1000 + k,
-                        text: w,
-                        pt: pt,
-                        isCurrent: false,
-                        isPast: false,
-                        hasDiamondStar: (seed % 5 == 0) && isValidWord(w)
-                    ))
-                }
+            let takeCount = min(2, nextWords.count)
+            for k in 0..<takeCount {
+                allWordItems.append((1, k, nextWords[k], index + 1))
             }
         }
 
-        return result
-    }
-
-    private func nodePosition(lineDiff: Int, wordIdx: Int, totalWords: Int, word: String, in sz: CGSize) -> CGPoint {
-        let seed = Self.deterministicSeed(lineDiff, wordIdx, word)
-        let u = Double(wordIdx) / Double(max(1, totalWords - 1))
-        let jx = Double((seed % 1000)) / 1000.0
-        let jy = Double(((seed / 1000) % 1000)) / 1000.0
-
-        // Spacious full-width lateral distribution (8% to 92%)
-        let minX = sz.width * 0.08
-        let maxX = sz.width * 0.92
-        let baseX = minX + (maxX - minX) * (CGFloat(u) * 0.84 + CGFloat(jx) * 0.16)
-
-        // Spacious full-height vertical tiers (20% to 82%)
-        let baseY: CGFloat
-        if lineDiff < 0 {
-            // Previous line: upper celestial tier
-            baseY = sz.height * (0.22 + 0.12 * CGFloat(jy))
-        } else if lineDiff == 0 {
-            // Current line: wide sweeping central celestial arc
-            let arc = sin(u * .pi) * 0.12
-            baseY = sz.height * (0.44 + CGFloat(arc) + 0.08 * CGFloat(jy))
-        } else {
-            // Next line: lower celestial horizon
-            baseY = sz.height * (0.70 + 0.10 * CGFloat(jy))
+        guard !allWordItems.isEmpty else {
+            return ([], nil, "", 0.0, 0)
         }
 
-        let clampedY = min(sz.height * 0.82, max(sz.height * 0.18, baseY))
-        return CGPoint(x: baseX, y: clampedY)
+        // Spacious boundary constraints (clear of notch, clock, avatar & Touch ID)
+        let minX = sz.width * 0.09
+        let maxX = sz.width * 0.91
+        let minY = max(sz.height * 0.30, 150.0) // Clear of notch and clock header
+        let maxY = sz.height * 0.80             // Clear of bottom login avatar
+
+        // 1. Organic harmonic celestial wave distribution
+        let totalCount = allWordItems.count
+        var points: [CGPoint] = []
+
+        for (i, item) in allWordItems.enumerated() {
+            let u = Double(i) / Double(max(1, totalCount - 1))
+            let seed = Self.deterministicSeed(item.lineIdx, item.wordIdx, item.text)
+            let jx = (Double(seed % 1000) / 1000.0 - 0.5) * 0.12
+            let jy = (Double((seed / 1000) % 1000) / 1000.0 - 0.5) * 0.18
+
+            let wave = sin(u * .pi * 2.4 + Double(item.lineIdx % 4) * 1.5) * 0.22
+            let baseX = minX + (maxX - minX) * CGFloat(min(1.0, max(0.0, u + jx)))
+            let baseY = minY + (maxY - minY) * CGFloat(min(1.0, max(0.0, 0.48 + wave + jy)))
+
+            points.append(CGPoint(x: baseX, y: baseY))
+        }
+
+        // 2. Spatial Repulsion & Relaxation Physics (Guarantees nodes are spacious and never clump)
+        let minSeparation = max(130.0, min(sz.width, sz.height) * 0.19)
+        for _ in 0..<8 {
+            for a in 0..<points.count {
+                var fx: CGFloat = 0
+                var fy: CGFloat = 0
+                for b in 0..<points.count where a != b {
+                    let dx = points[a].x - points[b].x
+                    let dy = points[a].y - points[b].y
+                    let dist = sqrt(dx * dx + dy * dy)
+                    if dist < minSeparation && dist > 1 {
+                        let overlap = minSeparation - dist
+                        let push = (overlap / dist) * 0.5
+                        fx += dx * push
+                        fy += dy * push
+                    }
+                }
+                points[a].x = min(maxX, max(minX, points[a].x + fx))
+                points[a].y = min(maxY, max(minY, points[a].y + fy))
+            }
+        }
+
+        // 3. Assemble Final Nodes
+        var finalNodes: [Node] = []
+        var activeNodeFound: Node? = nil
+
+        for (i, item) in allWordItems.enumerated() {
+            let isCurrent = (item.lineDiff == 0 && item.wordIdx == curWordIdx)
+            let isPast = (item.lineDiff < 0) || (item.lineDiff == 0 && item.wordIdx < curWordIdx)
+            let isNext = (item.lineDiff > 0) || (item.lineDiff == 0 && item.wordIdx > curWordIdx)
+
+            let seed = Self.deterministicSeed(item.lineIdx, item.wordIdx, item.text)
+            let node = Node(
+                id: item.lineIdx * 1000 + item.wordIdx,
+                text: item.text,
+                pt: points[i],
+                lineDiff: item.lineDiff,
+                wordIdx: item.wordIdx,
+                isCurrent: isCurrent,
+                isPast: isPast,
+                isNext: isNext,
+                hasDiamondStar: isCurrent || (seed % 3 == 0)
+            )
+            finalNodes.append(node)
+            if isCurrent {
+                activeNodeFound = node
+            }
+        }
+
+        return (finalNodes, activeNodeFound, activeWord, wordFraction, activeKey)
     }
 
-    private func drawConstellationLines(c: GraphicsContext, nodes: [ConstellationWordNode], activeWordIdx: Int, accent: Color, size: CGSize, t: Double, pal: AdaptiveLyricsPalette) {
+    private func drawConstellationNetwork(
+        c: GraphicsContext,
+        nodes: [Node],
+        activeNode: Node?,
+        accent: Color,
+        size: CGSize,
+        t: Double,
+        pal: AdaptiveLyricsPalette,
+        wordFraction: Double
+    ) {
         guard nodes.count > 1 else { return }
 
         let baseColor = pal.heroColor
+        let activeIdx = nodes.firstIndex(where: { $0.isCurrent }) ?? -1
 
-        // 1. Sequential paths between adjacent nodes
-        for i in 0..<(nodes.count - 1) {
-            let p0 = nodes[i].pt
-            let p1 = nodes[i + 1].pt
-
-            var path = Path()
-            path.move(to: p0)
-            path.addLine(to: p1)
-
-            let isLeadingToCurrent = nodes[i + 1].isCurrent || nodes[i].isCurrent
-            // Dark obsidian backing stroke ensuring line contrast against any background
-            c.stroke(path, with: .color(Color.black.opacity(0.48)), lineWidth: isLeadingToCurrent ? 4.8 : 2.8)
-
-            if isLeadingToCurrent {
-                // Brighter glowing active energy path leading to active word
-                c.stroke(path, with: .color(accent.opacity(0.70)), lineWidth: 3.2)
-                c.stroke(path, with: .linearGradient(
-                    Gradient(colors: [accent.opacity(0.95), baseColor.opacity(0.98)]),
-                    startPoint: p0,
-                    endPoint: p1
-                ), lineWidth: 1.8)
-            } else {
-                c.stroke(path, with: .color(baseColor.opacity(0.44)), lineWidth: 1.2)
+        // 1. Subtle Triangulation Chords (creates geometric constellation polygons)
+        if nodes.count >= 3 {
+            for i in 0..<(nodes.count - 2) {
+                for j in (i + 2)..<min(nodes.count, i + 4) {
+                    let p0 = nodes[i].pt
+                    let p1 = nodes[j].pt
+                    let dx = p1.x - p0.x
+                    let dy = p1.y - p0.y
+                    let dist = sqrt(dx * dx + dy * dy)
+                    if dist < size.width * 0.28 && abs(dy) < size.height * 0.26 {
+                        var chord = Path()
+                        chord.move(to: p0)
+                        chord.addLine(to: p1)
+                        c.stroke(chord, with: .color(Color.black.opacity(0.35)), lineWidth: 1.8)
+                        c.stroke(chord, with: .color(baseColor.opacity(0.18)), lineWidth: 0.9)
+                    }
+                }
             }
         }
 
-        // 2. Subtle local triangulation for natural close neighbors (creates geometric constellation polygons)
-        if nodes.count >= 3 {
-            for i in 0..<(nodes.count - 2) {
-                let p0 = nodes[i].pt
-                let p2 = nodes[i + 2].pt
-                let dx = p2.x - p0.x
-                let dy = p2.y - p0.y
-                let dist = sqrt(dx * dx + dy * dy)
-                if dist < size.width * 0.32 && abs(dy) < size.height * 0.22 {
-                    var chord = Path()
-                    chord.move(to: p0)
-                    chord.addLine(to: p2)
-                    c.stroke(chord, with: .color(Color.black.opacity(0.35)), lineWidth: 2.0)
-                    c.stroke(chord, with: .color(baseColor.opacity(0.35)), lineWidth: 1.1)
+        // 2. Sequential Connections & Dynamic Growing Photon Beam
+        for i in 0..<(nodes.count - 1) {
+            let n0 = nodes[i]
+            let n1 = nodes[i + 1]
+
+            let isConnectingToActive = (activeIdx != -1 && i + 1 == activeIdx)
+            let isPastLine = (activeIdx != -1 && i + 1 < activeIdx)
+            let isFutureLine = (activeIdx != -1 && i >= activeIdx)
+
+            if isPastLine {
+                // Fully formed settled constellation filament
+                var path = Path()
+                path.move(to: n0.pt)
+                path.addLine(to: n1.pt)
+
+                c.stroke(path, with: .color(Color.black.opacity(0.50)), lineWidth: 2.8)
+                c.stroke(path, with: .color(baseColor.opacity(0.42)), lineWidth: 1.2)
+            } else if isConnectingToActive {
+                // DYNAMIC EXTENDING BEAM: Shoots from n0 to n1 as the active word begins!
+                let growFrac = min(1.0, max(0.0, wordFraction * 2.6))
+                let currentHead = CGPoint(
+                    x: n0.pt.x + (n1.pt.x - n0.pt.x) * CGFloat(growFrac),
+                    y: n0.pt.y + (n1.pt.y - n0.pt.y) * CGFloat(growFrac)
+                )
+
+                var beamPath = Path()
+                beamPath.move(to: n0.pt)
+                beamPath.addLine(to: currentHead)
+
+                // Dark obsidian backing stroke for guaranteed contrast
+                c.stroke(beamPath, with: .color(Color.black.opacity(0.60)), lineWidth: 4.8)
+                // Luminous accent glow
+                c.stroke(beamPath, with: .color(accent.opacity(0.75)), lineWidth: 3.2)
+                // White-hot filament core
+                c.stroke(beamPath, with: .color(Color.white.opacity(0.95)), lineWidth: 1.8)
+
+                // Traveling White-Hot Photon Particle at head of beam
+                if growFrac < 1.0 {
+                    let sparkR: CGFloat = 4.2
+                    c.drawLayer { l in
+                        l.addFilter(.shadow(color: accent, radius: 8))
+                        l.fill(
+                            Path(ellipseIn: CGRect(x: currentHead.x - sparkR, y: currentHead.y - sparkR, width: sparkR * 2, height: sparkR * 2)),
+                            with: .color(Color.white)
+                        )
+                    }
                 }
+            } else if isFutureLine {
+                // Faint starlight hint for upcoming connection
+                var path = Path()
+                path.move(to: n0.pt)
+                path.addLine(to: n1.pt)
+                c.stroke(path, with: .color(baseColor.opacity(0.12)), lineWidth: 0.8)
             }
         }
     }
 
-    private func drawNodeVertices(c: GraphicsContext, nodes: [ConstellationWordNode], accent: Color, size: CGSize, t: Double, pal: AdaptiveLyricsPalette) {
+    private func drawNodeVertices(c: GraphicsContext, nodes: [Node], accent: Color, size: CGSize, t: Double, pal: AdaptiveLyricsPalette) {
         let baseColor = pal.heroColor
 
         for node in nodes {
-            // Active word node is rendered exclusively by CrosshairReticleView
+            // The active word node is rendered exclusively by drawCelestialReticle
             if node.isCurrent { continue }
 
             let pt = node.pt
+            let alpha: Double = node.isPast ? 0.85 : 0.40
 
-            // Small circular vertex dot with dark border for guaranteed contrast
-            c.fill(Path(ellipseIn: CGRect(x: pt.x - 3.2, y: pt.y - 3.2, width: 6.4, height: 6.4)),
-                   with: .color(Color.black.opacity(0.85)))
-            c.fill(Path(ellipseIn: CGRect(x: pt.x - 2.0, y: pt.y - 2.0, width: 4.0, height: 4.0)),
-                   with: .color(baseColor.opacity(node.isPast ? 0.95 : 0.60)))
+            // Obsidian backing for vertex dot
+            c.fill(
+                Path(ellipseIn: CGRect(x: pt.x - 3.2, y: pt.y - 3.2, width: 6.4, height: 6.4)),
+                with: .color(Color.black.opacity(0.85))
+            )
+            // Starlight vertex dot
+            c.fill(
+                Path(ellipseIn: CGRect(x: pt.x - 2.0, y: pt.y - 2.0, width: 4.0, height: 4.0)),
+                with: .color(baseColor.opacity(alpha))
+            )
 
             // 4-point diamond star sparkle on select nodes
             if node.hasDiamondStar {
-                let flareLen: CGFloat = 13 + 3 * CGFloat(sin(t * 2.2 + Double(node.id % 50)))
-                let flareW: CGFloat = 1.8
+                let flareLen: CGFloat = 10.0 + 2.5 * CGFloat(sin(t * 2.2 + Double(node.id % 50)))
+                let flareW: CGFloat = 1.6
 
                 var hStar = Path()
                 hStar.move(to: CGPoint(x: pt.x - flareLen, y: pt.y))
@@ -1985,21 +2057,21 @@ struct StarLyricsConstellationView: View {
 
                 c.drawLayer { l in
                     l.addFilter(.shadow(color: Color.black.opacity(0.90), radius: 3))
-                    l.fill(hStar, with: .color(baseColor.opacity(0.90)))
-                    l.fill(vStar, with: .color(baseColor.opacity(0.90)))
+                    l.fill(hStar, with: .color(baseColor.opacity(alpha * 0.90)))
+                    l.fill(vStar, with: .color(baseColor.opacity(alpha * 0.90)))
                 }
             }
         }
     }
 
-    private func drawSurroundingWords(c: GraphicsContext, nodes: [ConstellationWordNode], accent: Color, size: CGSize, pal: AdaptiveLyricsPalette) {
+    private func drawSurroundingWords(c: GraphicsContext, nodes: [Node], accent: Color, size: CGSize, pal: AdaptiveLyricsPalette) {
         for node in nodes {
-            // Active word is drawn in hero typography in SwiftUI ZStack
+            // Active word is drawn in Hero Typography in SwiftUI ZStack
             if node.isCurrent { continue }
 
-            let textColor = node.isPast ? pal.secondaryColor : pal.inactiveColor
+            let textColor = node.isPast ? pal.secondaryColor.opacity(0.80) : pal.inactiveColor.opacity(0.45)
             let text = Text(node.text.lowercased())
-                .font(.system(size: 14, weight: .bold, design: .default))
+                .font(.system(size: 13, weight: .bold, design: .default))
                 .foregroundColor(textColor)
 
             let at = CGPoint(x: node.pt.x, y: node.pt.y + 11)
@@ -2010,79 +2082,96 @@ struct StarLyricsConstellationView: View {
             }
         }
     }
-}
 
-// MARK: - Traveling Celestial Star Reticle (Matching Video)
-
-struct CrosshairReticleView: View {
-    let accent: Color
-    var t: Double = Date().timeIntervalSinceReferenceDate
-    var palette: AdaptiveLyricsPalette? = nil
-
-    var body: some View {
-        let pulse = 1.0 + 0.12 * sin(t * 3.2)
+    /// Renders the complete celestial reticle strictly anchored at `pt` with zero top-left artifacts.
+    private func drawCelestialReticle(
+        c: GraphicsContext,
+        pt: CGPoint,
+        accent: Color,
+        t: Double,
+        pal: AdaptiveLyricsPalette,
+        wordFraction: Double
+    ) {
+        let ringR: CGFloat = 22.0
         let ringColor = Color.white
-        let flareColor = Color.white
-        let glowColor = palette?.accentGlow ?? accent.opacity(0.75)
+        let glowColor = pal.accentGlow
 
-        ZStack {
-            // Soft radiant glow halo
-            Circle()
-                .stroke(ringColor.opacity(0.38), lineWidth: 4.0)
-                .frame(width: 44, height: 44)
-                .blur(radius: 3.5)
+        // 1. Concentric acoustic gravitational shockwave on beat
+        let pulseProg = wordFraction.truncatingRemainder(dividingBy: 1.0)
+        let waveR = ringR + CGFloat(pulseProg) * 28.0
+        let waveAlpha = max(0.0, 1.0 - pulseProg) * 0.45
+        c.stroke(
+            Path(ellipseIn: CGRect(x: pt.x - waveR, y: pt.y - waveR, width: waveR * 2, height: waveR * 2)),
+            with: .color(ringColor.opacity(waveAlpha)),
+            lineWidth: 1.0
+        )
 
-            // Clean celestial circular ring with obsidian drop shadow
-            Circle()
-                .stroke(ringColor.opacity(0.95), lineWidth: 1.4)
-                .frame(width: 44, height: 44)
-                .shadow(color: Color.black.opacity(0.88), radius: 5)
+        // 2. Radiant glow halo
+        c.stroke(
+            Path(ellipseIn: CGRect(x: pt.x - ringR, y: pt.y - ringR, width: ringR * 2, height: ringR * 2)),
+            with: .color(glowColor),
+            lineWidth: 4.5
+        )
 
-            // Crosshair horizontal and vertical ticks (matching video)
-            Path { p in
-                let tickLen: CGFloat = 28.0
-                let tickInner: CGFloat = 8.0
-                p.move(to: CGPoint(x: -tickLen, y: 0))
-                p.addLine(to: CGPoint(x: -tickInner, y: 0))
-                p.move(to: CGPoint(x: tickInner, y: 0))
-                p.addLine(to: CGPoint(x: tickLen, y: 0))
-                p.move(to: CGPoint(x: 0, y: -tickLen))
-                p.addLine(to: CGPoint(x: 0, y: -tickInner))
-                p.move(to: CGPoint(x: 0, y: tickInner))
-                p.addLine(to: CGPoint(x: 0, y: tickLen))
-            }
-            .stroke(ringColor.opacity(0.95), lineWidth: 1.4)
-            .shadow(color: Color.black.opacity(0.88), radius: 5)
+        // 3. Clean circular celestial ring with obsidian drop shadow
+        c.stroke(
+            Path(ellipseIn: CGRect(x: pt.x - ringR, y: pt.y - ringR, width: ringR * 2, height: ringR * 2)),
+            with: .color(Color.black.opacity(0.85)),
+            lineWidth: 3.2
+        )
+        c.stroke(
+            Path(ellipseIn: CGRect(x: pt.x - ringR, y: pt.y - ringR, width: ringR * 2, height: ringR * 2)),
+            with: .color(ringColor.opacity(0.95)),
+            lineWidth: 1.4
+        )
 
-            // Center 4-point diamond celestial star flare matching the video (✦)
-            Path { p in
-                let len: CGFloat = 12.0 * CGFloat(pulse)
-                let w: CGFloat = 2.4
-                // Horizontal star flare
-                p.move(to: CGPoint(x: -len, y: 0))
-                p.addLine(to: CGPoint(x: 0, y: -w))
-                p.addLine(to: CGPoint(x: len, y: 0))
-                p.addLine(to: CGPoint(x: 0, y: w))
-                p.closeSubpath()
+        // 4. Precision Crosshair Ticks (Anchored directly to pt.x and pt.y)
+        let tickInner: CGFloat = 8.0
+        let tickOuter: CGFloat = 28.0
+        var ticks = Path()
+        // Horizontal left
+        ticks.move(to: CGPoint(x: pt.x - tickOuter, y: pt.y))
+        ticks.addLine(to: CGPoint(x: pt.x - tickInner, y: pt.y))
+        // Horizontal right
+        ticks.move(to: CGPoint(x: pt.x + tickInner, y: pt.y))
+        ticks.addLine(to: CGPoint(x: pt.x + tickOuter, y: pt.y))
+        // Vertical top
+        ticks.move(to: CGPoint(x: pt.x, y: pt.y - tickOuter))
+        ticks.addLine(to: CGPoint(x: pt.x, y: pt.y - tickInner))
+        // Vertical bottom
+        ticks.move(to: CGPoint(x: pt.x, y: pt.y + tickInner))
+        ticks.addLine(to: CGPoint(x: pt.x, y: pt.y + tickOuter))
 
-                // Vertical star flare
-                p.move(to: CGPoint(x: 0, y: -len))
-                p.addLine(to: CGPoint(x: -w, y: 0))
-                p.addLine(to: CGPoint(x: 0, y: len))
-                p.addLine(to: CGPoint(x: w, y: 0))
-                p.closeSubpath()
-            }
-            .fill(flareColor)
-            .shadow(color: Color.black.opacity(0.90), radius: 4)
-            .shadow(color: glowColor, radius: 10)
+        c.stroke(ticks, with: .color(Color.black.opacity(0.85)), lineWidth: 3.2)
+        c.stroke(ticks, with: .color(ringColor.opacity(0.95)), lineWidth: 1.4)
 
-            // Subtle center pinpoint star core
-            Circle()
-                .fill(flareColor)
-                .frame(width: 3.2, height: 3.2)
-                .shadow(color: Color.black.opacity(0.90), radius: 3)
-                .shadow(color: glowColor, radius: 6)
+        // 5. Center 4-Point Diamond Celestial Star Flare (✦) (Anchored to pt.x, pt.y)
+        let flareLen: CGFloat = 11.0 + 2.5 * CGFloat(sin(t * 3.5))
+        let flareW: CGFloat = 2.2
+        var starFlare = Path()
+        // Horizontal flare
+        starFlare.move(to: CGPoint(x: pt.x - flareLen, y: pt.y))
+        starFlare.addLine(to: CGPoint(x: pt.x, y: pt.y - flareW))
+        starFlare.addLine(to: CGPoint(x: pt.x + flareLen, y: pt.y))
+        starFlare.addLine(to: CGPoint(x: pt.x, y: pt.y + flareW))
+        starFlare.closeSubpath()
+        // Vertical flare
+        starFlare.move(to: CGPoint(x: pt.x, y: pt.y - flareLen))
+        starFlare.addLine(to: CGPoint(x: pt.x - flareW, y: pt.y))
+        starFlare.addLine(to: CGPoint(x: pt.x, y: pt.y + flareLen))
+        starFlare.addLine(to: CGPoint(x: pt.x + flareW, y: pt.y))
+        starFlare.closeSubpath()
+
+        c.drawLayer { l in
+            l.addFilter(.shadow(color: Color.black.opacity(0.90), radius: 3))
+            l.fill(starFlare, with: .color(Color.white))
         }
+
+        // Center pinpoint star core
+        c.fill(
+            Path(ellipseIn: CGRect(x: pt.x - 2.2, y: pt.y - 2.2, width: 4.4, height: 4.4)),
+            with: .color(Color.white)
+        )
     }
 }
 
