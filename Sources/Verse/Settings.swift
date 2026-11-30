@@ -94,12 +94,14 @@ struct GeneralTab: View {
                 Toggle("Edge glow (cover-coloured light around the screen)", isOn: $glow)
                 if glow {
                     Picker("Glow style", selection: $glowStyle) {
-                        Text("Beat Glow Rim (Needle wave)").tag("rim")
-                        Text("Border glow").tag("border")
-                        Text("Ripple").tag("ripple")
-                        Text("Spectrum bars").tag("spectrum")
-                        Text("Corner flares").tag("corners")
-                        Text("Aurora").tag("aurora")
+                        Text("Border Glow (Atmospheric)").tag("border")
+                        Text("Orbital Beam (Needle wave)").tag("rim")
+                        Text("Spectrum Bars").tag("spectrum")
+                        Text("Corner Flares").tag("corners")
+                        Text("Aurora Borealis").tag("aurora")
+                        Text("Laser Pulse").tag("laser")
+                        Text("Plasma Flow").tag("plasma")
+                        Text("Cosmic Embers").tag("stardust")
                     }
                     HStack {
                         Text("Glow thickness")

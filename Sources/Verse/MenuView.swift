@@ -600,12 +600,14 @@ struct MenuView: View {
 
                 if glow {
                     Picker("", selection: $glowStyle) {
-                        Text("Needle Rim").tag("rim")
                         Text("Border Glow").tag("border")
-                        Text("Ripple").tag("ripple")
+                        Text("Orbital Beam").tag("rim")
                         Text("Spectrum").tag("spectrum")
                         Text("Flares").tag("corners")
                         Text("Aurora").tag("aurora")
+                        Text("Laser").tag("laser")
+                        Text("Plasma").tag("plasma")
+                        Text("Stardust").tag("stardust")
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()

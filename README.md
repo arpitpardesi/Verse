@@ -170,13 +170,15 @@ Turn your entire display into an ambient music visualizer:
 - **Punchy Bass & Transient Tracking**: Glow pulse and intensity directly couple to low-end bass kicks, 808s, and transient drops (`pow(smp.low * 1.3, 1.4)`), expanding perimeter light bloom dynamically.
 - **Dynamic Breathing Floor**: Ambient glow softly breathes during gentle passages and flares up instantly during energetic drops.
 - **Intelligent Groove Synthesis Fallback**: When audio loopback capture is uncalibrated or quiet, Verse automatically synthesizes musical rhythm matching song position and tempo cadence, ensuring the glow never flatlines.
-- **6 Glow Styles**:
-  - **Border Glow**: Sleek borderless perimeter light bloom hugging display bezels.
-  - **Needle Wave**: Rhythmic acoustic impulse needles along screen edges.
-  - **Ripple**: Concentric shockwaves propagating inward from the screen borders.
-  - **Spectrum**: Equalizer bars dancing along display edges.
-  - **Corner Flares**: Explosive light bursts from the four corners on heavy bass drops.
-  - **Aurora**: Flowing northern-lights ambient curtains.
+- **8 Borderless Glow Styles**:
+  - **Border Glow**: Pure atmospheric multi-tier Ambilight bloom hugging display bezels with zero harsh borders or wireframes.
+  - **Orbital Beam**: Sleek circulating radiant chromatic light stream sweeping around the display perimeter.
+  - **Spectrum Pulse**: Dynamic acoustic light pillars rising from the display bezels with frequency-band energy interpolation.
+  - **Corner Flares**: Soft atmospheric quadrant flares anchored in the display corners pulsing to bass and treble.
+  - **Aurora Borealis**: Organic multi-harmonic northern-lights curtains rising smoothly from the bottom edge.
+  - **Laser Pulse**: High-velocity counter-propagating perimeter laser streaks with explosive collision flares on bass transients.
+  - **Plasma Flow**: Turbulent undulating solar plasma eddies with fluid multi-wave chromatic displacement.
+  - **Cosmic Embers**: Mesmerizing field of floating starlight motes and embers dancing along display margins and drifting inward on bass drops.
 - **4 Beat Sync Modes**: **Live Audio** (DSP bass beat detection), **Tempo (BPM)**, **Lyric Lines**, or **Breathing (Smooth)**.
 - **Fine-Tuned Customization**: Adjust intensity, border width, audio sensitivity, and color mode (Album Palette, Warm Gold, Moonlight, Cyberpunk Neon, Rainbow, or custom accents).
 
@@ -415,7 +417,7 @@ Preferences are organized into a modern macOS `NavigationSplitView` with 10 dedi
 1. **General**: Display mode picker, launch at login toggle, edge glow toggle, desktop vinyl widget styles, and quick tools.
 2. **Lyric Themes**: Visual grid gallery of 40+ themes with live interactive preview tiles, typography settings, and global latency delay.
 3. **Album Art**: Background album art settings with 7 visual effects (Cinematic with sweeping celestial light beam, Aura, Soft blur, Full art, Ken Burns, Duotone, Split), dimming slider, and separate toggles.
-4. **Beat Glow**: Glow styles (Border, Needle wave, Ripple, Spectrum, Corner flares, Aurora), punchy bass-coupled audio reactivity, dynamic breathing floor, beat sync modes, color scheme, intensity, width, audio sensitivity, and beat tester.
+4. **Beat Glow**: 8 borderless glow styles (Border Glow, Orbital Beam, Spectrum, Corner Flares, Aurora, Laser Pulse, Plasma Flow, Cosmic Embers), upgraded spectral-flux DSP audio reactor, dynamic breathing floor, beat sync modes, color scheme, intensity, width, audio sensitivity, and beat tester.
 5. **Island**: Shape selector (Classic Notch vs Floating Pill), hover expansion toggle, and Open-Meteo weather city configuration (°C / °F).
 6. **Lock Screen**: Unified macOS lock screen player settings, style picker (Turntable, Artwork, Lyrics), desktop preview toggle with dedicated digital clock, compact card with subtle synced lyrics & scrubber, and Face Unlock (Beta).
 7. **Wallpapers**: Curated fine art wallpaper gallery with auto-cycle timer (Hourly, Daily, on track change).

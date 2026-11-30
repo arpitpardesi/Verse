@@ -191,32 +191,38 @@ final class LockScreenController: ObservableObject {
     @Published var artEffect: ArtEffect = .cinematic
 
     enum LockEdgeStyle: String, CaseIterable, Identifiable {
-        case rim = "rim"         // Circulating needle radiant wave
         case border = "border"   // Perimeter atmospheric aura
+        case rim = "rim"         // Circulating radiant orbital beam
         case aurora = "aurora"   // Aurora borealis rising glow
-        case ripple = "ripple"   // Concentric bass ripple rings
         case spectrum = "spectrum" // Music spectrum bars
         case corners = "corners" // Ambient corner blooms
+        case laser = "laser"     // Dual counter-propagating laser sweep
+        case plasma = "plasma"   // Undulating solar plasma eddies
+        case stardust = "stardust" // Cosmic embers and starlight drift
 
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .rim: return "Needle Wave"
             case .border: return "Atmospheric Bloom"
+            case .rim: return "Orbital Beam"
             case .aurora: return "Aurora Borealis"
-            case .ripple: return "Bass Ripple"
             case .spectrum: return "Spectrum Pulse"
             case .corners: return "Corner Blooms"
+            case .laser: return "Laser Pulse"
+            case .plasma: return "Plasma Flow"
+            case .stardust: return "Cosmic Embers"
             }
         }
         var icon: String {
             switch self {
-            case .rim: return "circle.dashed"
             case .border: return "square"
+            case .rim: return "circle.dashed"
             case .aurora: return "waveform.path"
-            case .ripple: return "circle.circle"
             case .spectrum: return "chart.bar.fill"
             case .corners: return "sparkles"
+            case .laser: return "bolt.horizontal.fill"
+            case .plasma: return "flame.fill"
+            case .stardust: return "sun.snow.fill"
             }
         }
     }
@@ -1043,11 +1049,11 @@ struct LockScreenEdgeLightView: View {
         switch lock.edgeLightColor {
         case .artwork:
             let c = NowPlaying.shared.colors
-            return c.isEmpty ? [tint, tint.opacity(0.7), .white] : c
+            return c.isEmpty ? [tint, tint.opacity(0.7), tint] : c
         case .amber:
-            return [Color(red: 1.0, green: 0.84, blue: 0.45), Color(red: 1.0, green: 0.65, blue: 0.30), Color.white]
+            return [Color(red: 1.0, green: 0.84, blue: 0.45), Color(red: 1.0, green: 0.65, blue: 0.30), Color(red: 1.0, green: 0.92, blue: 0.60)]
         case .white:
-            return [Color.white, Color(white: 0.88), Color.white]
+            return [Color(white: 0.95), Color(white: 0.85), Color(white: 0.90)]
         case .neon:
             return [Color.cyan, Color.pink, Color.blue, Color.purple]
         case .rainbow:
@@ -1060,7 +1066,7 @@ struct LockScreenEdgeLightView: View {
         let snap = AudioReactor.shared.snapshot()
         if snap.active {
             let ages = snap.beatTimes.map { t - $0 }.filter { $0 >= 0 && $0 < 2 }.sorted()
-            return BeatSample(ages: ages, level: snap.level, low: snap.low, mid: snap.mid, high: snap.high)
+            return BeatSample(ages: ages, level: snap.level, low: snap.low, mid: snap.mid, high: snap.high, transient: snap.transient)
         } else {
             let songPos = NowPlaying.shared.position(at: date)
             let period = 60.0 / 120.0
@@ -1068,7 +1074,7 @@ struct LockScreenEdgeLightView: View {
             let kick = exp(-ph * 8.0)
             let offbeat = exp(-abs(ph - period * 0.5) * 11.0) * 0.4
             let lowE = min(1.0, kick * 0.95 + offbeat * 0.4)
-            return BeatSample(ages: [ph, ph + period], level: 0.28 + 0.68 * lowE, low: lowE, mid: 0.40 + 0.35 * sin(t * 2.4), high: 0.35 + 0.35 * sin(t * 3.6))
+            return BeatSample(ages: [ph, ph + period], level: 0.28 + 0.68 * lowE, low: lowE, mid: 0.40 + 0.35 * sin(t * 2.4), high: 0.35 + 0.35 * sin(t * 3.6), transient: kick)
         }
     }
 
