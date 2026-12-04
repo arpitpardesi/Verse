@@ -465,8 +465,9 @@ struct IMessageLyricsView: View {
 
     private var recentIndices: [Int] {
         guard index >= 0, !lines.isEmpty else { return [] }
-        let start = max(0, index - 4)
-        return Array(start...index)
+        let safeIdx = min(index, lines.count - 1)
+        let start = max(0, safeIdx - 4)
+        return Array(start...safeIdx)
     }
 
     var body: some View {
@@ -1509,7 +1510,9 @@ struct NewspaperLyricsView: View {
                                         }
                                     }
 
-                                    ForEach(Array(max(0, index - 3)..<max(0, index - 1)).reversed(), id: \.self) { pi in
+                                    let prevLo = min(lines.count, max(0, index - 3))
+                                    let prevHi = min(lines.count, max(prevLo, index - 1))
+                                    ForEach(Array(prevLo..<prevHi).reversed(), id: \.self) { pi in
                                         Text(lineText(pi))
                                             .font(.system(size: bodySize * 0.94, weight: .regular, design: .serif))
                                             .foregroundStyle(mutedInk.opacity(0.62))
@@ -1617,7 +1620,9 @@ struct NewspaperLyricsView: View {
                                     .frame(height: 18, alignment: .bottom)
 
                                     Rectangle().fill(ink.opacity(0.22)).frame(height: 0.8)
-                                    ForEach(Array((index + 2)..<min(lines.count, index + 4)), id: \.self) { ni in
+                                    let nextLo = min(lines.count, max(0, index + 2))
+                                    let nextHi = min(lines.count, max(nextLo, index + 4))
+                                    ForEach(Array(nextLo..<nextHi), id: \.self) { ni in
                                         Text(lineText(ni))
                                             .font(.system(size: bodySize * 0.90, weight: .regular, design: .serif))
                                             .foregroundStyle(mutedInk.opacity(0.70))
@@ -1723,7 +1728,9 @@ struct BookHighlightLyricsView: View {
                     "in the rain that had begun again across the quiet avenue.",
                     "There were several footsteps echoing softly like a chair drawn across old stones, able to see where every quiet shadow had been waiting."
                 ]
-                let nextParts = ((index + 1)..<min(lines.count, index + 4)).map { lineText($0) }.filter { !$0.isEmpty }
+                let nextLo = min(lines.count, max(0, index + 1))
+                let nextHi = min(lines.count, max(nextLo, index + 4))
+                let nextParts = (nextLo..<nextHi).map { lineText($0) }.filter { !$0.isEmpty }
                 let joined = nextParts.joined(separator: " ")
                 return (joined.isEmpty ? "" : joined + " ") + fillers.joined(separator: " ")
             }()

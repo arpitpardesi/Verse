@@ -4,6 +4,14 @@ All notable changes to **Verse** will be documented in this file.
 
 ---
 
+## [2.5.3] - 2026-12-05
+
+### 🛠️ Crash Fix & Range Bounds Hardening
+- **Fixed Crash in Daily Newspaper Theme (`NewspaperLyricsView`)**: Resolved a fatal `Swift runtime failure: Range requires lowerBound <= upperBound` crash triggered whenever playback reached the final lyric line (`index >= lines.count - 1`) or when `lines` was empty inside the right-hand upcoming-lines dispatch column (`(index + 2)..<min(lines.count, index + 4)`).
+- **Range Bounds Safety Audit Across Editorial & Reel Themes**: Hardened upcoming/previous line slice bounds in `NewspaperLyricsView` (`ReelThemes.swift`), `BookHighlightLyricsView.afterProse` (`ReelThemes.swift`), and `iMessageBubblesView.recentIndices` (`ReelThemes.swift`) so all range bounds are clamped monotonically even during final lines, track transitions, or empty lyric buffers.
+
+---
+
 ## [2.5.2] - 2026-12-05
 
 ### ⭐ Star Theme Vocal Sync & Syllable-Weighted Word Pacing
