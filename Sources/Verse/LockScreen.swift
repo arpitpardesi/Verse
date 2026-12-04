@@ -1320,9 +1320,7 @@ struct LockScreenFullScreenView: View {
                 // 4. Center Dynamic Lyric Theme Content
                 Group {
                     if case .synced(let lines) = lyrics.state, !lines.isEmpty {
-                        let starLeadTime: Double = 0.45
-                        let activePos = (lock.theme == .stars) ? (pos + starLeadTime) : pos
-                        let idx = lineIndex(lines, activePos)
+                        let idx = lineIndex(lines, pos)
                         switch lock.theme {
                         case .kineticNeon:
                             KineticNeonCascadeView(
@@ -1373,7 +1371,7 @@ struct LockScreenFullScreenView: View {
                             StarLyricsConstellationView(
                                 lines: lines,
                                 index: idx,
-                                pos: activePos,
+                                pos: pos,
                                 accent: tint,
                                 animated: np.isPlaying,
                                 s: style,
@@ -1760,27 +1758,12 @@ struct StarLyricsConstellationView: View {
         }
 
         let curLine = lines[index]
-        let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curLine.time + 4.0)
-        let duration = max(1.0, nextTime - curLine.time)
-        let elapsed = max(0.0, curTime - curLine.time)
-
         let rawCurWords = curLine.text.split(separator: " ").map(String.init).filter(isValidWord)
         let curWords = rawCurWords.isEmpty ? curLine.text.split(separator: " ").map(String.init) : rawCurWords
-        let totalWords = max(1, curWords.count)
 
-        // Natural word pacing: each word gets ~0.38s, capped so all words finish
-        // within 70% of the line duration (the rest is hold time on the last word).
-        let naturalWordDur = 0.38
-        let spokenDur = min(duration * 0.70, naturalWordDur * Double(totalWords))
-        let wordPos: Double
-        if elapsed >= spokenDur {
-            // All words spoken — hold on last word
-            wordPos = Double(totalWords) - 0.001
-        } else {
-            wordPos = min(Double(totalWords) - 0.001, (elapsed / spokenDur) * Double(totalWords))
-        }
-        let curWordIdx = min(totalWords - 1, max(0, Int(wordPos)))
-        let wordFraction = wordPos - Double(curWordIdx)
+        let pacing = computeWordPacing(lines: lines, index: index, pos: curTime, words: curWords)
+        let curWordIdx = pacing.wordIndex
+        let wordFraction = pacing.wordFraction
         let activeWord = curWordIdx < curWords.count ? curWords[curWordIdx] : ""
         let activeKey = index * 1000 + curWordIdx
 
@@ -2674,8 +2657,7 @@ struct LockScreenCompactCardView: View {
                                 .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
 
                             if case .synced(let lines) = lyrics.state, !lines.isEmpty {
-                                let starLeadTime: Double = 0.45
-                                let pos = np.position() + lyrics.totalOffset + starLeadTime
+                                let pos = np.position() + lyrics.totalOffset
                                 let idx = lineIndex(lines, pos)
                                 let style = LStyle(font: "rounded", scale: 0.82, align: .center, upper: false, accent: tint, colors: np.colors.isEmpty ? [tint, .blue] : np.colors)
                                 StarLyricsConstellationView(lines: lines, index: idx, pos: pos, accent: tint, animated: np.isPlaying, s: style)

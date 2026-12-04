@@ -201,16 +201,47 @@ struct WordPacing {
     let spokenProgress: Double
 }
 
-/// Natural word-by-word pacing that finishes speaking before long instrumental tails.
-func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, wordCount: Int, wordDur: Double = 0.36) -> WordPacing {
+/// Syllable/character-weighted word pacing that tracks real singing cadence without racing ahead or dragging through long instrumental breaks.
+func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, words: [String]) -> WordPacing {
+    guard index >= 0, index < lines.count, !words.isEmpty else {
+        return WordPacing(wordIndex: 0, wordFraction: 0, spokenProgress: 0)
+    }
+    let curTime = lines[index].time
+    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curTime + max(3.5, Double(words.count) * 0.65 + 1.0))
+    let lineDur = max(0.8, nextTime - curTime)
+    let elapsed = max(0.0, pos - curTime)
+
+    // Estimate realistic maximum vocal window for this line; only cap when a long instrumental break follows.
+    let maxVocalWindow = max(2.8, Double(words.count) * 0.72 + 0.8)
+    let spokenDur = (lineDur <= maxVocalWindow * 1.35) ? (lineDur * 0.90) : min(lineDur * 0.88, maxVocalWindow)
+    let progress = min(1.0, elapsed / max(0.25, spokenDur))
+
+    let weights = words.map { max(2.2, Double($0.count) * 0.55 + 1.4) }
+    let totalWeight = max(1.0, weights.reduce(0, +))
+    let targetWeight = progress * totalWeight
+
+    var accum = 0.0
+    for (i, w) in weights.enumerated() {
+        if targetWeight <= accum + w || i == words.count - 1 {
+            let localFrac = min(1.0, max(0.0, (targetWeight - accum) / w))
+            return WordPacing(wordIndex: i, wordFraction: localFrac, spokenProgress: progress)
+        }
+        accum += w
+    }
+    return WordPacing(wordIndex: words.count - 1, wordFraction: 1.0, spokenProgress: progress)
+}
+
+/// Natural word-by-word pacing that tracks vocal cadence and holds cleanly during trailing instrumental breaks.
+func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, wordCount: Int, wordDur: Double = 0.68) -> WordPacing {
     guard index >= 0, index < lines.count, wordCount > 0 else {
         return WordPacing(wordIndex: 0, wordFraction: 0, spokenProgress: 0)
     }
     let curTime = lines[index].time
-    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curTime + max(3.0, Double(wordCount) * wordDur + 1.2))
+    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curTime + max(3.5, Double(wordCount) * wordDur + 1.0))
     let lineDur = max(0.8, nextTime - curTime)
     let elapsed = max(0.0, pos - curTime)
-    let spokenDur = min(lineDur * 0.76, wordDur * Double(wordCount))
+    let maxVocalWindow = max(2.8, Double(wordCount) * wordDur + 0.8)
+    let spokenDur = (lineDur <= maxVocalWindow * 1.35) ? (lineDur * 0.90) : min(lineDur * 0.88, maxVocalWindow)
     let p = min(1.0, elapsed / max(0.25, spokenDur))
     let scaled = min(Double(wordCount) - 0.0001, p * Double(wordCount))
     let wi = min(wordCount - 1, max(0, Int(scaled)))

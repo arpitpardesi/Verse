@@ -4,6 +4,18 @@ All notable changes to **Verse** will be documented in this file.
 
 ---
 
+## [2.5.2] - 2026-12-05
+
+### ⭐ Star Theme Vocal Sync & Syllable-Weighted Word Pacing
+- **Eliminated Early Lyric Lead Offset (`+0.45s`)**: Removed `starLeadTime` lookahead in `SyncedLyrics` (`Themes.swift`), `LockScreenFullScreenView`, and `LockScreenCompactCardView` (`LockScreen.swift`) so Star constellation line transitions and active node highlights stay aligned with the actual track playback timestamp.
+- **Natural Syllable/Character-Weighted Pacing (`computeWordPacing`)**: Replaced the rushed `min(duration * 0.70, 0.38 * wordCount)` formula in `Core.swift`, `Constellation` (`Themes.swift`), and `StarLyricsConstellationView` (`LockScreen.swift`) with proportional phonetic word weights (`max(2.2, Double(word.count) * 0.55 + 1.4)`).
+- **Balanced Ballad & Instrumental Timing**: Words in normal sung lines flow across 90% of the full line interval instead of finishing early on long syllables, while `maxVocalWindow` still smoothly holds the final word across extended trailing instrumental breaks.
+
+### 📖 Documentation
+- **Updated `README.md`**: Documented all 53 themes across 7 categories (including the 5 Editorial & Pop themes: Daily Newspaper, Book Page Highlighter, Acid Lime & Cobalt, Frost Watermark Echo, and Editorial Polarity Flip), the Verse Studio Settings UI redesign, and universal categorized theme switchers across Menu Bar, Lyrics HUD, and Dynamic Island.
+
+---
+
 ## [2.5.1] - 2026-12-05
 
 ### 🎨 Complete Verse Studio UI Redesign

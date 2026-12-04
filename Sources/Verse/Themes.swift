@@ -1160,10 +1160,7 @@ struct SyncedLyrics: View {
             }
 
         case .stars:
-            let starLeadTime: Double = 0.45
-            let starPos = pos + starLeadTime
-            let starIdx = lineIndex(lines, starPos)
-            Constellation(lines: lines, index: starIdx, pos: starPos, s: s, animated: animated)
+            Constellation(lines: lines, index: index, pos: pos, s: s, animated: animated)
 
         case .typewriter:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
@@ -3361,27 +3358,12 @@ struct Constellation: View, Equatable {
 
                 // Active line calculations
                 let curLine = lines[index]
-                let nextTime = index + 1 < lines.count ? lines[index + 1].time : curLine.time + 4.0
-                let lineDur = max(1.0, nextTime - curLine.time)
-                let starLeadTime: Double = 0.45
-                let realPos = animated ? (NowPlaying.shared.position(at: ctx.date) + LyricsStore.shared.totalOffset + starLeadTime) : (pos + starLeadTime)
-                let elapsed = max(0, realPos - curLine.time)
+                let realPos = animated ? (NowPlaying.shared.position(at: ctx.date) + LyricsStore.shared.totalOffset) : pos
 
                 let curWords = wordsOf(curLine.text)
-                let totalWords = max(1, curWords.count)
-
-                // Natural word pacing: each word gets ~0.38s, capped so all words finish
-                // within 70% of the line duration (the rest is hold time on the last word).
-                let naturalWordDur = 0.38
-                let spokenDur = min(lineDur * 0.70, naturalWordDur * Double(totalWords))
-                let wordPos: Double
-                if elapsed >= spokenDur {
-                    wordPos = Double(totalWords) - 0.001
-                } else {
-                    wordPos = min(Double(totalWords) - 0.001, (elapsed / spokenDur) * Double(totalWords))
-                }
-                let curWordIdx = min(totalWords - 1, max(0, Int(wordPos)))
-                let wordFraction = wordPos - Double(curWordIdx)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: realPos, words: curWords)
+                let curWordIdx = pacing.wordIndex
+                let wordFraction = pacing.wordFraction
 
                 // Deterministic seed helper
                 func seedOf(_ l: Int, _ w: Int, _ t: String) -> Int {
