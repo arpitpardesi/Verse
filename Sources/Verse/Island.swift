@@ -174,6 +174,7 @@ struct IslandView: View {
     @AppStorage(K.hover) private var hover = true
     @AppStorage(K.shape) private var shape = "classic"
     @AppStorage(K.mode) private var mode = "island"
+    @AppStorage(K.theme) private var theme = LyricTheme.bigWord.rawValue
     @AppStorage(K.city) private var city = ""
     @AppStorage(K.artIsland) private var artIsland = true
     @AppStorage(K.artEffect) private var artEffect = "aura"
@@ -464,6 +465,36 @@ struct IslandView: View {
                     tabButton(title: "Weather", icon: "cloud.sun.fill", tag: 2)
                 }
                 Spacer()
+
+                Menu {
+                    ForEach(LyricTheme.Category.allCases) { cat in
+                        Section(cat.rawValue) {
+                            ForEach(LyricTheme.allCases.filter { $0.category == cat }) { th in
+                                Button {
+                                    theme = th.rawValue
+                                } label: {
+                                    HStack {
+                                        Label(th.title, systemImage: th.icon)
+                                        if theme == th.rawValue { Spacer(); Image(systemName: "checkmark") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    let curTh = LyricTheme(rawValue: theme) ?? .bigWord
+                    HStack(spacing: 4) {
+                        Image(systemName: curTh.icon).font(.system(size: 9.5, weight: .bold)).foregroundStyle(tint)
+                        Text(curTh.title).font(.system(size: 10, weight: .semibold, design: .rounded)).lineLimit(1)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 0.7))
+                    .foregroundStyle(.white.opacity(0.85))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
             }
             .padding(.horizontal, 2)
 

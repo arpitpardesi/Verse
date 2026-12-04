@@ -4,6 +4,19 @@ All notable changes to **Verse** will be documented in this file.
 
 ---
 
+## [2.5.1] - 2026-12-05
+
+### 🎨 Complete Verse Studio UI Redesign
+- **Redesigned Settings Studio Console (`940x680` Resizable Window)**: Built a custom translucent obsidian frosted sidebar with album-tinted active pills, live Now Playing mini-player pinned at the bottom, and unified `StudioHeader` + `StudioCard` surfaces across all 10 tabs (`Themes`, `Album Art`, `Beat Glow`, `Lock Screen`, `Display & System`, `Dynamic Island`, `Wallpapers`, `Typing Buddy`, `Diary`, and `About & Updates`).
+- **Themes Studio Gallery & Live Stage**: Added a live animating stage banner at the top of Lyric Themes alongside real-time search, `LyricTheme.Category` filter chips, and high-contrast frosted title pills on `ThemeTile` cards.
+- **Universal Categorized Theme Switching**: Integrated categorized theme pickers (`LyricTheme.Category`) including all 5 new themes into the **Menu Bar Console** (plus a one-tap horizontal Featured Theme strip), **Lyrics Window Floating HUD** (`<` / `>` theme stepper buttons), and **Expanded Dynamic Island** header.
+
+### ✨ Improvements to Newly Added Themes
+- **Progressive Chisel-Tip Highlighter Wipe (`HighlighterWipeWord`)**: **Daily Newspaper** and **Book Page Highlighter** now sweep highlight ink smoothly left-to-right across each spoken word.
+- **Newspaper, Book, Acid Pop, Watermark & Editorial Polish**: Added masthead edition badges, drop-cap dispatch copy, press acoustic sparklines, and an inverted breaking-news wire bar to **Daily Newspaper**; added hardcover spine crease shading, depth blur, and page folios to **Book Page Highlighter**; added contextual eyebrow lyrics and expanded speed rays to **Acid Lime & Cobalt**; widened `3.0x` parallax watermark echo in **Frost Watermark Echo**; and added editorial issue headers to **Editorial Polarity Flip**.
+
+---
+
 ## [2.5] - 2026-12-05
 
 ### 📰 Five New Full-Screen Animated Themes

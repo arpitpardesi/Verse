@@ -1293,10 +1293,53 @@ struct HyperdriveTunnelView: View {
 }
 
 
-// MARK: - 8. Daily Newspaper Broadsheet Theme (Requested by User)
+// MARK: - Shared Chisel-Tip Highlighter Wipe Helper
 
-/// Archival broadsheet front-page lyric display with masthead, multi-column surrounding context,
-/// press album photograph plate, continuous news wire ticker, and word-paced ink highlighter.
+/// Paints a smooth left-to-right marker highlight behind a single word based on vocal progress.
+private struct HighlighterWipeWord: View {
+    let text: String
+    let fillFraction: Double
+    let isCompact: Bool
+    let font: Font
+    let activeColor: Color
+    let dimColor: Color
+    let markerColor: Color
+    var glowRadius: CGFloat = 8
+    var underlineColor: Color? = nil
+
+    var body: some View {
+        let clamped = min(1.0, max(0.0, fillFraction))
+        let isHighlighted = clamped > 0.01
+
+        Text(text)
+            .font(font)
+            .foregroundStyle(isHighlighted ? activeColor : dimColor)
+            .padding(.horizontal, isCompact ? 2 : 5)
+            .padding(.vertical, isCompact ? 0.5 : 2)
+            .background {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(markerColor.opacity(isHighlighted ? 0.94 : 0.0))
+                            .frame(width: geo.size.width * CGFloat(clamped))
+                            .shadow(color: markerColor.opacity(isHighlighted ? 0.65 : 0.0), radius: isCompact ? 2 : glowRadius)
+
+                        if let underlineColor, clamped > 0.05 && clamped < 0.99 && !isCompact {
+                            Rectangle()
+                                .fill(underlineColor)
+                                .frame(width: geo.size.width * CGFloat(clamped), height: 2)
+                                .frame(maxHeight: .infinity, alignment: .bottom)
+                        }
+                    }
+                }
+            }
+    }
+}
+
+// MARK: - 8. Daily Newspaper Broadsheet Theme
+
+/// Heirloom broadsheet front-page lyric display featuring warm archival grain, multi-column dispatch
+/// context with drop-cap, halftone album press plate, scrolling black-ink breaking wire, and chisel highlighter.
 struct NewspaperLyricsView: View {
     let lines: [LyricLine]
     let index: Int
@@ -1325,6 +1368,7 @@ struct NewspaperLyricsView: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let words = curLine.split(separator: " ").map(String.init)
             let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: words.count)
             let np = NowPlaying.shared
@@ -1335,31 +1379,33 @@ struct NewspaperLyricsView: View {
                 let isCompact = minSide < 160
                 let ink = Color(red: 0.09, green: 0.08, blue: 0.07)
                 let mutedInk = Color(red: 0.25, green: 0.23, blue: 0.20)
-                let paperBg = Color(red: 0.945, green: 0.922, blue: 0.875)
-                let highlightGold = Color(red: 0.99, green: 0.86, blue: 0.26)
-                let headSize = max(12, min(58, minSide * 0.082)) * CGFloat(s.scale)
-                let bodySize = max(9, min(16, sz.height * 0.022))
+                let paperBg = Color(red: 0.948, green: 0.924, blue: 0.875)
+                let highlightGold = Color(red: 0.99, green: 0.86, blue: 0.28)
+                let pressCrimson = Color(red: 0.72, green: 0.12, blue: 0.10)
+                let headSize = max(12, min(56, minSide * 0.080)) * CGFloat(s.scale)
+                let bodySize = max(9, min(15, sz.height * 0.020))
 
                 ZStack {
                     if !isLockOverlay {
                         ZStack {
                             paperBg
                             RadialGradient(
-                                colors: [.clear, Color(red: 0.82, green: 0.77, blue: 0.67).opacity(0.45)],
+                                colors: [.clear, Color(red: 0.80, green: 0.74, blue: 0.63).opacity(0.50)],
                                 center: .center,
-                                startRadius: minSide * 0.25,
-                                endRadius: max(sz.width, sz.height) * 0.75
+                                startRadius: minSide * 0.22,
+                                endRadius: max(sz.width, sz.height) * 0.78
                             )
                             Canvas { c, csz in
-                                let step: CGFloat = isCompact ? 18 : 26
-                                var gy: CGFloat = 6
+                                // Press stipple grain & broadsheet center fold crease
+                                let step: CGFloat = isCompact ? 16 : 22
+                                var gy: CGFloat = 5
                                 while gy < csz.height {
-                                    var gx: CGFloat = 6
+                                    var gx: CGFloat = 5
                                     while gx < csz.width {
-                                        let h = Int(gx * 37 + gy * 91) % 7
+                                        let h = Int(gx * 37 + gy * 91) % 6
                                         if h == 0 {
-                                            c.fill(Path(ellipseIn: CGRect(x: gx, y: gy, width: 1.2, height: 1.2)),
-                                                   with: .color(ink.opacity(0.08)))
+                                            c.fill(Path(ellipseIn: CGRect(x: gx, y: gy, width: 1.3, height: 1.3)),
+                                                   with: .color(ink.opacity(0.085)))
                                         }
                                         gx += step
                                     }
@@ -1368,38 +1414,63 @@ struct NewspaperLyricsView: View {
                                 var fold = Path()
                                 fold.move(to: CGPoint(x: 0, y: csz.height * 0.50))
                                 fold.addLine(to: CGPoint(x: csz.width, y: csz.height * 0.50))
-                                c.stroke(fold, with: .color(ink.opacity(0.05)), lineWidth: 1.0)
+                                c.stroke(fold, with: .color(ink.opacity(0.06)), lineWidth: 1.4)
                             }
                         }
                     }
 
-                    VStack(spacing: isCompact ? 4 : max(10, sz.height * 0.018)) {
+                    VStack(spacing: isCompact ? 4 : max(8, sz.height * 0.016)) {
+                        // Broadsheet Masthead
                         VStack(spacing: isCompact ? 2 : 5) {
                             if !isCompact {
                                 HStack {
-                                    Text("VOL. CCL • EDITION NO. \(max(1, index + 1))")
+                                    Text("VOL. CCLIII • NO. \(max(1, index + 1))")
                                     Spacer()
                                     Text(dateBadge)
                                     Spacer()
-                                    Text((np.track?.source ?? "MUSIC").uppercased() + " WIRE")
+                                    Text("\((np.track?.source ?? "MUSIC").uppercased()) PRESS WIRE • \(fmtTime(pos))")
                                 }
-                                .font(.system(size: max(9, sz.height * 0.014), weight: .bold, design: .serif))
-                                .tracking(1.5)
+                                .font(.system(size: max(9, sz.height * 0.013), weight: .bold, design: .serif))
+                                .tracking(1.4)
                                 .foregroundStyle(mutedInk)
                             }
 
-                            Text("THE DAILY VERSE")
-                                .font(.system(size: isCompact ? 13 : min(44, sz.height * 0.054), weight: .black, design: .serif))
-                                .tracking(isCompact ? 1 : 4)
-                                .foregroundStyle(ink)
-                                .lineLimit(1)
+                            HStack(alignment: .center) {
+                                if !isCompact && sz.width > 560 {
+                                    Text("FINAL\nEDITION")
+                                        .font(.system(size: 8, weight: .black, design: .monospaced))
+                                        .multilineTextAlignment(.center)
+                                        .padding(.horizontal, 6).padding(.vertical, 3)
+                                        .overlay(Rectangle().stroke(ink, lineWidth: 1))
+                                        .foregroundStyle(ink)
+                                }
+
+                                Spacer(minLength: 0)
+
+                                Text("THE DAILY VERSE")
+                                    .font(.system(size: isCompact ? 13 : min(46, sz.height * 0.056), weight: .black, design: .serif))
+                                    .tracking(isCompact ? 1 : 4.5)
+                                    .foregroundStyle(ink)
+                                    .lineLimit(1)
+
+                                Spacer(minLength: 0)
+
+                                if !isCompact && sz.width > 560 {
+                                    Text("EXTRA\nLYRICS")
+                                        .font(.system(size: 8, weight: .black, design: .monospaced))
+                                        .multilineTextAlignment(.center)
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 6).padding(.vertical, 3)
+                                        .background(pressCrimson)
+                                }
+                            }
 
                             if !isCompact {
                                 HStack {
                                     Text(np.track?.title ?? "Evening Gazette")
                                         .font(.system(size: max(10, sz.height * 0.016), weight: .semibold, design: .serif))
                                     Spacer()
-                                    Text(np.track?.artist ?? "Live Desk")
+                                    Text(np.track?.artist ?? "Live Editorial Desk")
                                         .font(.system(size: max(10, sz.height * 0.016), weight: .regular, design: .serif).italic())
                                 }
                                 .foregroundStyle(mutedInk)
@@ -1410,10 +1481,11 @@ struct NewspaperLyricsView: View {
                                 Rectangle().fill(ink.opacity(0.65)).frame(height: 0.8)
                             }
                         }
-                        .padding(.top, isLockOverlay ? sz.height * 0.14 : (isCompact ? 6 : sz.height * 0.03))
+                        .padding(.top, isLockOverlay ? sz.height * 0.14 : (isCompact ? 6 : sz.height * 0.028))
 
                         Spacer(minLength: 0)
 
+                        // Three-Column Broadsheet Spread
                         HStack(alignment: .top, spacing: isCompact ? 0 : sz.width * 0.025) {
                             if !isCompact && sz.width > 560 {
                                 VStack(alignment: .leading, spacing: 8) {
@@ -1423,10 +1495,24 @@ struct NewspaperLyricsView: View {
                                         .foregroundStyle(ink)
                                     Rectangle().fill(ink.opacity(0.35)).frame(height: 0.8)
 
-                                    ForEach(Array(max(0, index - 3)..<max(0, index)), id: \.self) { pi in
+                                    let prevStr = lineText(index - 1)
+                                    if let first = prevStr.first {
+                                        HStack(alignment: .top, spacing: 5) {
+                                            Text(String(first).uppercased())
+                                                .font(.system(size: bodySize * 2.1, weight: .black, design: .serif))
+                                                .foregroundStyle(ink)
+                                                .lineLimit(1)
+                                            Text(String(prevStr.dropFirst()))
+                                                .font(.system(size: bodySize, weight: .regular, design: .serif))
+                                                .foregroundStyle(mutedInk.opacity(0.92))
+                                                .lineSpacing(3)
+                                        }
+                                    }
+
+                                    ForEach(Array(max(0, index - 3)..<max(0, index - 1)).reversed(), id: \.self) { pi in
                                         Text(lineText(pi))
-                                            .font(.system(size: bodySize, weight: .regular, design: .serif))
-                                            .foregroundStyle(mutedInk.opacity(pi == index - 1 ? 0.92 : 0.65))
+                                            .font(.system(size: bodySize * 0.94, weight: .regular, design: .serif))
+                                            .foregroundStyle(mutedInk.opacity(0.62))
                                             .lineSpacing(3)
                                     }
                                     Spacer(minLength: 0)
@@ -1435,33 +1521,38 @@ struct NewspaperLyricsView: View {
                                 Rectangle().fill(ink.opacity(0.28)).frame(width: 0.9)
                             }
 
+                            // Center Headline Story with Chisel-Tip Sweeping Highlighter
                             VStack(alignment: .leading, spacing: isCompact ? 4 : 14) {
                                 if !isCompact {
-                                    Text("HEADLINE EDITION • FEATURED STANZA")
-                                        .font(.system(size: 10, weight: .black, design: .monospaced))
-                                        .tracking(1.6)
-                                        .foregroundStyle(Color(red: 0.68, green: 0.14, blue: 0.10))
+                                    HStack(spacing: 6) {
+                                        Text("SPECIAL REPORT")
+                                            .font(.system(size: 9, weight: .black, design: .monospaced))
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 5).padding(.vertical, 2)
+                                            .background(pressCrimson)
+                                        Text("FEATURED STANZA • LINE \(max(1, index + 1))")
+                                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                            .tracking(1.3)
+                                            .foregroundStyle(pressCrimson)
+                                    }
                                 }
 
-                                FlowLayout(spacing: isCompact ? 3 : 10) {
+                                FlowLayout(spacing: isCompact ? 3 : 8) {
                                     ForEach(0..<words.count, id: \.self) { wi in
-                                        let isLit = wi <= pacing.wordIndex
-                                        let isCurW = wi == pacing.wordIndex
+                                        let fillFrac: Double = wi < pacing.wordIndex ? 1.0 : (wi == pacing.wordIndex ? max(0.18, pacing.wordFraction) : 0.0)
                                         let displayWord = s.upper ? words[wi].uppercased() : words[wi]
-                                        let bgFill: Color = isCurW ? highlightGold.opacity(0.95) : (isLit ? highlightGold.opacity(0.42) : .clear)
 
-                                        Text(displayWord)
-                                            .font(.system(size: headSize, weight: .bold, design: .serif))
-                                            .foregroundStyle(ink)
-                                            .padding(.horizontal, isCompact ? 2 : 5)
-                                            .padding(.vertical, isCompact ? 0.5 : 2)
-                                            .background(bgFill, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
-                                            .overlay(alignment: .bottom) {
-                                                if isCurW && !isCompact {
-                                                    Rectangle().fill(ink).frame(height: 2)
-                                                }
-                                            }
-                                            .animation(.easeOut(duration: 0.18), value: pacing.wordIndex)
+                                        HighlighterWipeWord(
+                                            text: displayWord,
+                                            fillFraction: fillFrac,
+                                            isCompact: isCompact,
+                                            font: .system(size: headSize, weight: .bold, design: .serif),
+                                            activeColor: ink,
+                                            dimColor: ink.opacity(0.75),
+                                            markerColor: highlightGold,
+                                            glowRadius: 4,
+                                            underlineColor: ink
+                                        )
                                     }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1469,9 +1560,9 @@ struct NewspaperLyricsView: View {
                                 .transition(.opacity)
 
                                 if !isCompact && !lineText(index + 1).isEmpty {
-                                    Rectangle().fill(ink.opacity(0.20)).frame(height: 0.8)
-                                    Text("NEXT: " + lineText(index + 1))
-                                        .font(.system(size: max(12, sz.height * 0.024), weight: .medium, design: .serif).italic())
+                                    Rectangle().fill(ink.opacity(0.22)).frame(height: 0.8)
+                                    Text("NEXT IN COLUMN: " + lineText(index + 1))
+                                        .font(.system(size: max(12, sz.height * 0.023), weight: .medium, design: .serif).italic())
                                         .foregroundStyle(mutedInk.opacity(0.85))
                                         .lineLimit(2)
                                 }
@@ -1492,20 +1583,20 @@ struct NewspaperLyricsView: View {
                                             Image(nsImage: art)
                                                 .resizable()
                                                 .aspectRatio(contentMode: .fill)
-                                                .frame(width: plateSize, height: plateSize * 0.85)
-                                                .saturation(0.25)
-                                                .contrast(1.18)
+                                                .frame(width: plateSize, height: plateSize * 0.82)
+                                                .saturation(0.22)
+                                                .contrast(1.22)
                                                 .clipped()
                                         } else {
                                             Rectangle()
                                                 .fill(ink.opacity(0.12))
-                                                .frame(width: plateSize, height: plateSize * 0.85)
+                                                .frame(width: plateSize, height: plateSize * 0.82)
                                                 .overlay(Image(systemName: "newspaper.fill").foregroundStyle(mutedInk))
                                         }
                                     }
                                     .padding(4)
-                                    .background(Color.white.opacity(0.65))
-                                    .overlay(Rectangle().stroke(ink.opacity(0.55), lineWidth: 1))
+                                    .background(Color.white.opacity(0.70))
+                                    .overlay(Rectangle().stroke(ink.opacity(0.65), lineWidth: 1))
 
                                     if let album = np.track?.album, !album.isEmpty {
                                         Text("Fig 1. \(album)")
@@ -1514,10 +1605,21 @@ struct NewspaperLyricsView: View {
                                             .lineLimit(2)
                                     }
 
+                                    // Mini Circulation Acoustic Sparkline
+                                    HStack(alignment: .bottom, spacing: 2) {
+                                        ForEach(0..<14, id: \.self) { b in
+                                            let energy = b < 5 ? lv.low : (b < 10 ? lv.mid : lv.high)
+                                            Rectangle().fill(ink.opacity(0.55))
+                                                .frame(maxWidth: .infinity)
+                                                .frame(height: max(2, CGFloat(energy * 14 + abs(sin(t * 4 + Double(b))) * 6)))
+                                        }
+                                    }
+                                    .frame(height: 18, alignment: .bottom)
+
                                     Rectangle().fill(ink.opacity(0.22)).frame(height: 0.8)
-                                    ForEach(Array((index + 2)..<min(lines.count, index + 5)), id: \.self) { ni in
+                                    ForEach(Array((index + 2)..<min(lines.count, index + 4)), id: \.self) { ni in
                                         Text(lineText(ni))
-                                            .font(.system(size: bodySize * 0.92, weight: .regular, design: .serif))
+                                            .font(.system(size: bodySize * 0.90, weight: .regular, design: .serif))
                                             .foregroundStyle(mutedInk.opacity(0.70))
                                             .lineLimit(2)
                                     }
@@ -1530,32 +1632,39 @@ struct NewspaperLyricsView: View {
 
                         Spacer(minLength: 0)
 
+                        // Bottom Inverted Breaking News Wire Strip
                         if !isCompact {
-                            let wireItem = "  ••  \(np.track?.title.uppercased() ?? "THE DAILY VERSE") — \(np.track?.artist.uppercased() ?? "LIVE")  ••  \(curLine.uppercased())  "
-                            let offset = CGFloat((t * 48).truncatingRemainder(dividingBy: max(200, Double(sz.width))))
-                            VStack(spacing: 4) {
-                                Rectangle().fill(ink).frame(height: 1.5)
+                            let wireItem = "  ••  BREAKING VERSE: \(np.track?.title.uppercased() ?? "THE DAILY VERSE") — \(np.track?.artist.uppercased() ?? "LIVE")  ••  \(curLine.uppercased())  "
+                            let offset = CGFloat((t * 52).truncatingRemainder(dividingBy: max(220, Double(sz.width))))
+                            HStack(spacing: 0) {
+                                Text("WIRE")
+                                    .font(.system(size: 9, weight: .black, design: .monospaced))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(pressCrimson)
+
                                 ZStack(alignment: .leading) {
-                                    HStack(spacing: 0) {
-                                        Text(wireItem + wireItem)
-                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(ink)
-                                            .fixedSize()
-                                            .offset(x: -offset)
-                                    }
+                                    Text(wireItem + wireItem + wireItem)
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(paperBg)
+                                        .fixedSize()
+                                        .offset(x: -offset)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 4)
+                                .background(ink)
                                 .clipped()
                             }
-                            .padding(.bottom, isLockOverlay ? sz.height * 0.14 : sz.height * 0.025)
+                            .padding(.bottom, isLockOverlay ? sz.height * 0.14 : sz.height * 0.022)
                         }
                     }
-                    .padding(.horizontal, isCompact ? 8 : sz.width * 0.055)
+                    .padding(.horizontal, isCompact ? 8 : sz.width * 0.05)
                     .padding(isLockOverlay ? 24 : 0)
                     .background {
                         if isLockOverlay {
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .fill(paperBg.opacity(0.92))
+                                .fill(paperBg.opacity(0.94))
                                 .padding(.horizontal, sz.width * 0.04)
                                 .padding(.vertical, sz.height * 0.16)
                                 .shadow(color: .black.opacity(0.35), radius: 24)
@@ -1572,8 +1681,8 @@ struct NewspaperLyricsView: View {
 
 // MARK: - 9. Book Page Highlighter Theme (Reel 6.5s - 8.5s)
 
-/// Full-bleed macro literary book page washed in soft periwinkle light, where surrounding
-/// dark serif prose frames the active lyric popping inline with a glowing yellow highlighter sweep.
+/// Full-bleed macro literary book page with realistic hardcover spine shadow, periwinkle paper focus lighting,
+/// optical depth blur on surrounding prose, page folio, and sweeping neon-yellow highlighter brush.
 struct BookHighlightLyricsView: View {
     let lines: [LyricLine]
     let index: Int
@@ -1602,7 +1711,7 @@ struct BookHighlightLyricsView: View {
             let beforeProse: String = {
                 let fillers = [
                     "nearly level with the long bank of clouds turning silver along the horizon,",
-                    "stopping now and then to compare every step with the hush along the wet pavement."
+                    "stopping now and then to compare every step with the hush along the wet pavement beneath the trees."
                 ]
                 let prevParts = (max(0, index - 3)..<max(0, index)).map { lineText($0) }.filter { !$0.isEmpty }
                 let joined = prevParts.joined(separator: " ")
@@ -1611,7 +1720,7 @@ struct BookHighlightLyricsView: View {
 
             let afterProse: String = {
                 let fillers = [
-                    "in the rain that had begun again across the quiet avenue beneath the trees.",
+                    "in the rain that had begun again across the quiet avenue.",
                     "There were several footsteps echoing softly like a chair drawn across old stones, able to see where every quiet shadow had been waiting."
                 ]
                 let nextParts = ((index + 1)..<min(lines.count, index + 4)).map { lineText($0) }.filter { !$0.isEmpty }
@@ -1636,11 +1745,23 @@ struct BookHighlightLyricsView: View {
                         ZStack {
                             bookBlue
                             RadialGradient(
-                                colors: [Color(red: 0.90, green: 0.94, blue: 1.0).opacity(0.65), Color(red: 0.66, green: 0.78, blue: 0.96).opacity(0.55)],
-                                center: UnitPoint(x: 0.5 + 0.06 * sin(t * 0.35), y: 0.5 + 0.04 * cos(t * 0.28)),
+                                colors: [Color(red: 0.92, green: 0.96, blue: 1.0).opacity(0.70), Color(red: 0.64, green: 0.76, blue: 0.96).opacity(0.55)],
+                                center: UnitPoint(x: 0.52 + 0.06 * sin(t * 0.32), y: 0.50 + 0.04 * cos(t * 0.26)),
                                 startRadius: 20,
                                 endRadius: max(sz.width, sz.height) * 0.75
                             )
+                            // Realistic Left Book Spine Gutter Crease
+                            if !isCompact {
+                                HStack {
+                                    LinearGradient(
+                                        colors: [inkSerif.opacity(0.16), inkSerif.opacity(0.04), .clear],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                    .frame(width: sz.width * 0.05)
+                                    Spacer()
+                                }
+                            }
                         }
                     }
 
@@ -1648,30 +1769,28 @@ struct BookHighlightLyricsView: View {
                         if !isCompact {
                             Text(beforeProse)
                                 .font(.system(size: proseSize, weight: .regular, design: .serif))
-                                .foregroundStyle(inkSerif.opacity(0.78))
+                                .foregroundStyle(inkSerif.opacity(0.76))
                                 .lineSpacing(sz.height * 0.012)
-                                .blur(radius: 0.7)
+                                .blur(radius: 0.8)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 
-                        FlowLayout(spacing: isCompact ? 3 : 9) {
+                        // Sweeping Yellow Chisel Highlighter over Cobalt Sans Phrase
+                        FlowLayout(spacing: isCompact ? 3 : 8) {
                             ForEach(0..<words.count, id: \.self) { wi in
-                                let isLit = wi <= pacing.wordIndex
-                                let isCur = wi == pacing.wordIndex
+                                let fillFrac: Double = wi < pacing.wordIndex ? 1.0 : (wi == pacing.wordIndex ? max(0.15, pacing.wordFraction) : 0.0)
                                 let wordStr = s.upper ? words[wi].uppercased() : words[wi]
-                                let markOpacity: Double = isCur ? (0.45 + 0.55 * min(1.0, pacing.wordFraction * 1.5)) : (isLit ? 0.98 : 0.0)
 
-                                Text(wordStr)
-                                    .font(.system(size: activeSize, weight: .bold, design: .default))
-                                    .foregroundStyle(isLit ? cobaltSans : inkSerif.opacity(0.85))
-                                    .padding(.horizontal, isCompact ? 2 : 5)
-                                    .padding(.vertical, isCompact ? 0.5 : 2)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                            .fill(highlighterYellow.opacity(markOpacity))
-                                            .shadow(color: highlighterYellow.opacity(markOpacity * 0.85), radius: isCompact ? 3 : 10)
-                                    )
-                                    .animation(.easeOut(duration: 0.16), value: pacing.wordIndex)
+                                HighlighterWipeWord(
+                                    text: wordStr,
+                                    fillFraction: fillFrac,
+                                    isCompact: isCompact,
+                                    font: .system(size: activeSize, weight: .bold, design: .default),
+                                    activeColor: cobaltSans,
+                                    dimColor: inkSerif.opacity(0.84),
+                                    markerColor: highlighterYellow,
+                                    glowRadius: 9
+                                )
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1680,22 +1799,39 @@ struct BookHighlightLyricsView: View {
                         if !isCompact {
                             Text(afterProse)
                                 .font(.system(size: proseSize, weight: .regular, design: .serif))
-                                .foregroundStyle(inkSerif.opacity(0.78))
+                                .foregroundStyle(inkSerif.opacity(0.76))
                                 .lineSpacing(sz.height * 0.012)
-                                .blur(radius: 0.7)
+                                .blur(radius: 0.8)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .padding(.horizontal, isCompact ? 8 : sz.width * 0.05)
+                    .padding(.horizontal, isCompact ? 8 : sz.width * 0.065)
                     .padding(.vertical, isLockOverlay ? sz.height * 0.18 : 0)
                     .frame(width: sz.width, height: sz.height, alignment: .center)
                     .background {
                         if isLockOverlay {
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .fill(bookBlue.opacity(0.92))
+                                .fill(bookBlue.opacity(0.94))
                                 .padding(.horizontal, sz.width * 0.04)
                                 .padding(.vertical, sz.height * 0.18)
                                 .shadow(color: .black.opacity(0.35), radius: 24)
+                        }
+                    }
+
+                    if !isCompact && !isLockOverlay {
+                        VStack {
+                            Spacer()
+                            HStack {
+                                Text(NowPlaying.shared.track?.title ?? "")
+                                    .font(.system(size: 10, weight: .medium, design: .serif).italic())
+                                    .foregroundStyle(inkSerif.opacity(0.45))
+                                Spacer()
+                                Text("p. \(101 + max(0, index))")
+                                    .font(.system(size: 10, weight: .semibold, design: .serif))
+                                    .foregroundStyle(inkSerif.opacity(0.45))
+                            }
+                            .padding(.horizontal, sz.width * 0.065)
+                            .padding(.bottom, 16)
                         }
                     }
                 }
@@ -1709,7 +1845,7 @@ struct BookHighlightLyricsView: View {
 // MARK: - 10. Acid Lime & Cobalt Pop Theme (Reel 0.5s - 5.5s & 11.0s - 13.4s)
 
 /// High-saturation chartreuse-lime & cobalt-blue pop-art theme with radiating warp speed lines,
-/// stacked geometric display words, coral pop highlights, and translucent streak trails.
+/// contextual floating eyebrow phrase, coral pop highlights, and translucent streak trails.
 struct AcidPopLyricsView: View {
     let lines: [LyricLine]
     let index: Int
@@ -1722,6 +1858,11 @@ struct AcidPopLyricsView: View {
     private var curLine: String {
         guard index >= 0, index < lines.count else { return "♪" }
         return lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var prevLine: String {
+        guard index > 0, index - 1 < lines.count else { return "" }
+        return lines[index - 1].text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var body: some View {
@@ -1738,7 +1879,7 @@ struct AcidPopLyricsView: View {
             let isLimeCanvas = (index % 2 == 0)
 
             let elapsed = (index >= 0 && index < lines.count) ? max(0, pos - lines[index].time) : 0
-            let trailFade = max(0.0, 1.0 - elapsed / 0.65)
+            let trailFade = max(0.0, 1.0 - elapsed / 0.70)
 
             GeometryReader { geo in
                 let sz = geo.size
@@ -1753,37 +1894,44 @@ struct AcidPopLyricsView: View {
 
                             Canvas { c, csz in
                                 let center = CGPoint(x: csz.width * 0.5, y: csz.height * 0.48)
-                                let lineColor = isLimeCanvas ? cobalt.opacity(0.07) : Color.white.opacity(0.22 + 0.14 * lv.high)
-                                let count = isCompact ? 16 : 36
+                                let lineColor = isLimeCanvas ? cobalt.opacity(0.08) : Color.white.opacity(0.24 + 0.16 * lv.high)
+                                let count = isCompact ? 16 : 40
                                 for i in 0..<count {
                                     let a = Double(i) / Double(count) * .pi * 2.0 + t * 0.08
-                                    let phase = (t * 1.1 + Double((i * 19) % 11) * 0.13).truncatingRemainder(dividingBy: 1.0)
-                                    let r0 = min(csz.width, csz.height) * CGFloat(0.14 + phase * 0.42)
+                                    let phase = (t * 1.15 + Double((i * 19) % 11) * 0.13).truncatingRemainder(dividingBy: 1.0)
+                                    let r0 = min(csz.width, csz.height) * CGFloat(0.14 + phase * 0.44)
                                     let r1 = r0 + min(csz.width, csz.height) * CGFloat(0.10 + 0.08 * lv.low)
                                     var ray = Path()
                                     ray.move(to: CGPoint(x: center.x + CGFloat(cos(a)) * r0, y: center.y + CGFloat(sin(a)) * r0))
                                     ray.addLine(to: CGPoint(x: center.x + CGFloat(cos(a)) * r1, y: center.y + CGFloat(sin(a)) * r1))
-                                    c.stroke(ray, with: .color(lineColor), lineWidth: isCompact ? 1.0 : 1.6)
+                                    c.stroke(ray, with: .color(lineColor), lineWidth: isCompact ? 1.0 : 1.7)
                                 }
                             }
                         }
                     }
 
                     if trailFade > 0.02 && !isCompact {
-                        ForEach(1...4, id: \.self) { echoIdx in
+                        ForEach(1...5, id: \.self) { echoIdx in
                             let frac = CGFloat(echoIdx)
                             Text(s.upper ? curLine.uppercased() : curLine)
                                 .font(.system(size: heroSize, weight: .black, design: .default))
-                                .foregroundStyle((isLimeCanvas ? brightCobalt : lime).opacity(0.14 * trailFade / Double(echoIdx)))
-                                .offset(y: frac * 22 * CGFloat(trailFade))
+                                .foregroundStyle((isLimeCanvas ? brightCobalt : lime).opacity(0.16 * trailFade / Double(echoIdx)))
+                                .offset(y: frac * 20 * CGFloat(trailFade))
                                 .scaleEffect(1.0 + frac * 0.03 * CGFloat(trailFade))
-                                .blur(radius: frac * 2.5)
+                                .blur(radius: frac * 2.4)
                                 .frame(maxWidth: sz.width * 0.86)
                                 .multilineTextAlignment(.center)
                         }
                     }
 
                     VStack(spacing: isCompact ? 3 : max(12, sz.height * 0.028)) {
+                        if !isCompact && !prevLine.isEmpty {
+                            Text(prevLine)
+                                .font(.system(size: max(12, heroSize * 0.28), weight: .bold, design: .serif).italic())
+                                .foregroundStyle((isLimeCanvas ? brightCobalt : Color(red: 0.72, green: 0.80, blue: 1.0)).opacity(0.65))
+                                .lineLimit(1)
+                        }
+
                         FlowLayout(spacing: isCompact ? 4 : 14) {
                             ForEach(0..<words.count, id: \.self) { wi in
                                 let isLit = wi <= pacing.wordIndex
@@ -1811,7 +1959,7 @@ struct AcidPopLyricsView: View {
                     .background {
                         if isLockOverlay {
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .fill((isLimeCanvas ? lime : cobalt).opacity(0.92))
+                                .fill((isLimeCanvas ? lime : cobalt).opacity(0.94))
                                 .padding(.horizontal, sz.width * 0.06)
                                 .padding(.vertical, sz.height * 0.22)
                                 .shadow(color: .black.opacity(0.45), radius: 26)
@@ -1859,14 +2007,14 @@ struct WatermarkEchoLyricsView: View {
                 let minSide = min(sz.width, sz.height)
                 let isCompact = minSide < 160
                 let heroSize = max(14, min(64, min(sz.width * 0.078, sz.height * 0.11))) * CGFloat(s.scale)
-                let echoSize = heroSize * (isCompact ? 2.1 : 2.65)
+                let echoSize = heroSize * (isCompact ? 2.2 : 3.0)
                 let ink = Color(red: 0.06, green: 0.08, blue: 0.13)
-                let ghostSlate = Color(red: 0.56, green: 0.67, blue: 0.84)
+                let ghostSlate = Color(red: 0.52, green: 0.65, blue: 0.85)
 
                 ZStack {
                     if !isLockOverlay {
                         RadialGradient(
-                            colors: [.white, Color(red: 0.90, green: 0.95, blue: 1.0), Color(red: 0.75, green: 0.85, blue: 0.99)],
+                            colors: [.white, Color(red: 0.90, green: 0.95, blue: 1.0), Color(red: 0.74, green: 0.85, blue: 0.99)],
                             center: UnitPoint(x: 0.5 + 0.08 * sin(t * 0.25), y: 0.5 + 0.06 * cos(t * 0.2)),
                             startRadius: 10,
                             endRadius: max(sz.width, sz.height) * 0.72
@@ -1875,19 +2023,19 @@ struct WatermarkEchoLyricsView: View {
 
                     Text(s.upper ? curLine.uppercased() : curLine)
                         .font(.system(size: echoSize, weight: .light, design: .default))
-                        .foregroundStyle(ghostSlate.opacity(0.32))
+                        .foregroundStyle(ghostSlate.opacity(0.34))
                         .lineLimit(1)
                         .minimumScaleFactor(0.45)
-                        .offset(x: CGFloat(sin(t * 0.45) * Double(sz.width) * 0.04), y: CGFloat(cos(t * 0.35) * 6))
+                        .offset(x: CGFloat(sin(t * 0.45) * Double(sz.width) * 0.045), y: CGFloat(cos(t * 0.35) * 6))
                         .blur(radius: 1.2)
-                        .frame(width: sz.width * 1.15)
+                        .frame(width: sz.width * 1.18)
                         .clipped()
 
                     VStack(spacing: isCompact ? 3 : 16) {
                         if !prevLine.isEmpty && !isCompact {
                             Text(s.upper ? prevLine.uppercased() : prevLine)
                                 .font(.system(size: max(12, heroSize * 0.38), weight: .regular, design: .default))
-                                .foregroundStyle(ink.opacity(0.28))
+                                .foregroundStyle(ink.opacity(0.30))
                                 .lineLimit(1)
                         }
 
@@ -1909,7 +2057,7 @@ struct WatermarkEchoLyricsView: View {
                     .background {
                         if isLockOverlay {
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .fill(Color.white.opacity(0.88))
+                                .fill(Color.white.opacity(0.90))
                                 .padding(.horizontal, sz.width * 0.06)
                                 .padding(.vertical, sz.height * 0.22)
                                 .shadow(color: .black.opacity(0.30), radius: 24)
@@ -1924,7 +2072,7 @@ struct WatermarkEchoLyricsView: View {
                             HStack(spacing: 0) {
                                 Text(ribbon + ribbon + ribbon)
                                     .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                    .foregroundStyle(ink.opacity(0.36))
+                                    .foregroundStyle(ink.opacity(0.38))
                                     .fixedSize()
                                     .offset(x: -drift)
                             }
@@ -1972,7 +2120,7 @@ struct EditorialPolarityView: View {
             let isDarkPolarity = (index % 2 != 0)
             let lightBackdrop = Color(red: 0.93, green: 0.96, blue: 1.0)
             let lightTextGrad = LinearGradient(
-                colors: [Color.black, Color(white: 0.18), Color(red: 0.32, green: 0.38, blue: 0.48)],
+                colors: [Color.black, Color(white: 0.16), Color(red: 0.30, green: 0.36, blue: 0.48)],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -1987,6 +2135,7 @@ struct EditorialPolarityView: View {
                 let minSide = min(sz.width, sz.height)
                 let isCompact = minSide < 160
                 let heroSize = max(18, min(116, min(sz.width * 0.13, sz.height * 0.19))) * CGFloat(s.scale)
+                let inkCol: Color = isDarkPolarity ? .white : .black
 
                 ZStack {
                     if !isLockOverlay {
@@ -2005,6 +2154,18 @@ struct EditorialPolarityView: View {
                     }
 
                     VStack(spacing: isCompact ? 3 : 20) {
+                        if !isCompact {
+                            HStack {
+                                Text("EDITION // \(max(1, index + 1))")
+                                Spacer()
+                                Text((NowPlaying.shared.track?.artist ?? "VERSE").uppercased())
+                            }
+                            .font(.system(size: 10, weight: .semibold, design: .serif))
+                            .tracking(2.5)
+                            .foregroundStyle(inkCol.opacity(0.32))
+                            .frame(width: sz.width * 0.84)
+                        }
+
                         FlowLayout(spacing: isCompact ? 3 : 10) {
                             ForEach(0..<words.count, id: \.self) { wi in
                                 let isLit = wi <= pacing.wordIndex
@@ -2013,7 +2174,7 @@ struct EditorialPolarityView: View {
                                     .tracking(isCompact ? -0.5 : -2.0)
                                     .foregroundStyle(isDarkPolarity ? darkTextGrad : lightTextGrad)
                                     .opacity(isLit ? 1.0 : 0.24)
-                                    .scaleEffect(x: 0.74, y: 1.24)
+                                    .scaleEffect(x: 0.72, y: 1.26)
                                     .shadow(
                                         color: (isDarkPolarity ? Color(red: 0.65, green: 0.82, blue: 1.0) : Color.black.opacity(0.18)).opacity(isLit ? 0.55 : 0.0),
                                         radius: isCompact ? 2 : 12
@@ -2029,7 +2190,7 @@ struct EditorialPolarityView: View {
                             Text(nextLine.uppercased())
                                 .font(.system(size: max(11, heroSize * 0.18), weight: .semibold, design: .serif))
                                 .tracking(2.5)
-                                .foregroundStyle((isDarkPolarity ? Color.white : Color.black).opacity(0.32))
+                                .foregroundStyle(inkCol.opacity(0.32))
                                 .lineLimit(1)
                         }
                     }
@@ -2037,7 +2198,7 @@ struct EditorialPolarityView: View {
                     .background {
                         if isLockOverlay {
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .fill((isDarkPolarity ? Color.black : lightBackdrop).opacity(0.92))
+                                .fill((isDarkPolarity ? Color.black : lightBackdrop).opacity(0.94))
                                 .padding(.horizontal, sz.width * 0.06)
                                 .padding(.vertical, sz.height * 0.22)
                                 .shadow(color: .black.opacity(0.45), radius: 26)

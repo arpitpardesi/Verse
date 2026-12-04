@@ -82,6 +82,71 @@ enum LyricTheme: String, CaseIterable, Identifiable {
         case .disc: return "CD Disc"
         }
     }
+
+    enum Category: String, CaseIterable, Identifiable {
+        case editorial = "Editorial & Pop"
+        case reel = "Reel Signatures"
+        case cotodama = "COTODAMA"
+        case kinetic = "Kinetic Type"
+        case cosmic = "Cosmic & Cyber"
+        case retro = "Retro & Hardware"
+        case calm = "Atmospheric"
+        var id: String { rawValue }
+    }
+
+    var category: Category {
+        switch self {
+        case .newspaper, .bookHighlight, .acidPop, .watermarkEcho, .editorialFlip, .magazine:
+            return .editorial
+        case .kineticNeon, .appleMaps, .imessage, .audioCorona, .kineticGrid, .zeroGravity, .hyperTunnel:
+            return .reel
+        case .cotodama, .cotodamaVisualizer, .cotodamaCanvas, .cotodamaFlow, .cotodamaBeat, .cotodamaBox:
+            return .cotodama
+        case .bigWord, .bigWords, .jumble, .karaoke, .pop, .echo, .poster, .metric:
+            return .kinetic
+        case .stars, .cyberpunk, .quantum, .neon, .terminal, .matrix, .horizon, .synthwave, .glitch, .orbit, .spotlight, .prism:
+            return .cosmic
+        case .vinyl, .cassette, .ipod, .disc, .typewriter, .cinema:
+            return .retro
+        case .aura, .minimal, .lens, .wave, .liquid, .whisper, .zen, .aurora:
+            return .calm
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .newspaper: return "newspaper.fill"
+        case .bookHighlight: return "highlighter"
+        case .acidPop: return "bolt.badge.a.fill"
+        case .watermarkEcho: return "text.magnifyingglass"
+        case .editorialFlip: return "circle.lefthalf.filled"
+        case .kineticNeon: return "bolt.horizontal.fill"
+        case .appleMaps: return "map.fill"
+        case .imessage: return "message.fill"
+        case .audioCorona: return "circle.circle.fill"
+        case .kineticGrid: return "square.grid.3x3.fill"
+        case .zeroGravity: return "bubbles.and.sparkles.fill"
+        case .hyperTunnel: return "speedometer"
+        case .cotodama, .cotodamaVisualizer, .cotodamaCanvas, .cotodamaFlow, .cotodamaBeat, .cotodamaBox:
+            return "square.stack.3d.up.fill"
+        case .vinyl, .disc: return "record.circle.fill"
+        case .cassette: return "recordingtape"
+        case .ipod: return "ipod"
+        case .stars, .horizon: return "sparkles"
+        case .matrix, .terminal: return "terminal.fill"
+        case .karaoke: return "mic.fill"
+        default: return "textformat"
+        }
+    }
+
+    var hasLightCanvas: Bool {
+        switch self {
+        case .newspaper, .bookHighlight, .acidPop, .watermarkEcho, .editorialFlip:
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 struct Track: Equatable {

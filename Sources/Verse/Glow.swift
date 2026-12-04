@@ -889,6 +889,7 @@ enum GlowRenderer {
 // MARK: - Settings tab
 
 struct GlowTab: View {
+    @ObservedObject var np = NowPlaying.shared
     @AppStorage(K.glow) private var glow = false
     @AppStorage(K.glowStyle) private var style = "border"
     @AppStorage(K.glowSync) private var sync = "audio"
@@ -898,82 +899,159 @@ struct GlowTab: View {
     @AppStorage(K.glowBPM) private var bpm = 100.0
     @AppStorage(K.glowSens) private var sens = 1.0
 
+    private var tint: Color { np.colors.first ?? Color(red: 1.0, green: 0.28, blue: 0.58) }
+
     var body: some View {
-        Form {
-            Section("Edge glow") {
-                Toggle("Show edge glow", isOn: $glow)
-                Picker("Style", selection: $style) {
-                    Text("Border Glow (Atmospheric)").tag("border")
-                    Text("Orbital Beam (Needle wave)").tag("rim")
-                    Text("Spectrum Bars").tag("spectrum")
-                    Text("Corner Flares").tag("corners")
-                    Text("Aurora Borealis").tag("aurora")
-                    Text("Laser Pulse").tag("laser")
-                    Text("Plasma Flow").tag("plasma")
-                    Text("Cosmic Embers").tag("stardust")
-                }
-                Picker("Colours", selection: $colorKey) {
-                    Text("From album art").tag("cover"); Text("Rainbow").tag("rainbow")
-                    Text("Pink").tag("pink"); Text("Cyan").tag("cyan"); Text("Green").tag("green")
-                    Text("Orange").tag("orange"); Text("White").tag("white")
-                }
-                HStack { Text("Intensity"); Slider(value: $intensity, in: 0.2...1) }
-                VStack(alignment: .leading, spacing: 6) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                StudioHeader(
+                    title: "Beat Edge Glow",
+                    subtitle: "Borderless sub-bass ambient lighting diffusing cleanly around display bezels",
+                    icon: "sparkles",
+                    tint: tint
+                )
+
+                StudioCard(title: "Perimeter Lighting", tint: tint) {
+                    Toggle("Enable screen edge beat glow", isOn: $glow)
+                        .toggleStyle(.switch)
+
+                    Divider().overlay(Color.white.opacity(0.08))
+
                     HStack {
-                        Text("Thickness")
-                        Slider(value: $width, in: 1...30, step: 1)
-                        Text("\(Int(width)) pt").monospacedDigit().frame(width: 48)
-                    }
-                    HStack(spacing: 8) {
-                        Text("Presets:").font(.caption).foregroundStyle(.secondary)
-                        Button("Hairline (2 pt)") { width = 2 }
-                        Button("Normal (6 pt)") { width = 6 }
-                        Button("Bold (12 pt)") { width = 12 }
-                        Button("Massive (24 pt)") { width = 24 }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
-            Section("Beat sync") {
-                Picker("Sync to", selection: $sync) {
-                    Text("Live audio (beat detection)").tag("audio")
-                    Text("Tempo (BPM)").tag("bpm")
-                    Text("Lyric lines").tag("lyrics")
-                    Text("Gentle breathing").tag("smooth")
-                }
-                if sync == "bpm" {
-                    HStack {
-                        Text("Tempo"); Slider(value: $bpm, in: 60...180, step: 1)
-                        Text("\(Int(bpm)) BPM").monospacedDigit().frame(width: 70)
-                    }
-                    Text("Beats are counted from the start of the song, so pick the song's BPM for the best match.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if sync == "audio" {
-                    HStack { Text("Sensitivity"); Slider(value: $sens, in: 0.5...3) }
-                    TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        let active = AudioReactor.shared.snapshot().active
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label(active ? "Receiving audio" : "Not receiving audio yet (using tempo pulse meanwhile)",
-                                  systemImage: active ? "waveform" : "waveform.slash")
-                            Text(AudioReactor.shared.statusText).font(.caption).foregroundStyle(.secondary)
+                        Text("Glow Style")
+                        Spacer()
+                        Picker("", selection: $style) {
+                            Text("Atmospheric Bloom").tag("border")
+                            Text("Orbital Beam").tag("rim")
+                            Text("Spectrum Bars").tag("spectrum")
+                            Text("Corner Flares").tag("corners")
+                            Text("Aurora Borealis").tag("aurora")
+                            Text("Laser Pulse").tag("laser")
+                            Text("Plasma Flow").tag("plasma")
+                            Text("Cosmic Embers").tag("stardust")
                         }
+                        .labelsHidden()
+                        .frame(width: 190)
                     }
+
                     HStack {
-                        Button("Request permission") { _ = CGRequestScreenCaptureAccess() }
-                        Button("Open Privacy Settings") {
-                            if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                                NSWorkspace.shared.open(u)
+                        Text("Color Source")
+                        Spacer()
+                        Picker("", selection: $colorKey) {
+                            Text("From album art").tag("cover")
+                            Text("Rainbow spectrum").tag("rainbow")
+                            Text("Pink").tag("pink")
+                            Text("Cyan").tag("cyan")
+                            Text("Green").tag("green")
+                            Text("Orange").tag("orange")
+                            Text("White").tag("white")
+                        }
+                        .labelsHidden()
+                        .frame(width: 190)
+                    }
+
+                    HStack {
+                        Text("Intensity")
+                        Slider(value: $intensity, in: 0.2...1)
+                        Text("\(Int(intensity * 100))%")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, alignment: .trailing)
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Bloom Spread")
+                            Slider(value: $width, in: 1...30, step: 1)
+                            Text("\(Int(width)) pt")
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 44, alignment: .trailing)
+                        }
+                        HStack(spacing: 8) {
+                            Text("Presets").font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Hairline 2pt") { width = 2 }
+                            Button("Balanced 6pt") { width = 6 }
+                            Button("Bold 12pt") { width = 12 }
+                            Button("Cinema 24pt") { width = 24 }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+
+                StudioCard(title: "Audio & Beat Sync Engine", tint: tint) {
+                    HStack {
+                        Text("Sync Source")
+                        Spacer()
+                        Picker("", selection: $sync) {
+                            Text("Live System Audio DSP").tag("audio")
+                            Text("Tempo (BPM)").tag("bpm")
+                            Text("Lyric Lines").tag("lyrics")
+                            Text("Gentle Breathing").tag("smooth")
+                        }
+                        .labelsHidden()
+                        .frame(width: 210)
+                    }
+
+                    if sync == "bpm" {
+                        HStack {
+                            Text("Tempo")
+                            Slider(value: $bpm, in: 60...180, step: 1)
+                            Text("\(Int(bpm)) BPM")
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .frame(width: 64, alignment: .trailing)
+                        }
+                        Text("Beats count from the start of the track — match your song's BPM for tightest hit alignment.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+
+                    if sync == "audio" {
+                        HStack {
+                            Text("Input Sensitivity")
+                            Slider(value: $sens, in: 0.5...3)
+                            Text(String(format: "%.1fx", sens))
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .frame(width: 44, alignment: .trailing)
+                        }
+
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            let active = AudioReactor.shared.snapshot().active
+                            HStack(spacing: 10) {
+                                Circle()
+                                    .fill(active ? Color.green : Color.orange)
+                                    .frame(width: 8, height: 8)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(active ? "Receiving live system audio" : "Using smart tempo pulse fallback")
+                                        .font(.system(size: 12, weight: .semibold))
+                                    Text(AudioReactor.shared.statusText)
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
                             }
+                            .padding(10)
+                            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
-                        Button("Retry") { AudioReactor.shared.start() }
+
+                        HStack(spacing: 10) {
+                            Button("Request Permission") { _ = CGRequestScreenCaptureAccess() }
+                            Button("Open Privacy Settings") {
+                                if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                                    NSWorkspace.shared.open(u)
+                                }
+                            }
+                            Button("Retry Capture") { AudioReactor.shared.start() }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Text("Listens strictly to macOS system audio output (never the microphone) to isolate sub-120 Hz bass kicks. Requires Screen & System Audio Recording permission.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
-                    Text("Live sync listens to your Mac's audio output (not the microphone) to detect bass hits. It needs the Screen & System Audio Recording permission, and macOS asks you to relaunch Verse after you allow it. Nothing is recorded or saved.")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
+            .padding(24)
         }
-        .formStyle(.grouped)
     }
 }

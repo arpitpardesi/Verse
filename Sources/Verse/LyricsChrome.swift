@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Lyrics window / full-screen wrapper: floating luxury glass controls fade in when the mouse is over the window.
+/// Lyrics window / full-screen wrapper: floating liquid glass controls fade in smoothly on pointer hover.
 struct LyricsContainer: View {
     let rounded: Bool
     @ObservedObject var np = NowPlaying.shared
@@ -11,7 +11,8 @@ struct LyricsContainer: View {
     @State private var hovering = false
     @State private var copiedCard = false
 
-    var tint: Color { np.colors.first ?? Color(red: 1.0, green: 0.28, blue: 0.58) }
+    private var tint: Color { np.colors.first ?? Color(red: 1.0, green: 0.28, blue: 0.58) }
+    private var activeTheme: LyricTheme { LyricTheme(rawValue: theme) ?? .bigWord }
 
     var body: some View {
         LyricsView()
@@ -54,11 +55,20 @@ struct LyricsContainer: View {
             }
     }
 
+    private func stepTheme(_ delta: Int) {
+        let all = LyricTheme.allCases
+        guard let cur = all.firstIndex(of: activeTheme) else { return }
+        let next = (cur + delta + all.count) % all.count
+        withAnimation(.spring(response: 0.30, dampingFraction: 0.8)) {
+            theme = all[next].rawValue
+        }
+    }
+
     func iconButton(_ name: String, help: String = "", action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: name)
-                .font(.system(size: 13, weight: .semibold))
-                .frame(width: 28, height: 28)
+                .font(.system(size: 12.5, weight: .semibold))
+                .frame(width: 27, height: 27)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -68,45 +78,40 @@ struct LyricsContainer: View {
     // MARK: - Floating Liquid Glass Top HUD
 
     var topBar: some View {
-        HStack(spacing: 12) {
-            // Theme & View Menus
-            HStack(spacing: 8) {
+        HStack(spacing: 10) {
+            // Theme Stepper + Categorized Picker + Mode Switcher
+            HStack(spacing: 6) {
+                Button { stepTheme(-1) } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .frame(width: 22, height: 22)
+                        .background(Color.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Previous Theme")
+
                 Menu {
-                    Section("Signature Reel & Full-Screen Themes") {
-                        Button("Kinetic Neon Cascade") { theme = LyricTheme.kineticNeon.rawValue }
-                        Button("Apple Maps Live Activity") { theme = LyricTheme.appleMaps.rawValue }
-                        Button("iMessage Chat Bubbles") { theme = LyricTheme.imessage.rawValue }
-                        Button("Audio Corona Orb") { theme = LyricTheme.audioCorona.rawValue }
-                        Button("Full-Screen Kinetic Poster") { theme = LyricTheme.kineticGrid.rawValue }
-                        Button("Zero-Gravity Word Float") { theme = LyricTheme.zeroGravity.rawValue }
-                        Button("Hyperdrive 3D Warp Tunnel") { theme = LyricTheme.hyperTunnel.rawValue }
-                    }
-                    Section("COTODAMA Lyric Speaker") {
-                        Button("COTODAMA (Lyric Sync Engine)") { theme = LyricTheme.cotodama.rawValue }
-                        Button("COTODAMA Visualizer") { theme = LyricTheme.cotodamaVisualizer.rawValue }
-                        Button("Cotodama Canvas") { theme = LyricTheme.cotodamaCanvas.rawValue }
-                        Button("Cotodama Flow") { theme = LyricTheme.cotodamaFlow.rawValue }
-                        Button("Cotodama Kinetic") { theme = LyricTheme.cotodamaBeat.rawValue }
-                        Button("Cotodama Box") { theme = LyricTheme.cotodamaBox.rawValue }
-                    }
-                    Section("Featured Themes") {
-                        Button("Big Words") { theme = LyricTheme.bigWord.rawValue }
-                        Button("Karaoke") { theme = LyricTheme.karaoke.rawValue }
-                        Button("CD Disc") { theme = LyricTheme.disc.rawValue }
-                        Button("Vinyl") { theme = LyricTheme.vinyl.rawValue }
-                        Button("Liquid") { theme = LyricTheme.liquid.rawValue }
-                        Button("Aura") { theme = LyricTheme.aura.rawValue }
-                    }
-                    Divider()
-                    ForEach(LyricTheme.allCases) { th in
-                        Button(th.title) { theme = th.rawValue }
+                    ForEach(LyricTheme.Category.allCases) { cat in
+                        Section(cat.rawValue) {
+                            ForEach(LyricTheme.allCases.filter { $0.category == cat }) { th in
+                                Button {
+                                    withAnimation(.spring(response: 0.3)) { theme = th.rawValue }
+                                } label: {
+                                    HStack {
+                                        Label(th.title, systemImage: th.icon)
+                                        if theme == th.rawValue { Spacer(); Image(systemName: "checkmark") }
+                                    }
+                                }
+                            }
+                        }
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "textformat")
+                        Image(systemName: activeTheme.icon)
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(tint)
-                        Text(LyricTheme(rawValue: theme)?.title ?? "Theme")
+                        Text(activeTheme.title)
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                         Image(systemName: "chevron.down")
                             .font(.system(size: 9, weight: .bold))
@@ -115,6 +120,16 @@ struct LyricsContainer: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
+
+                Button { stepTheme(1) } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .frame(width: 22, height: 22)
+                        .background(Color.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Next Theme")
 
                 Divider()
                     .frame(height: 14)
@@ -139,64 +154,49 @@ struct LyricsContainer: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(Color(red: 0.06, green: 0.06, blue: 0.08).opacity(0.85), in: Capsule())
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(Color(red: 0.06, green: 0.06, blue: 0.08).opacity(0.88), in: Capsule())
             .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(LinearGradient(colors: [Color.white.opacity(0.26), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 0.9))
+            .overlay(Capsule().stroke(LinearGradient(colors: [Color.white.opacity(0.28), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 0.9))
             .shadow(color: Color.black.opacity(0.35), radius: 10, y: 4)
 
             Spacer()
 
             // Synchronized Audio Micro-HUD
             HStack(spacing: 6) {
-                Button { lyrics.nudge(-1) } label: {
-                    Text("−1s").font(.system(size: 10, weight: .semibold, design: .monospaced))
-                }
-                .buttonStyle(.plain)
-
-                Button { lyrics.nudge(-0.1) } label: {
-                    Text("−.1").font(.system(size: 10, weight: .semibold, design: .monospaced))
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    lyrics.offset = 0.0
-                } label: {
+                Button { lyrics.nudge(-1) } label: { Text("−1s").font(.system(size: 10, weight: .semibold, design: .monospaced)) }
+                    .buttonStyle(.plain)
+                Button { lyrics.nudge(-0.1) } label: { Text("−.1").font(.system(size: 10, weight: .semibold, design: .monospaced)) }
+                    .buttonStyle(.plain)
+                Button { lyrics.offset = 0.0 } label: {
                     Text(abs(lyrics.offset) < 0.01 ? "SYNC" : String(format: "%+.1fs", lyrics.offset))
                         .monospacedDigit()
                         .font(.system(size: 10, weight: .heavy, design: .monospaced))
                         .foregroundStyle(abs(lyrics.offset) < 0.01 ? Color.green : tint)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
+                        .padding(.horizontal, 6).padding(.vertical, 3)
                         .background(Color.white.opacity(0.08), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .help("Click to reset sync offset to 0.0s")
-
-                Button { lyrics.nudge(0.1) } label: {
-                    Text("+.1").font(.system(size: 10, weight: .semibold, design: .monospaced))
-                }
-                .buttonStyle(.plain)
-
-                Button { lyrics.nudge(1) } label: {
-                    Text("+1s").font(.system(size: 10, weight: .semibold, design: .monospaced))
-                }
-                .buttonStyle(.plain)
+                Button { lyrics.nudge(0.1) } label: { Text("+.1").font(.system(size: 10, weight: .semibold, design: .monospaced)) }
+                    .buttonStyle(.plain)
+                Button { lyrics.nudge(1) } label: { Text("+1s").font(.system(size: 10, weight: .semibold, design: .monospaced)) }
+                    .buttonStyle(.plain)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(Color(red: 0.06, green: 0.06, blue: 0.08).opacity(0.85), in: Capsule())
+            .background(Color(red: 0.06, green: 0.06, blue: 0.08).opacity(0.88), in: Capsule())
             .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(LinearGradient(colors: [Color.white.opacity(0.26), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 0.9))
+            .overlay(Capsule().stroke(LinearGradient(colors: [Color.white.opacity(0.28), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 0.9))
             .shadow(color: Color.black.opacity(0.35), radius: 10, y: 4)
 
             // Right Quick Actions Capsule
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 iconButton(artOn ? "photo.fill" : "photo", help: "Toggle Album Artwork Backdrop") {
                     withAnimation(.spring(response: 0.3)) { artOn.toggle() }
                 }
-                .foregroundStyle(artOn ? tint : .white.opacity(0.7))
+                .foregroundStyle(artOn ? tint : .white.opacity(0.72))
 
                 iconButton(copiedCard ? "checkmark" : "square.and.arrow.up", help: "Copy Lyric Card") {
                     Sharing.copyCard()
@@ -205,20 +205,23 @@ struct LyricsContainer: View {
                         withAnimation(.spring(response: 0.3)) { copiedCard = false }
                     }
                 }
-                .foregroundStyle(copiedCard ? Color.green : .white.opacity(0.7))
+                .foregroundStyle(copiedCard ? Color.green : .white.opacity(0.75))
+
+                iconButton("slider.horizontal.3", help: "Open Verse Studio Settings") {
+                    NotificationCenter.default.post(name: .verseSettings, object: nil)
+                }
+                .foregroundStyle(.white.opacity(0.8))
 
                 iconButton("chevron.up.circle.fill", help: "Dock back to Dynamic Island") {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) {
-                        mode = "island"
-                    }
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) { mode = "island" }
                 }
                 .foregroundStyle(tint)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 11)
             .padding(.vertical, 6)
-            .background(Color(red: 0.06, green: 0.06, blue: 0.08).opacity(0.85), in: Capsule())
+            .background(Color(red: 0.06, green: 0.06, blue: 0.08).opacity(0.88), in: Capsule())
             .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(LinearGradient(colors: [Color.white.opacity(0.26), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 0.9))
+            .overlay(Capsule().stroke(LinearGradient(colors: [Color.white.opacity(0.28), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 0.9))
             .shadow(color: Color.black.opacity(0.35), radius: 10, y: 4)
         }
         .foregroundStyle(.white)
@@ -250,16 +253,13 @@ struct LyricsContainer: View {
 
     var bottomBar: some View {
         VStack(spacing: 8) {
-            // Interactive Seek Bar
             SeekBar(tint: tint, fg: .white)
 
             HStack(spacing: 14) {
-                // Album Art Squircle
                 CoverView(art: np.artwork, size: 42, radius: 9)
-                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.white.opacity(0.2), lineWidth: 0.8))
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.white.opacity(0.22), lineWidth: 0.8))
                     .shadow(color: tint.opacity(0.35), radius: 6)
 
-                // Track Info & Audio Equalizer
                 VStack(alignment: .leading, spacing: 2) {
                     Text(np.track?.title ?? "Nothing playing")
                         .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -278,7 +278,6 @@ struct LyricsContainer: View {
 
                 Spacer()
 
-                // Transport Controls Dock
                 HStack(spacing: 16) {
                     Button { np.command("previous track") } label: {
                         Image(systemName: "backward.fill")
@@ -317,7 +316,7 @@ struct LyricsContainer: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(Color(red: 0.05, green: 0.05, blue: 0.07).opacity(0.88), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color(red: 0.05, green: 0.05, blue: 0.07).opacity(0.90), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)

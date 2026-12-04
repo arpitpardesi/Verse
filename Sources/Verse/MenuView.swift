@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// The redesigned luxury menu-bar popover for Verse.
-/// Apple Obsidian Glass & Liquid Retina aesthetic.
+/// Redesigned Obsidian Liquid-Glass Menu Bar Studio Console for Verse.
 struct MenuView: View {
     @ObservedObject var np = NowPlaying.shared
     @ObservedObject var lyrics = LyricsStore.shared
     @ObservedObject var updater = UpdateManager.shared
+    @ObservedObject var lock = LockScreenController.shared
 
     @AppStorage(K.mode) private var mode = "island"
     @AppStorage(K.theme) private var theme = LyricTheme.bigWord.rawValue
@@ -23,119 +23,122 @@ struct MenuView: View {
     @State private var copiedCard = false
     @State private var wallpaperSet = false
 
-    var tint: Color { np.colors.first ?? Color(red: 1.0, green: 0.28, blue: 0.58) }
+    private var tint: Color { np.colors.first ?? Color(red: 1.0, green: 0.28, blue: 0.58) }
+    private var activeTheme: LyricTheme { LyricTheme(rawValue: theme) ?? .bigWord }
+
+    private let quickFeaturedThemes: [LyricTheme] = [
+        .newspaper, .bookHighlight, .acidPop, .watermarkEcho, .editorialFlip,
+        .stars, .kineticNeon, .cotodama, .horizon
+    ]
 
     var body: some View {
-        VStack(spacing: 12) {
-            // Header Bar
+        VStack(spacing: 11) {
             headerBar
 
-            // Optional OTA Update Alert Banner
             if updater.hasUpdate {
                 updateBanner
             }
 
-            // Hero Now Playing Card
             nowPlayingCard
 
-            // Display Mode Segmented Switcher
             displayModeSwitcher
 
-            // Lyric Theme Picker Card
-            themePickerCard
+            themeStudioCard
 
-            // Visuals & Effects Section
             visualsCard
 
-            // Edge Beat Glow Section
             glowCard
 
-            // Karaoke Sync Offset Section
             syncCard
 
-            Divider()
-                .overlay(Color.white.opacity(0.12))
-
-            // Footer Quick Actions
             footerBar
         }
-        .padding(16)
-        .frame(width: 384)
+        .padding(14)
+        .frame(width: 404)
         .background(
             ZStack {
-                Color(red: 0.07, green: 0.07, blue: 0.09)
-                    .opacity(0.94)
-                .background(.ultraThinMaterial)
-
-                // Ambient Radial Light
+                Color(red: 0.055, green: 0.058, blue: 0.080)
+                    .opacity(0.96)
                 RadialGradient(
-                    colors: [tint.opacity(0.18), .clear],
+                    colors: [tint.opacity(0.20), .clear],
                     center: .top,
                     startRadius: 0,
-                    endRadius: 280
+                    endRadius: 310
                 )
             }
         )
+        .preferredColorScheme(.dark)
     }
 
     // MARK: - Header Bar
 
     var headerBar: some View {
-        HStack(alignment: .center) {
-            HStack(spacing: 8) {
-                Text("Verse")
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [.white, .white.opacity(0.85)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-
-                Text("v\(UpdateManager.shared.currentVersion)")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundStyle(tint)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(tint.opacity(0.15), in: Capsule())
-                    .overlay(Capsule().stroke(tint.opacity(0.3), lineWidth: 0.7))
+        HStack(spacing: 8) {
+            ZStack {
+                Circle()
+                    .fill(LinearGradient(colors: [tint, tint.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 22, height: 22)
+                Image(systemName: "music.note.list")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
             }
+
+            Text("Verse Studio")
+                .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+
+            Text("v\(UpdateManager.shared.currentVersion)")
+                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                .foregroundStyle(tint)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(tint.opacity(0.16), in: Capsule())
 
             Spacer()
 
-            // Source Indicator & Controls
-            HStack(spacing: 10) {
+            HStack(spacing: 7) {
                 if let track = np.track {
                     HStack(spacing: 4) {
                         Image(systemName: track.source == "Spotify" ? "waveform" : "apple.logo")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 9.5, weight: .semibold))
                         Text(track.source)
-                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
                     }
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(.white.opacity(0.75))
                     .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
+                    .padding(.vertical, 3.5)
                     .background(Color.white.opacity(0.08), in: Capsule())
                 }
 
                 Button {
-                    NotificationCenter.default.post(name: .verseSettings, object: nil)
+                    lock.togglePreview()
                 } label: {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.7))
+                    Image(systemName: lock.isPreviewing ? "eye.slash.fill" : "lock.display")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(lock.isPreviewing ? tint : .white.opacity(0.75))
                         .frame(width: 24, height: 24)
                         .background(Color.white.opacity(0.08), in: Circle())
                 }
                 .buttonStyle(.plain)
-                .help("Settings & Preferences")
+                .help("Toggle Lock Screen Desktop Preview")
+
+                Button {
+                    NotificationCenter.default.post(name: .verseSettings, object: nil)
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(width: 24, height: 24)
+                        .background(Color.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Open Verse Studio Settings")
 
                 Button {
                     NSApp.terminate(nil)
                 } label: {
                     Image(systemName: "power")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.7))
                         .frame(width: 24, height: 24)
                         .background(Color.white.opacity(0.08), in: Circle())
@@ -153,46 +156,30 @@ struct MenuView: View {
             NotificationCenter.default.post(name: .verseSettings, object: nil)
         } label: {
             HStack(spacing: 10) {
-                ZStack {
-                    Circle()
-                        .fill(LinearGradient(colors: [tint, tint.opacity(0.7)], startPoint: .top, endPoint: .bottom))
-                        .frame(width: 26, height: 26)
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
-                }
+                Image(systemName: "sparkles")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 26, height: 26)
+                    .background(tint, in: Circle())
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Verse Update Ready")
                         .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                    Text("Click to view details & install")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.7))
+                    Text("Click to install OTA update")
+                        .font(.system(size: 10)).foregroundStyle(.white.opacity(0.68))
                 }
 
                 Spacer()
 
                 Text("Install")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
+                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(tint, in: Capsule())
             }
-            .padding(10)
-            .background(
-                LinearGradient(
-                    colors: [tint.opacity(0.22), tint.opacity(0.08)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                ),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(tint.opacity(0.4), lineWidth: 1)
-            )
+            .foregroundStyle(.white)
+            .padding(9)
+            .background(tint.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(tint.opacity(0.45), lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
@@ -202,22 +189,10 @@ struct MenuView: View {
     var nowPlayingCard: some View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
-                // Album Art Squircle
-                CoverView(art: np.artwork, size: 58, radius: 12)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.32), Color.white.opacity(0.08)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: 1
-                            )
-                    )
-                    .shadow(color: tint.opacity(0.35), radius: 8, y: 3)
+                CoverView(art: np.artwork, size: 56, radius: 12)
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.24), lineWidth: 0.9))
+                    .shadow(color: tint.opacity(0.35), radius: 10, y: 3)
 
-                // Title & Details
                 VStack(alignment: .leading, spacing: 2) {
                     Text(np.track?.title ?? "Nothing playing")
                         .font(.system(size: 14, weight: .bold, design: .rounded))
@@ -225,13 +200,13 @@ struct MenuView: View {
                         .lineLimit(1)
 
                     Text(np.track?.artist ?? "Open Spotify or Apple Music")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(tint.opacity(0.95))
                         .lineLimit(1)
 
                     if let album = np.track?.album, !album.isEmpty {
                         Text(album)
-                            .font(.system(size: 10, weight: .regular))
+                            .font(.system(size: 10))
                             .foregroundStyle(.white.opacity(0.45))
                             .lineLimit(1)
                     }
@@ -239,22 +214,19 @@ struct MenuView: View {
 
                 Spacer()
 
-                // Animated Equalizer Bars
                 if np.isPlaying {
                     EqualizerBars(tint: tint, height: 18)
                 }
             }
 
-            // Seek Bar
             SeekBar(tint: tint, fg: .white)
 
-            // Transport Dock
-            HStack(spacing: 28) {
+            HStack(spacing: 26) {
                 Button { np.command("previous track") } label: {
                     Image(systemName: "backward.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.85))
-                        .frame(width: 32, height: 32)
+                        .frame(width: 30, height: 30)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -262,11 +234,11 @@ struct MenuView: View {
                 Button { np.command("playpause") } label: {
                     ZStack {
                         Circle()
-                            .fill(LinearGradient(colors: [tint, tint.opacity(0.85)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 38, height: 38)
-                            .shadow(color: tint.opacity(0.6), radius: 8)
+                            .fill(LinearGradient(colors: [tint, tint.opacity(0.80)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(width: 36, height: 36)
+                            .shadow(color: tint.opacity(0.55), radius: 8)
                         Image(systemName: np.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.white)
                             .offset(x: np.isPlaying ? 0 : 1)
                     }
@@ -275,89 +247,61 @@ struct MenuView: View {
 
                 Button { np.command("next track") } label: {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.85))
-                        .frame(width: 32, height: 32)
+                        .frame(width: 30, height: 30)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(14)
+        .padding(13)
         .background {
             ZStack {
-                Color(red: 0.05, green: 0.05, blue: 0.07).opacity(0.88)
-                LinearGradient(
-                    colors: [tint.opacity(0.24), tint.opacity(0.04)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                Color(red: 0.045, green: 0.048, blue: 0.068).opacity(0.90)
+                LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.24), Color.white.opacity(0.06)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1
-                )
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(LinearGradient(colors: [Color.white.opacity(0.22), Color.white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.9)
         )
-        .shadow(color: Color.black.opacity(0.35), radius: 10, y: 4)
     }
 
     // MARK: - Display Mode Switcher
 
     var displayModeSwitcher: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             modePill("island", title: "Island", icon: "capsule.fill")
             modePill("lyrics", title: "Window", icon: "macwindow")
-            modePill("fullscreen", title: "Full", icon: "arrow.up.left.and.arrow.down.right")
+            modePill("fullscreen", title: "Full Screen", icon: "arrow.up.left.and.arrow.down.right")
             modePill("desktop", title: "Desktop", icon: "menubar.dock.rectangle")
         }
         .padding(4)
-        .background(Color.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.white.opacity(0.08), lineWidth: 0.8)
-        )
+        .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.8))
     }
 
     func modePill(_ key: String, title: String, icon: String) -> some View {
         let selected = mode == key
         return Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                mode = key
-            }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) { mode = key }
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 11, weight: selected ? .bold : .medium))
-                Text(title)
-                    .font(.system(size: 11, weight: selected ? .bold : .medium, design: .rounded))
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 10.5, weight: selected ? .bold : .medium))
+                Text(title).font(.system(size: 10.5, weight: selected ? .bold : .medium, design: .rounded))
             }
-            .foregroundStyle(selected ? Color.white : Color.white.opacity(0.55))
+            .foregroundStyle(selected ? .white : .white.opacity(0.58))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
             .background(
                 Group {
                     if selected {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [tint.opacity(0.75), tint.opacity(0.55)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .stroke(Color.white.opacity(0.3), lineWidth: 0.8)
-                            )
-                            .shadow(color: tint.opacity(0.4), radius: 5)
+                        RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                            .fill(LinearGradient(colors: [tint.opacity(0.80), tint.opacity(0.55)], startPoint: .top, endPoint: .bottom))
+                            .overlay(RoundedRectangle(cornerRadius: 8.5, style: .continuous).stroke(Color.white.opacity(0.28), lineWidth: 0.7))
+                            .shadow(color: tint.opacity(0.35), radius: 5)
                     }
                 }
             )
@@ -366,214 +310,92 @@ struct MenuView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Lyric Theme Picker Card
+    // MARK: - Theme Studio Card (With Quick Featured Chips & All 53 Categorized Themes)
 
-    var themePickerCard: some View {
-        HStack {
-            Label("Theme", systemImage: "textformat")
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.85))
-
-            Spacer()
-
-            // Random Surprise Theme Button
-            Button {
-                cycleThemeRandom()
-            } label: {
-                Image(systemName: "shuffle")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(tint)
-                    .frame(width: 22, height: 22)
-                    .background(tint.opacity(0.15), in: Circle())
-            }
-            .buttonStyle(.plain)
-            .help("Surprise Me (Pick a random theme)")
-
-            // Menu Dropdown
-            Menu {
-                Section("Signature Reel & Full-Screen Themes") {
-                    themeItem(.kineticNeon)
-                    themeItem(.appleMaps)
-                    themeItem(.imessage)
-                    themeItem(.audioCorona)
-                    themeItem(.kineticGrid)
-                    themeItem(.zeroGravity)
-                    themeItem(.hyperTunnel)
-                }
-
-                Section("COTODAMA Lyric Speaker") {
-                    themeItem(.cotodama)
-                    themeItem(.cotodamaVisualizer)
-                    themeItem(.cotodamaCanvas)
-                    themeItem(.cotodamaFlow)
-                    themeItem(.cotodamaBeat)
-                    themeItem(.cotodamaBox)
-                }
-
-                Section("Featured") {
-                    themeItem(.bigWord)
-                    themeItem(.karaoke)
-                    themeItem(.disc)
-                    themeItem(.vinyl)
-                    themeItem(.liquid)
-                    themeItem(.aura)
-                }
-
-                Section("Cosmic & Motion") {
-                    themeItem(.synthwave)
-                    themeItem(.stars)
-                    themeItem(.aurora)
-                    themeItem(.quantum)
-                    themeItem(.lens)
-                    themeItem(.glitch)
-                }
-
-                Section("Iconic & Retro") {
-                    themeItem(.ipod)
-                    themeItem(.cassette)
-                    themeItem(.typewriter)
-                    themeItem(.cinema)
-                    themeItem(.poster)
-                }
-
-                Section("Cyber & Glow") {
-                    themeItem(.neon)
-                    themeItem(.matrix)
-                    themeItem(.terminal)
-                    themeItem(.cyberpunk)
-                    themeItem(.horizon)
-                }
-
-                Section("Minimal & Clean") {
-                    themeItem(.minimal)
-                    themeItem(.zen)
-                    themeItem(.whisper)
-                    themeItem(.metric)
-                    themeItem(.magazine)
-                    themeItem(.prism)
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Text(LyricTheme(rawValue: theme)?.title ?? "Theme")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.6))
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color.white.opacity(0.1), in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.15), lineWidth: 0.8))
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.8))
-    }
-
-    private func themeItem(_ th: LyricTheme) -> some View {
-        Button {
-            withAnimation(.spring(response: 0.3)) {
-                theme = th.rawValue
-            }
-        } label: {
-            HStack {
-                Text(th.title)
-                if theme == th.rawValue {
-                    Spacer()
-                    Image(systemName: "checkmark")
-                }
-            }
-        }
-    }
-
-    private func cycleThemeRandom() {
-        let all = LyricTheme.allCases
-        if let next = all.filter({ $0.rawValue != theme }).randomElement() {
-            withAnimation(.spring(response: 0.3)) {
-                theme = next.rawValue
-            }
-        }
-    }
-
-    // MARK: - Visuals & Art Effects Card
-
-    var visualsCard: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Toggle(isOn: $artLyrics) {
-                    Label("Backdrop Album Art", systemImage: "photo.fill")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.85))
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
+    var themeStudioCard: some View {
+        VStack(spacing: 9) {
+            HStack(spacing: 6) {
+                Label("Theme", systemImage: activeTheme.icon)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.90))
 
                 Spacer()
 
-                if artLyrics {
-                    Picker("", selection: $artEffect) {
-                        ForEach(ArtEffect.allCases) { Text($0.title).tag($0.rawValue) }
+                Button { cycleThemeStep(-1) } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .frame(width: 22, height: 22)
+                        .background(Color.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+
+                Menu {
+                    ForEach(LyricTheme.Category.allCases) { cat in
+                        Section(cat.rawValue) {
+                            ForEach(LyricTheme.allCases.filter { $0.category == cat }) { th in
+                                themeItem(th)
+                            }
+                        }
                     }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .frame(width: 110)
-                    .controlSize(.small)
-                }
-            }
-
-            HStack {
-                Toggle(isOn: $artIsland) {
-                    Label("Notch Album Art", systemImage: "capsule.portrait")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.85))
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-
-                Spacer()
-            }
-
-            HStack {
-                Toggle(isOn: $lockScreenArt) {
-                    Label("Lock Screen Album Art", systemImage: "lock.display")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.85))
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .onChange(of: lockScreenArt) { _, _ in
-                    LockScreenController.shared.syncWallpaperState()
-                }
-
-                Spacer()
-            }
-
-            HStack {
-                Toggle(isOn: $record) {
-                    Label("Desktop Vinyl Widget", systemImage: "record.circle")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.85))
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-
-                Spacer()
-
-                if record {
-                    Picker("", selection: $recordStyle) {
-                        Text("Turntable").tag("turntable")
-                        Text("Sleeve").tag("sleeve")
-                        Text("Aura").tag("aura")
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(activeTheme.title)
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.6))
                     }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .frame(width: 100)
-                    .controlSize(.small)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.11), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 0.8))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+
+                Button { cycleThemeStep(1) } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .frame(width: 22, height: 22)
+                        .background(Color.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+
+                Button { cycleThemeRandom() } label: {
+                    Image(systemName: "shuffle")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(tint)
+                        .frame(width: 22, height: 22)
+                        .background(tint.opacity(0.16), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Surprise Theme")
+            }
+
+            // Quick-Tap Featured & New Editorial Strip
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(quickFeaturedThemes) { th in
+                        let sel = (theme == th.rawValue)
+                        Button {
+                            withAnimation(.spring(response: 0.25)) { theme = th.rawValue }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: th.icon).font(.system(size: 9, weight: .bold))
+                                Text(th.title).font(.system(size: 10, weight: .semibold, design: .rounded))
+                            }
+                            .foregroundStyle(sel ? .white : .white.opacity(0.72))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(sel ? tint.opacity(0.85) : Color.white.opacity(0.07), in: Capsule())
+                            .overlay(Capsule().stroke(Color.white.opacity(sel ? 0.30 : 0.10), lineWidth: 0.7))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
         }
@@ -583,18 +405,105 @@ struct MenuView: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.8))
     }
 
-    // MARK: - Edge Beat Glow Card
+    private func themeItem(_ th: LyricTheme) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.28)) { theme = th.rawValue }
+        } label: {
+            HStack {
+                Label(th.title, systemImage: th.icon)
+                if theme == th.rawValue {
+                    Spacer()
+                    Image(systemName: "checkmark")
+                }
+            }
+        }
+    }
+
+    private func cycleThemeStep(_ delta: Int) {
+        let all = LyricTheme.allCases
+        guard let cur = all.firstIndex(of: activeTheme) else { return }
+        let nextIdx = (cur + delta + all.count) % all.count
+        withAnimation(.spring(response: 0.28)) { theme = all[nextIdx].rawValue }
+    }
+
+    private func cycleThemeRandom() {
+        let all = LyricTheme.allCases
+        if let next = all.filter({ $0.rawValue != theme }).randomElement() {
+            withAnimation(.spring(response: 0.28)) { theme = next.rawValue }
+        }
+    }
+
+    // MARK: - Visuals & Effects Cards
+
+    var visualsCard: some View {
+        VStack(spacing: 7) {
+            HStack {
+                Toggle(isOn: $artLyrics) {
+                    Label("Backdrop Art", systemImage: "photo.fill")
+                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                }
+                .toggleStyle(.switch).controlSize(.small)
+                Spacer()
+                if artLyrics {
+                    Picker("", selection: $artEffect) {
+                        ForEach(ArtEffect.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().frame(width: 128).controlSize(.small)
+                }
+            }
+
+            HStack {
+                Toggle(isOn: $artIsland) {
+                    Label("Notch Art", systemImage: "capsule.portrait")
+                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                }
+                .toggleStyle(.switch).controlSize(.small)
+
+                Spacer()
+
+                Toggle(isOn: $lockScreenArt) {
+                    Label("Lock Art", systemImage: "lock.display")
+                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                }
+                .toggleStyle(.switch).controlSize(.small)
+                .onChange(of: lockScreenArt) { _, _ in
+                    LockScreenController.shared.syncWallpaperState()
+                }
+            }
+
+            HStack {
+                Toggle(isOn: $record) {
+                    Label("Desktop Vinyl", systemImage: "record.circle")
+                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                }
+                .toggleStyle(.switch).controlSize(.small)
+                Spacer()
+                if record {
+                    Picker("", selection: $recordStyle) {
+                        Text("Turntable").tag("turntable")
+                        Text("Sleeve").tag("sleeve")
+                        Text("Aura").tag("aura")
+                    }
+                    .pickerStyle(.menu).labelsHidden().frame(width: 110).controlSize(.small)
+                }
+            }
+        }
+        .foregroundStyle(.white.opacity(0.88))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.8))
+    }
 
     var glowCard: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 7) {
             HStack {
                 Toggle(isOn: $glow) {
                     Label("Edge Beat Glow", systemImage: "sparkles")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(glow ? tint : .white.opacity(0.85))
+                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(glow ? tint : .white.opacity(0.88))
                 }
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .toggleStyle(.switch).controlSize(.small)
 
                 Spacer()
 
@@ -609,105 +518,62 @@ struct MenuView: View {
                         Text("Plasma").tag("plasma")
                         Text("Stardust").tag("stardust")
                     }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .frame(width: 110)
-                    .controlSize(.small)
+                    .pickerStyle(.menu).labelsHidden().frame(width: 118).controlSize(.small)
                 }
             }
 
             if glow {
                 HStack(spacing: 8) {
-                    Text("Thickness")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.6))
-                    Slider(value: $glowWidth, in: 1...30, step: 1)
-                        .controlSize(.mini)
-                    Text("\(Int(glowWidth)) pt")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.75))
-                        .frame(width: 32, alignment: .trailing)
-                }
+                    Text("Size").font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.6))
+                    Slider(value: $glowWidth, in: 1...30, step: 1).controlSize(.mini)
+                    Text("\(Int(glowWidth))pt").font(.system(size: 10, weight: .bold, design: .monospaced)).frame(width: 30, alignment: .trailing)
 
-                HStack {
-                    Text("Beat Sync")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.6))
-                    Spacer()
                     Picker("", selection: $glowSync) {
-                        Text("Live audio").tag("audio")
-                        Text("Tempo (BPM)").tag("bpm")
-                        Text("Lyric lines").tag("lyrics")
-                        Text("Breathing").tag("smooth")
+                        Text("Audio").tag("audio")
+                        Text("BPM").tag("bpm")
+                        Text("Lines").tag("lyrics")
+                        Text("Breath").tag("smooth")
                     }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .frame(width: 120)
-                    .controlSize(.small)
+                    .pickerStyle(.menu).labelsHidden().frame(width: 78).controlSize(.mini)
                 }
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.vertical, 9)
         .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.8))
     }
-
-    // MARK: - Karaoke Timing & Sync Card
 
     var syncCard: some View {
         HStack(spacing: 6) {
             Label("Sync", systemImage: "timer")
-                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .font(.system(size: 11.5, weight: .medium, design: .rounded))
                 .foregroundStyle(.white.opacity(0.85))
-
             Spacer()
-
-            Button { lyrics.nudge(-1) } label: {
-                Text("−1s").font(.system(size: 10, weight: .bold, design: .monospaced))
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.mini)
-
-            Button { lyrics.nudge(-0.1) } label: {
-                Text("−.1").font(.system(size: 10, weight: .bold, design: .monospaced))
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.mini)
-
-            Button {
-                lyrics.offset = 0.0
-            } label: {
+            Button { lyrics.nudge(-1) } label: { Text("−1s").font(.system(size: 10, weight: .bold, design: .monospaced)) }
+                .buttonStyle(.bordered).controlSize(.mini)
+            Button { lyrics.nudge(-0.1) } label: { Text("−.1").font(.system(size: 10, weight: .bold, design: .monospaced)) }
+                .buttonStyle(.bordered).controlSize(.mini)
+            Button { lyrics.offset = 0.0 } label: {
                 Text(abs(lyrics.offset) < 0.01 ? "SYNC" : String(format: "%+.1fs", lyrics.offset))
                     .monospacedDigit()
                     .font(.system(size: 10, weight: .heavy, design: .monospaced))
                     .foregroundStyle(abs(lyrics.offset) < 0.01 ? Color.green : tint)
-                    .frame(width: 48)
+                    .frame(width: 46)
                     .padding(.vertical, 3)
                     .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
             }
             .buttonStyle(.plain)
-            .help("Click to reset offset")
-
-            Button { lyrics.nudge(0.1) } label: {
-                Text("+.1").font(.system(size: 10, weight: .bold, design: .monospaced))
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.mini)
-
-            Button { lyrics.nudge(1) } label: {
-                Text("+1s").font(.system(size: 10, weight: .bold, design: .monospaced))
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.mini)
+            Button { lyrics.nudge(0.1) } label: { Text("+.1").font(.system(size: 10, weight: .bold, design: .monospaced)) }
+                .buttonStyle(.bordered).controlSize(.mini)
+            Button { lyrics.nudge(1) } label: { Text("+1s").font(.system(size: 10, weight: .bold, design: .monospaced)) }
+                .buttonStyle(.bordered).controlSize(.mini)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.vertical, 7)
         .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.8))
     }
-
-    // MARK: - Footer Bar
 
     var footerBar: some View {
         HStack(spacing: 8) {
@@ -722,11 +588,10 @@ struct MenuView: View {
                     Image(systemName: copiedCard ? "checkmark" : "square.and.arrow.up")
                     Text(copiedCard ? "Copied" : "Share Card")
                 }
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(copiedCard ? Color.green : .white.opacity(0.85))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color.white.opacity(0.08), in: Capsule())
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(copiedCard ? Color.green : .white.opacity(0.88))
+                .padding(.horizontal, 11).padding(.vertical, 6)
+                .background(Color.white.opacity(0.09), in: Capsule())
             }
             .buttonStyle(.plain)
 
@@ -741,15 +606,28 @@ struct MenuView: View {
                     Image(systemName: wallpaperSet ? "checkmark" : "photo.artframe")
                     Text(wallpaperSet ? "Applied" : "Wallpaper")
                 }
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(wallpaperSet ? Color.green : .white.opacity(0.85))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color.white.opacity(0.08), in: Capsule())
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(wallpaperSet ? Color.green : .white.opacity(0.88))
+                .padding(.horizontal, 11).padding(.vertical, 6)
+                .background(Color.white.opacity(0.09), in: Capsule())
             }
             .buttonStyle(.plain)
 
             Spacer()
+
+            Button {
+                NotificationCenter.default.post(name: .verseSettings, object: nil)
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Studio")
+                    Image(systemName: "arrow.up.right")
+                }
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(tint)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(tint.opacity(0.16), in: Capsule())
+            }
+            .buttonStyle(.plain)
         }
     }
 }
