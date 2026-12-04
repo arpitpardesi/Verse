@@ -23,10 +23,15 @@ extension Notification.Name {
 }
 
 enum LyricTheme: String, CaseIterable, Identifiable {
-    case cotodama, cotodamaCanvas, cotodamaFlow, cotodamaBeat, cotodamaBox, cotodamaVisualizer, bigWord, jumble, metric, wave, pop, echo, cinema, liquid, synthwave, vinyl, glitch, orbit, bigWords, karaoke, neon, terminal, aura, minimal, lens, stars, typewriter, poster, cyberpunk, quantum, whisper, zen, prism, aurora, cassette, spotlight, magazine, ipod, matrix, horizon, disc, kineticNeon, appleMaps, imessage, audioCorona, kineticGrid, zeroGravity, hyperTunnel
+    case cotodama, cotodamaCanvas, cotodamaFlow, cotodamaBeat, cotodamaBox, cotodamaVisualizer, bigWord, jumble, metric, wave, pop, echo, cinema, liquid, synthwave, vinyl, glitch, orbit, bigWords, karaoke, neon, terminal, aura, minimal, lens, stars, typewriter, poster, cyberpunk, quantum, whisper, zen, prism, aurora, cassette, spotlight, magazine, ipod, matrix, horizon, disc, kineticNeon, appleMaps, imessage, audioCorona, kineticGrid, zeroGravity, hyperTunnel, newspaper, bookHighlight, acidPop, watermarkEcho, editorialFlip
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .newspaper: return "Daily Newspaper"
+        case .bookHighlight: return "Book Page Highlighter"
+        case .acidPop: return "Acid Lime & Cobalt"
+        case .watermarkEcho: return "Frost Watermark Echo"
+        case .editorialFlip: return "Editorial Polarity Flip"
         case .kineticNeon: return "Kinetic Neon Cascade"
         case .appleMaps: return "Apple Maps Live Activity"
         case .imessage: return "iMessage Chat Bubbles"
@@ -123,6 +128,51 @@ func verseAccent(_ key: String, _ cover: [Color]) -> Color {
 func fmtTime(_ s: Double) -> String {
     let n = Int(max(0, s))
     return String(format: "%d:%02d", n / 60, n % 60)
+}
+
+struct WordPacing {
+    let wordIndex: Int
+    let wordFraction: Double
+    let spokenProgress: Double
+}
+
+/// Natural word-by-word pacing that finishes speaking before long instrumental tails.
+func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, wordCount: Int, wordDur: Double = 0.36) -> WordPacing {
+    guard index >= 0, index < lines.count, wordCount > 0 else {
+        return WordPacing(wordIndex: 0, wordFraction: 0, spokenProgress: 0)
+    }
+    let curTime = lines[index].time
+    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curTime + max(3.0, Double(wordCount) * wordDur + 1.2))
+    let lineDur = max(0.8, nextTime - curTime)
+    let elapsed = max(0.0, pos - curTime)
+    let spokenDur = min(lineDur * 0.76, wordDur * Double(wordCount))
+    let p = min(1.0, elapsed / max(0.25, spokenDur))
+    let scaled = min(Double(wordCount) - 0.0001, p * Double(wordCount))
+    let wi = min(wordCount - 1, max(0, Int(scaled)))
+    return WordPacing(wordIndex: wi, wordFraction: scaled - Double(wi), spokenProgress: p)
+}
+
+/// Returns real-time audio energy bands when capture is active, or musical beat synthesis synced to playback.
+@MainActor
+func verseAudioLevels(at date: Date, animated: Bool = true) -> (level: Double, low: Double, mid: Double, high: Double, transient: Double) {
+    let snap = AudioReactor.shared.snapshot()
+    if snap.active {
+        return (snap.level, snap.low, snap.mid, snap.high, snap.transient)
+    }
+    guard animated else {
+        return (0.25, 0.25, 0.25, 0.25, 0.0)
+    }
+    let t = date.timeIntervalSinceReferenceDate
+    let songPos = NowPlaying.shared.isPlaying ? NowPlaying.shared.position(at: date) : t * 0.4
+    let period = 60.0 / 118.0
+    let ph = abs(songPos).truncatingRemainder(dividingBy: period)
+    let kick = exp(-ph * 7.5)
+    let offbeat = exp(-abs(ph - period * 0.5) * 10.0) * 0.45
+    let low = min(1.0, 0.18 + kick * 0.78 + offbeat * 0.25)
+    let mid = min(1.0, 0.28 + 0.32 * (0.5 + 0.5 * sin(t * 2.6)) + kick * 0.28)
+    let high = min(1.0, 0.25 + 0.35 * (0.5 + 0.5 * cos(t * 4.1)) + offbeat * 0.30)
+    let level = min(1.0, low * 0.45 + mid * 0.35 + high * 0.20)
+    return (level, low, mid, high, kick)
 }
 
 /// Text style passed to every lyric theme.

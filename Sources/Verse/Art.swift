@@ -158,40 +158,7 @@ struct ArtBackground: View {
                             .contrast(1.08)
                             .saturation(1.10)
 
-                        // 3. Volumetric Sweeping Starlight Ray (60 FPS shimmer cutting across highlights)
-                        Canvas { c, sz in
-                            let beamAngle = t * 0.20
-                            let startX = sz.width * 0.48 + CGFloat(sin(beamAngle)) * sz.width * 0.22
-                            let startY = sz.height * 0.40 - CGFloat(cos(beamAngle)) * sz.height * 0.15
-                            let endX = sz.width * 0.90 + CGFloat(sin(beamAngle * 1.2)) * sz.width * 0.15
-                            let endY = -sz.height * 0.10
-
-                            var beam = Path()
-                            beam.move(to: CGPoint(x: startX, y: startY))
-                            beam.addLine(to: CGPoint(x: endX, y: endY))
-
-                            let shimmer = 0.55 + 0.25 * sin(t * 0.7) + 0.20 * Double(pulse)
-                            c.drawLayer { l in
-                                l.addFilter(.blur(radius: 26))
-                                l.stroke(
-                                    beam,
-                                    with: .linearGradient(
-                                        Gradient(stops: [
-                                            .init(color: .clear, location: 0.0),
-                                            .init(color: accent.opacity(0.35 * shimmer), location: 0.35),
-                                            .init(color: Color.white.opacity(0.75 * shimmer), location: 0.75),
-                                            .init(color: Color.white.opacity(0.95 * shimmer), location: 1.0)
-                                        ]),
-                                        startPoint: CGPoint(x: startX, y: startY),
-                                        endPoint: CGPoint(x: endX, y: endY)
-                                    ),
-                                    lineWidth: 32
-                                )
-                            }
-                        }
-                        .blendMode(.plusLighter)
-
-                        // 4. Expanding Acoustic Shockwave Ripples on beat
+                        // 3. Expanding Acoustic Shockwave Ripples on beat
                         if pulse > 0.25 {
                             ForEach(0..<2, id: \.self) { ring in
                                 let ringAge = (t * 1.1 + Double(ring) * 0.5).truncatingRemainder(dividingBy: 1.0)

@@ -4,6 +4,26 @@ All notable changes to **Verse** will be documented in this file.
 
 ---
 
+## [2.5] - 2026-12-05
+
+### 📰 Five New Full-Screen Animated Themes
+- **Daily Newspaper (`.newspaper`)**: Archival newsprint broadsheet front page (`THE DAILY VERSE`) with date/edition masthead, multi-column dispatch context, press album photograph plate, continuous bottom news wire ticker, and word-by-word gold editorial highlighter.
+- **Book Page Highlighter (`.bookHighlight`)**: Lit periwinkle macro literary book page filled edge-to-edge with dark navy serif prose, highlighting the spoken phrase inline in bold cobalt sans-serif under a glowing yellow highlighter sweep.
+- **Acid Lime & Cobalt (`.acidPop`)**: High-saturation pop-art polarity alternating between chartreuse-lime and deep cobalt canvases with radiating speed-line warp streaks and translucent motion echoes.
+- **Frost Watermark Echo (`.watermarkEcho`)**: Radiant icy-white radial backdrop pairing obsidian geometric foreground lyrics with an oversized drifting slate-blue watermark echo and running margin ticker.
+- **Editorial Polarity Flip (`.editorialFlip`)**: Condensed high-contrast Didone display serif all-caps alternating seamlessly between icy-white and pure obsidian black polarity on lyric transitions.
+
+### 🖥️ Full-Screen Theme Overhaul & App-Wide Upgrades
+- **Whole-Screen Dynamic Scaling**: Removed restrictive containers and fixed card bounds across `ReelThemes.swift`, `Themes.swift`, and `LockScreen.swift` (including Apple Maps Flyover, iMessage Bubbles, Audio Corona Orb, Kinetic Poster Grid, Zero-Gravity Words, Hyperdrive Tunnel, Fullscreen Vinyl Turntable, Star Constellation, Cassette Deck, Magazine, and Classic Pod) so themes utilize the entire display while scaling cleanly into Settings preview tiles.
+- **Lock Screen Improvements**: Added anisotropic spatial repulsion across full sky bounds (`0.08..0.92` X, `0.14..0.85` Y) with clock/avatar exclusion in `StarLyricsConstellationView`, `LockScreenFullscreenTurntableView`, adaptive `isLockOverlay` framing for live lock overlays, and full live theme support inside `LockScreenCompactCardView`.
+- **Upgraded Classic Theme Backdrops**: Added animated sweeping registration beams to `CotodamaCanvasBackground`, translucent strobe framing in `CotodamaBeatView`, elliptical spatial repulsion in `.jumble`, floating color bokeh in `.pop`, live waveform traces in `.metric`, carriage rulers in `.typewriter`, prominent below-deck lyrics in `CassetteTapeView`, and warm reading light sweeps in `EditorialMagazineView`.
+
+### ✍️ Crisp Typography & Fixes
+- **Non-Beat-Reactive Lyric Words**: Removed beat-reactive word scaling and transient text shake across all themes so lyric words stay crisp and naturally timed via `computeWordPacing`, while background glows, equalizers, spectrum bars, particles, and speaker drivers remain audio-reactive via `verseAudioLevels`.
+- **Diagonal Beam Cleanup**: Removed the remaining diagonal white light ray overlay from `livingCanvas` (`Art.swift`) and `LockScreenFullscreenArtworkThemeView`.
+
+---
+
 ## [2.4.1] - 2026-12-01
 
 ### 🖼️ Living Album Art Animations

@@ -332,6 +332,11 @@ final class LockScreenController: ObservableObject {
 
     enum LockTheme: String, CaseIterable, Identifiable {
         // --- Reel & Full-Screen Signatures ---
+        case newspaper = "newspaper"
+        case bookHighlight = "bookHighlight"
+        case acidPop = "acidPop"
+        case watermarkEcho = "watermarkEcho"
+        case editorialFlip = "editorialFlip"
         case kineticNeon = "kineticNeon"
         case appleMaps = "appleMaps"
         case imessage = "imessage"
@@ -362,6 +367,11 @@ final class LockScreenController: ObservableObject {
 
         var title: String {
             switch self {
+            case .newspaper: return "Daily Newspaper"
+            case .bookHighlight: return "Book Page Highlighter"
+            case .acidPop: return "Acid Lime & Cobalt"
+            case .watermarkEcho: return "Frost Watermark Echo"
+            case .editorialFlip: return "Editorial Polarity Flip"
             case .kineticNeon: return "Kinetic Neon Cascade"
             case .appleMaps: return "Apple Maps Live Activity"
             case .imessage: return "iMessage Chat Bubbles"
@@ -390,6 +400,11 @@ final class LockScreenController: ObservableObject {
 
         var icon: String {
             switch self {
+            case .newspaper: return "newspaper.fill"
+            case .bookHighlight: return "highlighter"
+            case .acidPop: return "bolt.badge.a.fill"
+            case .watermarkEcho: return "text.magnifyingglass"
+            case .editorialFlip: return "circle.lefthalf.filled"
             case .kineticNeon: return "bolt.horizontal.fill"
             case .appleMaps: return "map.fill"
             case .imessage: return "message.fill"
@@ -1378,10 +1393,7 @@ struct LockScreenFullScreenView: View {
                             let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
                             let prev = (idx > 0 && idx <= lines.count) ? lines[idx - 1].text : ""
                             let next = (idx + 1 < lines.count) ? lines[idx + 1].text : ""
-                            let nextTime = (idx + 1 < lines.count) ? lines[idx + 1].time : (idx >= 0 ? lines[idx].time + 4.0 : pos + 4.0)
-                            let curTime = (idx >= 0 && idx < lines.count) ? lines[idx].time : pos
-                            let dur = max(1.0, nextTime - curTime)
-                            let p = min(1.0, max(0.0, (pos - curTime) / dur))
+                            let p = computeWordPacing(lines: lines, index: idx, pos: pos, wordCount: max(1, cur.split(separator: " ").count)).spokenProgress
                             CotodamaFlowView(
                                 cur: cur,
                                 prev: prev,
@@ -1392,14 +1404,10 @@ struct LockScreenFullScreenView: View {
                                 animated: np.isPlaying,
                                 s: style
                             )
-                            .padding(.horizontal, 40)
                         case .cotodamaBeat:
                             let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
                             let next = (idx + 1 < lines.count) ? lines[idx + 1].text : ""
-                            let nextTime = (idx + 1 < lines.count) ? lines[idx + 1].time : (idx >= 0 ? lines[idx].time + 4.0 : pos + 4.0)
-                            let curTime = (idx >= 0 && idx < lines.count) ? lines[idx].time : pos
-                            let dur = max(1.0, nextTime - curTime)
-                            let p = min(1.0, max(0.0, (pos - curTime) / dur))
+                            let p = computeWordPacing(lines: lines, index: idx, pos: pos, wordCount: max(1, cur.split(separator: " ").count)).spokenProgress
                             CotodamaBeatView(
                                 cur: cur,
                                 next: next,
@@ -1409,14 +1417,10 @@ struct LockScreenFullScreenView: View {
                                 animated: np.isPlaying,
                                 s: style
                             )
-                            .padding(.horizontal, 40)
                         case .cotodamaCanvas:
                             let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
                             let next = (idx + 1 < lines.count) ? lines[idx + 1].text : ""
-                            let nextTime = (idx + 1 < lines.count) ? lines[idx + 1].time : (idx >= 0 ? lines[idx].time + 4.0 : pos + 4.0)
-                            let curTime = (idx >= 0 && idx < lines.count) ? lines[idx].time : pos
-                            let dur = max(1.0, nextTime - curTime)
-                            let p = min(1.0, max(0.0, (pos - curTime) / dur))
+                            let p = computeWordPacing(lines: lines, index: idx, pos: pos, wordCount: max(1, cur.split(separator: " ").count)).spokenProgress
                             CotodamaCanvasView(
                                 cur: cur,
                                 next: next,
@@ -1426,14 +1430,15 @@ struct LockScreenFullScreenView: View {
                                 animated: np.isPlaying,
                                 s: style
                             )
-                            .padding(.horizontal, 40)
                         case .turntable:
-                            VStack {
-                                Spacer()
-                                LockScreenCompactTurntableDeck()
-                                    .frame(width: 320, height: 280)
-                                Spacer()
-                            }
+                            LockScreenFullscreenTurntableView(
+                                lines: lines,
+                                index: idx,
+                                pos: pos,
+                                accent: tint,
+                                animated: np.isPlaying,
+                                s: style
+                            )
                         case .artwork:
                             LockScreenFullscreenArtworkThemeView(
                                 artwork: np.artwork,
@@ -1444,16 +1449,16 @@ struct LockScreenFullScreenView: View {
                             )
                         default:
                             if let mapped = lock.theme.asLyricTheme {
-                                let isFullScreen = (lock.theme == .kineticGrid || lock.theme == .zeroGravity || lock.theme == .hyperTunnel)
+                                let lockOverlay = !lock.isPreviewing && (lock.backgroundMode == .cinematicClock || lock.backgroundMode == .transparent)
                                 SyncedLyrics(
                                     theme: mapped,
                                     lines: lines,
                                     index: idx,
                                     pos: pos,
                                     s: style,
-                                    animated: np.isPlaying
+                                    animated: np.isPlaying,
+                                    isLockOverlay: lockOverlay
                                 )
-                                .padding(.horizontal, isFullScreen ? 0 : 40)
                             } else {
                                 LockScreenSubtleLyricsView(
                                     lines: lines,
@@ -1469,12 +1474,14 @@ struct LockScreenFullScreenView: View {
                         // Instrumental or awaiting lyrics: show Constellation waiting chart or Visualizer
                         switch lock.theme {
                         case .turntable:
-                            VStack {
-                                Spacer()
-                                LockScreenCompactTurntableDeck()
-                                    .frame(width: 320, height: 280)
-                                Spacer()
-                            }
+                            LockScreenFullscreenTurntableView(
+                                lines: [],
+                                index: -1,
+                                pos: pos,
+                                accent: tint,
+                                animated: np.isPlaying,
+                                s: style
+                            )
                         case .artwork:
                             LockScreenFullscreenArtworkThemeView(
                                 artwork: np.artwork,
@@ -1539,16 +1546,16 @@ struct LockScreenFullScreenView: View {
                                     s: style
                                 )
                             } else if let mapped = lock.theme.asLyricTheme {
-                                let isFullScreen = (lock.theme == .kineticGrid || lock.theme == .zeroGravity || lock.theme == .hyperTunnel)
+                                let lockOverlay = !lock.isPreviewing && (lock.backgroundMode == .cinematicClock || lock.backgroundMode == .transparent)
                                 SyncedLyrics(
                                     theme: mapped,
                                     lines: [],
                                     index: -1,
                                     pos: pos,
                                     s: style,
-                                    animated: np.isPlaying
+                                    animated: np.isPlaying,
+                                    isLockOverlay: lockOverlay
                                 )
-                                .padding(.horizontal, isFullScreen ? 0 : 40)
                             } else {
                                 StarLyricsConstellationView(
                                     lines: [],
@@ -1808,46 +1815,82 @@ struct StarLyricsConstellationView: View {
             return ([], nil, "", 0.0, 0)
         }
 
-        // Spacious boundary constraints (guaranteed clear of top-left, notch, clock header, avatar & Touch ID)
-        let minX = sz.width * 0.14
-        let maxX = sz.width * 0.86
-        let minY = max(sz.height * 0.36, 180.0) // Clear of notch and clock header
-        let maxY = sz.height * 0.74             // Clear of bottom login avatar
+        // Full-Screen Celestial Sky Bounds (uses left, right, upper flanks, lower flanks, and center!)
+        let minX = sz.width * 0.08
+        let maxX = sz.width * 0.92
+        let minY = sz.height * 0.14
+        let maxY = sz.height * 0.85
 
-        // 1. Organic harmonic celestial wave distribution
+        // 1. Organic panoramic celestial distribution across the whole screen
         let totalCount = allWordItems.count
         var points: [CGPoint] = []
 
         for (i, item) in allWordItems.enumerated() {
             let u = Double(i) / Double(max(1, totalCount - 1))
             let seed = Self.deterministicSeed(item.lineIdx, item.wordIdx, item.text)
-            let jx = (Double(seed % 1000) / 1000.0 - 0.5) * 0.12
-            let jy = (Double((seed / 1000) % 1000) / 1000.0 - 0.5) * 0.18
+            let jx = (Double(seed % 1000) / 1000.0 - 0.5) * 0.14
+            let jy = (Double((seed / 1000) % 1000) / 1000.0 - 0.5) * 0.30
 
-            let wave = sin(u * .pi * 2.4 + Double(item.lineIdx % 4) * 1.5) * 0.22
-            let baseX = minX + (maxX - minX) * CGFloat(min(1.0, max(0.0, u + jx)))
-            let baseY = minY + (maxY - minY) * CGFloat(min(1.0, max(0.0, 0.48 + wave + jy)))
+            // Sweeping golden-angle + harmonic wave vertical spread spanning the whole canvas
+            let wave = sin(u * .pi * 2.2 + Double(item.lineIdx % 5) * 1.35) * 0.36
+            let driftX = animated ? sin(t * 0.42 + Double(seed % 97)) * 7.5 : 0.0
+            let driftY = animated ? cos(t * 0.36 + Double((seed / 7) % 89)) * 6.5 : 0.0
+
+            let baseX = minX + (maxX - minX) * CGFloat(min(1.0, max(0.0, u + jx))) + CGFloat(driftX)
+            let baseY = minY + (maxY - minY) * CGFloat(min(1.0, max(0.0, 0.50 + wave + jy))) + CGFloat(driftY)
 
             points.append(CGPoint(x: baseX, y: baseY))
         }
 
-        // 2. Spatial Repulsion & Relaxation Physics (Guarantees nodes are spacious and never clump)
-        let minSeparation = max(130.0, min(sz.width, sz.height) * 0.19)
-        for _ in 0..<8 {
+        // 2. Anisotropic Spatial Repulsion + Safe-Zone Exclusion (Clock header & bottom login avatar)
+        let minSepX = max(160.0, sz.width * 0.14)
+        let minSepY = max(105.0, sz.height * 0.13)
+        let clockExclusionCenter = CGPoint(x: sz.width * 0.5, y: sz.height * 0.13)
+        let avatarExclusionCenter = CGPoint(x: sz.width * 0.5, y: sz.height * 0.88)
+
+        for _ in 0..<12 {
             for a in 0..<points.count {
                 var fx: CGFloat = 0
                 var fy: CGFloat = 0
+
+                // Inter-node elliptical repulsion so word labels never overlap
                 for b in 0..<points.count where a != b {
                     let dx = points[a].x - points[b].x
                     let dy = points[a].y - points[b].y
-                    let dist = sqrt(dx * dx + dy * dy)
-                    if dist < minSeparation && dist > 1 {
-                        let overlap = minSeparation - dist
-                        let push = (overlap / dist) * 0.5
-                        fx += dx * push
-                        fy += dy * push
+                    let nx = dx / minSepX
+                    let ny = dy / minSepY
+                    let ellipDist = sqrt(nx * nx + ny * ny)
+                    if ellipDist < 1.0 && ellipDist > 0.001 {
+                        let overlap = 1.0 - ellipDist
+                        fx += (nx / ellipDist) * overlap * minSepX * 0.48
+                        fy += (ny / ellipDist) * overlap * minSepY * 0.48
                     }
                 }
+
+                // Softly steer clear of top-center macOS clock box without locking out upper-left/right sky
+                let cdx = points[a].x - clockExclusionCenter.x
+                let cdy = points[a].y - clockExclusionCenter.y
+                let clockRx = sz.width * 0.18
+                let clockRy = sz.height * 0.17
+                let cNorm = sqrt(pow(cdx / max(1, clockRx), 2) + pow(cdy / max(1, clockRy), 2))
+                if cNorm < 1.0 && cNorm > 0.001 {
+                    let push = (1.0 - cNorm)
+                    fx += (cdx / max(1, clockRx)) / cNorm * push * clockRx * 0.65
+                    fy += (cdy / max(1, clockRy)) / cNorm * push * clockRy * 0.65
+                }
+
+                // Softly steer clear of bottom-center login avatar/password area without blocking lower flanks
+                let adx = points[a].x - avatarExclusionCenter.x
+                let ady = points[a].y - avatarExclusionCenter.y
+                let avRx = sz.width * 0.17
+                let avRy = sz.height * 0.16
+                let aNorm = sqrt(pow(adx / max(1, avRx), 2) + pow(ady / max(1, avRy), 2))
+                if aNorm < 1.0 && aNorm > 0.001 {
+                    let push = (1.0 - aNorm)
+                    fx += (adx / max(1, avRx)) / aNorm * push * avRx * 0.65
+                    fy += (ady / max(1, avRy)) / aNorm * push * avRy * 0.65
+                }
+
                 points[a].x = min(maxX, max(minX, points[a].x + fx))
                 points[a].y = min(maxY, max(minY, points[a].y + fy))
             }
@@ -1908,37 +1951,51 @@ struct StarLyricsConstellationView: View {
             let isFutureLine = (activeIdx != -1 && i >= activeIdx)
 
             if isPastLine {
-                // Fully formed settled constellation filament
+                // Fully formed settled celestial filament (subtle graceful arc)
+                let mid = CGPoint(
+                    x: (n0.pt.x + n1.pt.x) * 0.5,
+                    y: (n0.pt.y + n1.pt.y) * 0.5 + CGFloat(sin(Double(i) * 1.7 + t * 0.6)) * 12.0
+                )
                 var path = Path()
                 path.move(to: n0.pt)
-                path.addLine(to: n1.pt)
+                path.addQuadCurve(to: n1.pt, control: mid)
 
-                c.stroke(path, with: .color(Color.black.opacity(0.50)), lineWidth: 2.8)
+                c.stroke(path, with: .color(Color.black.opacity(0.45)), lineWidth: 2.8)
                 c.stroke(path, with: .color(baseColor.opacity(0.42)), lineWidth: 1.2)
             } else if isConnectingToActive {
                 // DYNAMIC EXTENDING BEAM: Shoots from n0 to n1 as the active word begins!
                 let growFrac = min(1.0, max(0.0, wordFraction * 2.6))
+                let mid = CGPoint(
+                    x: (n0.pt.x + n1.pt.x) * 0.5,
+                    y: (n0.pt.y + n1.pt.y) * 0.5 + CGFloat(sin(Double(i) * 1.7 + t * 0.6)) * 12.0
+                )
+                let g = CGFloat(growFrac)
+                let oneMinusG = 1.0 - g
                 let currentHead = CGPoint(
-                    x: n0.pt.x + (n1.pt.x - n0.pt.x) * CGFloat(growFrac),
-                    y: n0.pt.y + (n1.pt.y - n0.pt.y) * CGFloat(growFrac)
+                    x: oneMinusG * oneMinusG * n0.pt.x + 2 * oneMinusG * g * mid.x + g * g * n1.pt.x,
+                    y: oneMinusG * oneMinusG * n0.pt.y + 2 * oneMinusG * g * mid.y + g * g * n1.pt.y
                 )
 
+                let subCtrl = CGPoint(
+                    x: n0.pt.x + (mid.x - n0.pt.x) * g,
+                    y: n0.pt.y + (mid.y - n0.pt.y) * g
+                )
                 var beamPath = Path()
                 beamPath.move(to: n0.pt)
-                beamPath.addLine(to: currentHead)
+                beamPath.addQuadCurve(to: currentHead, control: subCtrl)
 
                 // Dark obsidian backing stroke for guaranteed contrast
                 c.stroke(beamPath, with: .color(Color.black.opacity(0.60)), lineWidth: 4.8)
                 // Luminous accent glow
-                c.stroke(beamPath, with: .color(accent.opacity(0.75)), lineWidth: 3.2)
+                c.stroke(beamPath, with: .color(accent.opacity(0.80)), lineWidth: 3.2)
                 // White-hot filament core
                 c.stroke(beamPath, with: .color(Color.white.opacity(0.95)), lineWidth: 1.8)
 
                 // Traveling White-Hot Photon Particle at head of beam
                 if growFrac < 1.0 {
-                    let sparkR: CGFloat = 4.2
+                    let sparkR: CGFloat = 4.5
                     c.drawLayer { l in
-                        l.addFilter(.shadow(color: accent, radius: 8))
+                        l.addFilter(.shadow(color: accent, radius: 9))
                         l.fill(
                             Path(ellipseIn: CGRect(x: currentHead.x - sparkR, y: currentHead.y - sparkR, width: sparkR * 2, height: sparkR * 2)),
                             with: .color(Color.white)
@@ -1947,10 +2004,14 @@ struct StarLyricsConstellationView: View {
                 }
             } else if isFutureLine {
                 // Faint starlight hint for upcoming connection
+                let mid = CGPoint(
+                    x: (n0.pt.x + n1.pt.x) * 0.5,
+                    y: (n0.pt.y + n1.pt.y) * 0.5 + CGFloat(sin(Double(i) * 1.7 + t * 0.6)) * 12.0
+                )
                 var path = Path()
                 path.move(to: n0.pt)
-                path.addLine(to: n1.pt)
-                c.stroke(path, with: .color(baseColor.opacity(0.12)), lineWidth: 0.8)
+                path.addQuadCurve(to: n1.pt, control: mid)
+                c.stroke(path, with: .color(baseColor.opacity(0.14)), lineWidth: 0.9)
             }
         }
     }
@@ -2243,6 +2304,11 @@ struct LockScreenControlsBar: View {
 
                 Section("Reel & Full-Screen Signatures") {
                     ForEach([
+                        LockScreenController.LockTheme.newspaper,
+                        LockScreenController.LockTheme.bookHighlight,
+                        LockScreenController.LockTheme.acidPop,
+                        LockScreenController.LockTheme.watermarkEcho,
+                        LockScreenController.LockTheme.editorialFlip,
                         LockScreenController.LockTheme.kineticNeon,
                         LockScreenController.LockTheme.appleMaps,
                         LockScreenController.LockTheme.imessage,
@@ -2271,7 +2337,7 @@ struct LockScreenControlsBar: View {
 
                 Section("More Themes") {
                     ForEach(LockScreenController.LockTheme.allCases.filter { th in
-                        th != .kineticNeon && th != .appleMaps && th != .imessage && th != .audioCorona && th != .kineticGrid && th != .zeroGravity && th != .hyperTunnel && th != .stars
+                        th != .newspaper && th != .bookHighlight && th != .acidPop && th != .watermarkEcho && th != .editorialFlip && th != .kineticNeon && th != .appleMaps && th != .imessage && th != .audioCorona && th != .kineticGrid && th != .zeroGravity && th != .hyperTunnel && th != .stars
                     }) { th in
                         Button {
                             withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
@@ -2654,7 +2720,20 @@ struct LockScreenCompactCardView: View {
                     Button {
                         lock.cycleTheme()
                     } label: {
-                        LockScreenCompactSubtleLyricsView()
+                        if let mapped = lock.theme.asLyricTheme, case .synced(let lines) = lyrics.state, !lines.isEmpty {
+                            let pos = np.position() + lyrics.totalOffset
+                            let idx = lineIndex(lines, pos)
+                            let style = LStyle(font: "rounded", scale: 0.78, align: .center, upper: false, accent: tint, colors: np.colors.isEmpty ? [tint, .blue] : np.colors)
+                            ZStack {
+                                ThemeBackground(theme: mapped, setting: "auto", colors: style.colors, art: np.artwork, animated: np.isPlaying)
+                                SyncedLyrics(theme: mapped, lines: lines, index: idx, pos: pos, s: style, animated: np.isPlaying)
+                            }
+                            .frame(width: 320, height: 240)
+                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 1))
+                        } else {
+                            LockScreenCompactSubtleLyricsView()
+                        }
                     }
                     .buttonStyle(.plain)
                 }
@@ -2767,63 +2846,105 @@ struct LockScreenSubtleLyricsView: View {
     let s: LStyle
 
     var body: some View {
-        let prev2 = (index - 2 >= 0 && index - 2 < lines.count) ? lines[index - 2].text : ""
-        let prev = (index - 1 >= 0 && index - 1 < lines.count) ? lines[index - 1].text : ""
-        let cur = (index >= 0 && index < lines.count) ? lines[index].text : ""
-        let next = (index + 1 < lines.count) ? lines[index + 1].text : ""
-        let next2 = (index + 2 < lines.count) ? lines[index + 2].text : ""
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
+            let pulse = lv.low
+            let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+            let prev2 = (index - 2 >= 0 && index - 2 < lines.count) ? lines[index - 2].text : ""
+            let prev = (index - 1 >= 0 && index - 1 < lines.count) ? lines[index - 1].text : ""
+            let cur = (index >= 0 && index < lines.count) ? lines[index].text : ""
+            let next = (index + 1 < lines.count) ? lines[index + 1].text : ""
+            let next2 = (index + 2 < lines.count) ? lines[index + 2].text : ""
 
-        VStack(spacing: 24) {
-            if !prev2.isEmpty {
-                Text(prev2)
-                    .font(.system(size: 18 * CGFloat(s.scale), weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.20))
-                    .lineLimit(1)
-            }
+            let curWords = cur.split(separator: " ").map(String.init)
+            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
 
-            if !prev.isEmpty {
-                Text(prev)
-                    .font(.system(size: 22 * CGFloat(s.scale), weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.40))
-                    .lineLimit(1)
-            }
+            GeometryReader { geo in
+                let sz = geo.size
+                let curFontSize = max(24, min(46, sz.height * 0.048)) * CGFloat(s.scale)
+                let nearFontSize = max(16, min(26, sz.height * 0.028)) * CGFloat(s.scale)
+                let farFontSize = max(13, min(20, sz.height * 0.022)) * CGFloat(s.scale)
 
-            if !cur.isEmpty {
-                HStack(spacing: 12) {
-                    Circle().fill(accent).frame(width: 7, height: 7).shadow(color: accent, radius: 6)
-                    Text(cur)
-                        .font(.system(size: 32 * CGFloat(s.scale), weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.white)
-                        .shadow(color: accent.opacity(0.55), radius: 14)
-                        .multilineTextAlignment(.center)
-                    Circle().fill(accent).frame(width: 7, height: 7).shadow(color: accent, radius: 6)
+                ZStack {
+                    // Ambient audio-reactive glow behind center
+                    Circle()
+                        .fill(accent.opacity(0.14 + 0.12 * pulse))
+                        .frame(width: min(sz.width * 0.6, 520), height: min(sz.width * 0.6, 520))
+                        .blur(radius: 80)
+                        .scaleEffect(1.0 + 0.08 * pulse)
+
+                    VStack(spacing: max(18, sz.height * 0.032)) {
+                        if !prev2.isEmpty {
+                            Text(prev2)
+                                .font(.system(size: farFontSize, weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.white.opacity(0.22))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .blur(radius: 0.8)
+                                .offset(y: CGFloat(sin(t * 0.8) * 3))
+                        }
+
+                        if !prev.isEmpty {
+                            Text(prev)
+                                .font(.system(size: nearFontSize, weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.white.opacity(0.45))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .offset(y: CGFloat(sin(t * 0.9 + 1.0) * 2.5))
+                        }
+
+                        if !cur.isEmpty {
+                            FlowLayout(spacing: 10) {
+                                ForEach(0..<curWords.count, id: \.self) { wi in
+                                    let isLit = wi <= pacing.wordIndex
+                                    let isCurWord = wi == pacing.wordIndex
+                                    Text(curWords[wi])
+                                        .font(.system(size: curFontSize, weight: .bold, design: .rounded))
+                                        .foregroundStyle(isLit ? Color.white : Color.white.opacity(0.42))
+                                        .shadow(color: isCurWord ? accent.opacity(0.85) : (isLit ? accent.opacity(0.45) : .clear), radius: isCurWord ? 14 : 6)
+                                        .scaleEffect(isCurWord ? 1.05 : 1.0)
+                                        .animation(.spring(response: 0.28, dampingFraction: 0.72), value: pacing.wordIndex)
+                                }
+                            }
+                            .frame(maxWidth: sz.width * 0.84)
+                            .padding(.horizontal, 34)
+                            .padding(.vertical, 16)
+                            .background(
+                                Capsule()
+                                    .fill(accent.opacity(0.14 + 0.08 * pulse))
+                                    .overlay(Capsule().stroke(accent.opacity(0.32 + 0.20 * pulse), lineWidth: 1.1))
+                            )
+                            .shadow(color: accent.opacity(0.25 + 0.15 * pulse), radius: 24)
+                            .scaleEffect(1.0)
+                            .id(index)
+                            .transition(.scale(scale: 0.94).combined(with: .opacity))
+                        }
+
+                        if !next.isEmpty {
+                            Text(next)
+                                .font(.system(size: nearFontSize, weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.white.opacity(0.45))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .offset(y: CGFloat(sin(t * 0.9 + 2.0) * 2.5))
+                        }
+
+                        if !next2.isEmpty {
+                            Text(next2)
+                                .font(.system(size: farFontSize, weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.white.opacity(0.22))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .blur(radius: 0.8)
+                                .offset(y: CGFloat(sin(t * 0.8 + 3.0) * 3))
+                        }
+                    }
+                    .frame(width: sz.width * 0.88)
+                    .position(x: sz.width / 2, y: sz.height / 2)
                 }
-                .padding(.horizontal, 28)
-                .padding(.vertical, 12)
-                .background(
-                    Capsule()
-                        .fill(accent.opacity(0.14))
-                        .overlay(Capsule().stroke(accent.opacity(0.3), lineWidth: 1))
-                )
-                .scaleEffect(1.05)
-                .animation(.spring(response: 0.35, dampingFraction: 0.75), value: index)
             }
-
-            if !next.isEmpty {
-                Text(next)
-                    .font(.system(size: 22 * CGFloat(s.scale), weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.40))
-                    .lineLimit(1)
-            }
-
-            if !next2.isEmpty {
-                Text(next2)
-                    .font(.system(size: 18 * CGFloat(s.scale), weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.20))
-                    .lineLimit(1)
-            }
+            .animation(.spring(response: 0.36, dampingFraction: 0.78), value: index)
         }
-        .padding(.horizontal, 48)
     }
 }
 
@@ -3056,6 +3177,113 @@ struct LockScreenCompactTurntableDeck: View {
     }
 }
 
+// MARK: - Fullscreen Animated Audiophile Turntable View
+
+struct LockScreenFullscreenTurntableView: View {
+    let lines: [LyricLine]
+    let index: Int
+    let pos: Double
+    let accent: Color
+    var animated: Bool = true
+    let s: LStyle
+    @ObservedObject var np = NowPlaying.shared
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !np.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
+            let pulse = lv.low
+            let dur = max(1.0, np.track?.duration ?? 180.0)
+            let trackFrac = min(1.0, max(0.0, pos / dur))
+            let armAngle = np.isPlaying ? (21.0 + 13.0 * trackFrac) : 5.0
+            let prev = (index > 0 && index - 1 < lines.count) ? lines[index - 1].text : ""
+            let cur = (index >= 0 && index < lines.count) ? lines[index].text : (np.track?.title ?? "Now Playing")
+            let next = (index + 1 < lines.count) ? lines[index + 1].text : ""
+
+            GeometryReader { geo in
+                let sz = geo.size
+                let platterSize = min(sz.width * 0.42, sz.height * 0.56)
+
+                HStack(spacing: sz.width * 0.05) {
+                    // Left Side: Full-Scale Spinning Audiophile Turntable Platter
+                    ZStack {
+                        // Audio-reactive halo under platter
+                        Circle()
+                            .fill(accent.opacity(0.24 + 0.20 * pulse))
+                            .frame(width: platterSize * 1.18, height: platterSize * 1.18)
+                            .blur(radius: 45)
+                            .scaleEffect(1.0 + 0.05 * pulse)
+
+                        // Turntable Deck Ring
+                        Circle()
+                            .stroke(
+                                LinearGradient(colors: [Color.white.opacity(0.32), accent.opacity(0.4), Color.white.opacity(0.1)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                lineWidth: 2.0
+                            )
+                            .frame(width: platterSize * 1.05, height: platterSize * 1.05)
+
+                        RecordView(size: platterSize, animated: animated)
+                            .shadow(color: .black.opacity(0.65), radius: 28, y: 12)
+
+                        // Precision Metallic Tonearm Tracking Song Progress
+                        ZStack {
+                            Circle()
+                                .fill(RadialGradient(colors: [Color(white: 0.92), Color(white: 0.45)], center: .center, startRadius: 0, endRadius: platterSize * 0.07))
+                                .frame(width: platterSize * 0.14, height: platterSize * 0.14)
+                                .shadow(color: .black.opacity(0.5), radius: 6)
+
+                            Capsule()
+                                .fill(LinearGradient(colors: [Color.white, Color(white: 0.68)], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: max(4, platterSize * 0.022), height: platterSize * 0.52)
+                                .offset(y: platterSize * 0.25)
+
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(accent)
+                                .frame(width: max(8, platterSize * 0.042), height: max(14, platterSize * 0.075))
+                                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.white.opacity(0.6), lineWidth: 0.8))
+                                .offset(y: platterSize * 0.52)
+                        }
+                        .rotationEffect(.degrees(armAngle), anchor: .top)
+                        .offset(x: platterSize * 0.44, y: -platterSize * 0.42)
+                        .animation(.spring(response: 0.8, dampingFraction: 0.78), value: np.isPlaying)
+                    }
+
+                    // Right Side: Floating Full-Height Synced Lyrics beside Turntable
+                    VStack(alignment: .leading, spacing: 18) {
+                        if !prev.isEmpty {
+                            Text(prev)
+                                .font(.system(size: max(15, sz.height * 0.024) * CGFloat(s.scale), weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.white.opacity(0.35))
+                                .lineLimit(2)
+                        }
+
+                        Text(cur)
+                            .font(.system(size: max(26, min(52, sz.height * 0.056)) * CGFloat(s.scale), weight: .black, design: .rounded))
+                            .foregroundStyle(Color.white)
+                            .shadow(color: Color.black.opacity(0.85), radius: 8, y: 3)
+                            .shadow(color: accent.opacity(0.70), radius: 20)
+                            .id(index)
+                            .transition(.asymmetric(
+                                insertion: .opacity.combined(with: .offset(y: 12)),
+                                removal: .opacity.combined(with: .offset(y: -12))
+                            ))
+
+                        if !next.isEmpty {
+                            Text(next)
+                                .font(.system(size: max(15, sz.height * 0.024) * CGFloat(s.scale), weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.white.opacity(0.42))
+                                .lineLimit(2)
+                        }
+                    }
+                    .frame(maxWidth: sz.width * 0.42, alignment: .leading)
+                }
+                .frame(width: sz.width * 0.88, height: sz.height)
+                .position(x: sz.width / 2, y: sz.height / 2)
+            }
+            .animation(.spring(response: 0.36, dampingFraction: 0.78), value: index)
+        }
+    }
+}
+
 // MARK: - Fullscreen Animated Living Artwork Theme View
 
 struct LockScreenFullscreenArtworkThemeView: View {
@@ -3115,40 +3343,7 @@ struct LockScreenFullscreenArtworkThemeView: View {
                     .contrast(1.08)
                     .saturation(1.10)
 
-                // 3. Volumetric Sweeping Starlight Ray (60 FPS shimmer cutting across highlights)
-                Canvas { c, canvasSize in
-                    let beamAngle = t * 0.20
-                    let startX = canvasSize.width * 0.48 + CGFloat(sin(beamAngle)) * canvasSize.width * 0.22
-                    let startY = canvasSize.height * 0.40 - CGFloat(cos(beamAngle)) * canvasSize.height * 0.15
-                    let endX = canvasSize.width * 0.90 + CGFloat(sin(beamAngle * 1.2)) * canvasSize.width * 0.15
-                    let endY = -canvasSize.height * 0.10
-
-                    var beam = Path()
-                    beam.move(to: CGPoint(x: startX, y: startY))
-                    beam.addLine(to: CGPoint(x: endX, y: endY))
-
-                    let shimmer = 0.55 + 0.25 * sin(t * 0.7) + 0.20 * Double(pulse)
-                    c.drawLayer { l in
-                        l.addFilter(.blur(radius: 26))
-                        l.stroke(
-                            beam,
-                            with: .linearGradient(
-                                Gradient(stops: [
-                                    .init(color: .clear, location: 0.0),
-                                    .init(color: tint.opacity(0.35 * shimmer), location: 0.35),
-                                    .init(color: Color.white.opacity(0.75 * shimmer), location: 0.75),
-                                    .init(color: Color.white.opacity(0.95 * shimmer), location: 1.0)
-                                ]),
-                                startPoint: CGPoint(x: startX, y: startY),
-                                endPoint: CGPoint(x: endX, y: endY)
-                            ),
-                            lineWidth: 32
-                        )
-                    }
-                }
-                .blendMode(.plusLighter)
-
-                // 4. Expanding Acoustic Shockwave Ripples on beat
+                // 3. Expanding Acoustic Shockwave Ripples on beat
                 if pulse > 0.25 {
                     ForEach(0..<2, id: \.self) { ring in
                         let ringAge = (t * 1.1 + Double(ring) * 0.5).truncatingRemainder(dividingBy: 1.0)

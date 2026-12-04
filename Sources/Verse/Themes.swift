@@ -20,9 +20,9 @@ struct StarField: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             Canvas { c, size in
-                // 1. Cosmic Deep Space Background
                 let bgRect = CGRect(origin: .zero, size: size)
                 let spaceGrad = Gradient(stops: [
                     .init(color: Color(red: 0.03, green: 0.04, blue: 0.10), location: 0),
@@ -31,26 +31,25 @@ struct StarField: View {
                 ])
                 c.fill(Path(bgRect), with: .linearGradient(spaceGrad, startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
 
-                // 2. Soft Ambient Cosmic Nebula Glows
-                let neb1X = size.width * (0.35 + 0.14 * sin(t * 0.05))
-                let neb1Y = size.height * (0.45 + 0.12 * cos(t * 0.04))
-                let r1 = max(size.width, size.height) * 0.45
+                let neb1X = size.width * (0.35 + 0.16 * sin(t * 0.14))
+                let neb1Y = size.height * (0.45 + 0.14 * cos(t * 0.11))
+                let r1 = max(size.width, size.height) * (0.46 + 0.06 * lv.low)
                 c.fill(Path(ellipseIn: CGRect(x: neb1X - r1, y: neb1Y - r1, width: r1 * 2, height: r1 * 2)),
-                       with: .radialGradient(Gradient(colors: [tint.opacity(0.18), .clear]),
+                       with: .radialGradient(Gradient(colors: [tint.opacity(0.20 + 0.08 * lv.low), .clear]),
                                              center: CGPoint(x: neb1X, y: neb1Y), startRadius: 0, endRadius: r1))
 
-                let neb2X = size.width * (0.68 + 0.12 * cos(t * 0.06))
-                let neb2Y = size.height * (0.58 + 0.10 * sin(t * 0.05))
-                let r2 = max(size.width, size.height) * 0.40
+                let neb2X = size.width * (0.68 + 0.14 * cos(t * 0.16))
+                let neb2Y = size.height * (0.58 + 0.12 * sin(t * 0.13))
+                let r2 = max(size.width, size.height) * (0.42 + 0.05 * lv.mid)
                 c.fill(Path(ellipseIn: CGRect(x: neb2X - r2, y: neb2Y - r2, width: r2 * 2, height: r2 * 2)),
-                       with: .radialGradient(Gradient(colors: [secondary.opacity(0.14), .clear]),
+                       with: .radialGradient(Gradient(colors: [secondary.opacity(0.16 + 0.06 * lv.mid), .clear]),
                                              center: CGPoint(x: neb2X, y: neb2Y), startRadius: 0, endRadius: r2))
 
-                // 3. Multi-layer Twinkling Starfield
-                for i in 0..<110 {
-                    let a = Double((i * 7919) % 1000) / 1000.0
+                for i in 0..<120 {
+                    let driftSpeed = (i % 3 == 0) ? 0.004 : ((i % 3 == 1) ? 0.002 : 0.001)
+                    let a = (Double((i * 7919) % 1000) / 1000.0 + (animated ? t * driftSpeed : 0)).truncatingRemainder(dividingBy: 1.0)
                     let b = Double((i * 104729) % 997) / 997.0
-                    let speed = 0.4 + 1.2 * Double((i * 31) % 100) / 100.0
+                    let speed = 0.6 + 1.4 * Double((i * 31) % 100) / 100.0
                     let phase = Double((i * 53) % 100) / 100.0 * .pi * 2
                     let tw = 0.25 + 0.75 * (0.5 + 0.5 * sin(t * speed + phase))
 
@@ -58,13 +57,12 @@ struct StarField: View {
                     let r: CGFloat
                     let starColor: Color
                     if tier == 0 {
-                        // Rare brighter star with soft radial glow bloom (No crosshair lines that resemble pointer reticles)
-                        r = 2.4
+                        r = 2.4 + CGFloat(lv.high * 0.8)
                         starColor = (i % 3 == 0 ? tint : Color.white)
                         let center = CGPoint(x: a * size.width, y: b * size.height)
-                        let glowR = r * 3.5 * CGFloat(tw)
+                        let glowR = r * 3.6 * CGFloat(tw)
                         c.fill(Path(ellipseIn: CGRect(x: center.x - glowR, y: center.y - glowR, width: glowR * 2, height: glowR * 2)),
-                               with: .radialGradient(Gradient(colors: [starColor.opacity(0.35 * tw), .clear]),
+                               with: .radialGradient(Gradient(colors: [starColor.opacity(0.38 * tw), .clear]),
                                                      center: center, startRadius: 0, endRadius: glowR))
                     } else if tier < 4 {
                         r = 1.6
@@ -78,13 +76,14 @@ struct StarField: View {
                     c.fill(Path(ellipseIn: rect), with: .color(starColor.opacity(tw)))
                 }
 
-                // 4. Occasional Shooting Star (Meteor)
-                let meteorCycle = t.truncatingRemainder(dividingBy: 14.0)
+                let meteorCycle = t.truncatingRemainder(dividingBy: 9.0)
                 if animated && meteorCycle < 0.85 {
                     let mp = meteorCycle / 0.85
-                    let sx = size.width * 0.15 + (size.width * 0.70) * CGFloat(mp)
-                    let sy = size.height * 0.08 + (size.height * 0.42) * CGFloat(mp)
-                    let trailLen: CGFloat = 85.0
+                    let lane = Int(t / 9.0) % 3
+                    let startYFrac = 0.08 + Double(lane) * 0.14
+                    let sx = size.width * 0.12 + (size.width * 0.76) * CGFloat(mp)
+                    let sy = size.height * CGFloat(startYFrac) + (size.height * 0.36) * CGFloat(mp)
+                    let trailLen: CGFloat = 95.0
                     let tailX = sx - trailLen * 0.85
                     let tailY = sy - trailLen * 0.53
                     var meteorPath = Path()
@@ -94,8 +93,8 @@ struct StarField: View {
                              with: .linearGradient(Gradient(colors: [.clear, Color.white.opacity(Double(1.0 - mp * 0.4))]),
                                                    startPoint: CGPoint(x: tailX, y: tailY),
                                                    endPoint: CGPoint(x: sx, y: sy)),
-                             lineWidth: 1.5)
-                    c.fill(Path(ellipseIn: CGRect(x: sx - 2, y: sy - 2, width: 4, height: 4)),
+                             lineWidth: 1.6)
+                    c.fill(Path(ellipseIn: CGRect(x: sx - 2.2, y: sy - 2.2, width: 4.4, height: 4.4)),
                            with: .color(Color.white.opacity(Double(1.0 - mp * 0.5))))
                 }
             }
@@ -106,44 +105,44 @@ struct StarField: View {
 struct CyberpunkBackground: View {
     var animated: Bool = true
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             Canvas { c, sz in
-                // Deep dark cyber background
-                c.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(red: 0.035, green: 0.04, blue: 0.06)))
+                c.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(red: 0.032, green: 0.038, blue: 0.058)))
 
-                // Grid lines
-                let grid: CGFloat = 36
-                var x: CGFloat = 0
+                let grid: CGFloat = max(28, min(48, sz.width * 0.04))
+                let scrollX = CGFloat((t * 18).truncatingRemainder(dividingBy: Double(grid)))
+                let scrollY = CGFloat((t * 18).truncatingRemainder(dividingBy: Double(grid)))
+                var x: CGFloat = scrollX
                 while x <= sz.width {
                     var p = Path(); p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: sz.height))
-                    c.stroke(p, with: .color(Color(red: 0.0, green: 0.9, blue: 1.0).opacity(0.04)), lineWidth: 1)
+                    c.stroke(p, with: .color(Color(red: 0.0, green: 0.9, blue: 1.0).opacity(0.05 + 0.04 * lv.mid)), lineWidth: 1)
                     x += grid
                 }
-                var y: CGFloat = 0
+                var y: CGFloat = scrollY
                 while y <= sz.height {
                     var p = Path(); p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: sz.width, y: y))
-                    c.stroke(p, with: .color(Color(red: 0.0, green: 0.9, blue: 1.0).opacity(0.04)), lineWidth: 1)
+                    c.stroke(p, with: .color(Color(red: 0.0, green: 0.9, blue: 1.0).opacity(0.05 + 0.04 * lv.mid)), lineWidth: 1)
                     y += grid
                 }
 
-                // Laser scanline sweeping vertically
-                let scanY = (t * 80).truncatingRemainder(dividingBy: sz.height)
+                let scanY = (t * 95).truncatingRemainder(dividingBy: max(1, Double(sz.height)))
                 var scanPath = Path()
                 scanPath.move(to: CGPoint(x: 0, y: scanY))
                 scanPath.addLine(to: CGPoint(x: sz.width, y: scanY))
-                c.stroke(scanPath, with: .color(Color(red: 0.0, green: 0.95, blue: 1.0).opacity(0.18)), lineWidth: 1.5)
+                c.stroke(scanPath, with: .color(Color(red: 0.0, green: 0.95, blue: 1.0).opacity(0.24 + 0.18 * lv.low)), lineWidth: 2.0)
 
-                // Corner HUD brackets
-                let bLen: CGFloat = 20
-                for pt in [CGPoint(x: 16, y: 16), CGPoint(x: sz.width - 16, y: 16), CGPoint(x: 16, y: sz.height - 16), CGPoint(x: sz.width - 16, y: sz.height - 16)] {
+                let bLen: CGFloat = min(24, min(sz.width, sz.height) * 0.14)
+                let pad: CGFloat = min(18, min(sz.width, sz.height) * 0.08)
+                for pt in [CGPoint(x: pad, y: pad), CGPoint(x: sz.width - pad, y: pad), CGPoint(x: pad, y: sz.height - pad), CGPoint(x: sz.width - pad, y: sz.height - pad)] {
                     var b = Path()
-                    let dx: CGFloat = pt.x < 100 ? bLen : -bLen
-                    let dy: CGFloat = pt.y < 100 ? bLen : -bLen
+                    let dx: CGFloat = pt.x < sz.width * 0.5 ? bLen : -bLen
+                    let dy: CGFloat = pt.y < sz.height * 0.5 ? bLen : -bLen
                     b.move(to: CGPoint(x: pt.x, y: pt.y + dy))
                     b.addLine(to: pt)
                     b.addLine(to: CGPoint(x: pt.x + dx, y: pt.y))
-                    c.stroke(b, with: .color(Color(red: 1.0, green: 0.0, blue: 0.4).opacity(0.5)), lineWidth: 1.5)
+                    c.stroke(b, with: .color(Color(red: 1.0, green: 0.0, blue: 0.42).opacity(0.65)), lineWidth: 1.6)
                 }
             }
         }
@@ -157,31 +156,30 @@ struct QuantumBackground: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             Canvas { c, sz in
                 c.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(red: 0.02, green: 0.025, blue: 0.05)))
 
                 let center = CGPoint(x: sz.width / 2, y: sz.height / 2)
-                let baseR = min(sz.width, sz.height) * 0.38
+                let baseR = min(sz.width, sz.height) * (0.44 + 0.04 * CGFloat(lv.low))
 
-                // Rotating quantum orbital probability rings
-                for i in 0..<3 {
-                    let angle = t * (0.3 + Double(i) * 0.15) * (i % 2 == 0 ? 1 : -1)
-                    let scaleX = 1.0 - Double(i) * 0.22
-                    let scaleY = 0.35 + Double(i) * 0.18
+                for i in 0..<4 {
+                    let angle = t * (0.32 + Double(i) * 0.14) * (i % 2 == 0 ? 1 : -1)
+                    let scaleX = 1.15 - Double(i) * 0.16
+                    let scaleY = 0.34 + Double(i) * 0.15
 
                     c.drawLayer { l in
                         l.translateBy(x: center.x, y: center.y)
-                        l.rotate(by: .radians(angle + Double(i) * .pi / 3))
+                        l.rotate(by: .radians(angle + Double(i) * .pi / 4))
                         let rect = CGRect(x: -baseR * scaleX, y: -baseR * scaleY, width: baseR * 2 * scaleX, height: baseR * 2 * scaleY)
-                        let ringColor = (i == 0 ? tint : (i == 1 ? secondary : Color.cyan)).opacity(0.25)
-                        l.stroke(Path(ellipseIn: rect), with: .color(ringColor), lineWidth: 1.2)
+                        let ringColor = (i == 0 ? tint : (i == 1 ? secondary : (i == 2 ? Color.cyan : Color.white))).opacity(0.28 + 0.15 * lv.mid)
+                        l.stroke(Path(ellipseIn: rect), with: .color(ringColor), lineWidth: 1.3)
 
-                        // Subatomic particle node revolving on ring
-                        let pAngle = t * 1.8 + Double(i) * 2.0
+                        let pAngle = t * (1.8 + Double(i) * 0.4) + Double(i) * 1.6
                         let px = cos(pAngle) * baseR * scaleX
                         let py = sin(pAngle) * baseR * scaleY
-                        l.fill(Path(ellipseIn: CGRect(x: px - 3, y: py - 3, width: 6, height: 6)), with: .color(Color.white.opacity(0.85)))
+                        l.fill(Path(ellipseIn: CGRect(x: px - 3.5, y: py - 3.5, width: 7, height: 7)), with: .color(Color.white.opacity(0.9)))
                     }
                 }
             }
@@ -195,23 +193,23 @@ struct PrismBackground: View {
     var animated: Bool = true
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             Canvas { c, sz in
-                c.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(red: 0.04, green: 0.04, blue: 0.05)))
+                c.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(red: 0.035, green: 0.035, blue: 0.05)))
 
-                // Spectral light dispersion caustics
-                let center = CGPoint(x: sz.width * 0.5, y: sz.height * 0.5)
-                let rays = 8
+                let center = CGPoint(x: sz.width * (0.5 + 0.08 * sin(t * 0.3)), y: sz.height * (0.5 + 0.06 * cos(t * 0.25)))
+                let rays = 10
                 for i in 0..<rays {
-                    let a = t * 0.08 + Double(i) * (.pi * 2 / Double(rays))
-                    let hue = Double(i) / Double(rays)
-                    let col = Color(hue: hue, saturation: 0.8, brightness: 0.9).opacity(0.08)
-                    let r: CGFloat = max(sz.width, sz.height) * 0.85
+                    let a = t * 0.16 + Double(i) * (.pi * 2 / Double(rays))
+                    let hue = (Double(i) / Double(rays) + t * 0.03).truncatingRemainder(dividingBy: 1.0)
+                    let col = Color(hue: hue, saturation: 0.85, brightness: 0.95).opacity(0.11 + 0.08 * lv.high)
+                    let r: CGFloat = max(sz.width, sz.height) * 0.95
                     var p = Path()
                     p.move(to: center)
-                    p.addLine(to: CGPoint(x: center.x + cos(a - 0.12) * r, y: center.y + sin(a - 0.12) * r))
-                    p.addLine(to: CGPoint(x: center.x + cos(a + 0.12) * r, y: center.y + sin(a + 0.12) * r))
+                    p.addLine(to: CGPoint(x: center.x + cos(a - 0.15) * r, y: center.y + sin(a - 0.15) * r))
+                    p.addLine(to: CGPoint(x: center.x + cos(a + 0.15) * r, y: center.y + sin(a + 0.15) * r))
                     p.closeSubpath()
                     c.fill(p, with: .color(col))
                 }
@@ -227,15 +225,16 @@ struct AuroraBackground: View {
     var animated: Bool = true
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             Canvas { c, sz in
-                c.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(red: 0.02, green: 0.03, blue: 0.06)))
+                c.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(red: 0.015, green: 0.025, blue: 0.055)))
 
                 let auroraCols = [
-                    Color(red: 0.1, green: 0.9, blue: 0.6), // Emerald
-                    Color(red: 0.2, green: 0.6, blue: 1.0), // Cyan-Blue
-                    Color(red: 0.7, green: 0.3, blue: 0.9)  // Violet
+                    Color(red: 0.1, green: 0.95, blue: 0.62),
+                    Color(red: 0.2, green: 0.65, blue: 1.0),
+                    Color(red: 0.72, green: 0.32, blue: 0.95)
                 ]
 
                 for j in 0..<3 {
@@ -243,20 +242,22 @@ struct AuroraBackground: View {
                     var path = Path()
                     path.move(to: CGPoint(x: 0, y: sz.height))
                     var x: CGFloat = 0
-                    while x <= sz.width + 16 {
-                        let ph = Double(x) / 180 + t * (0.35 + jd * 0.18) + jd * 1.5
-                        let wave = sin(ph) * 0.45 + cos(ph * 0.6) * 0.35
-                        let y = sz.height * (0.32 + CGFloat(jd) * 0.16) + CGFloat(wave) * 60
+                    let step = max(8, sz.width / 60)
+                    while x <= sz.width + step {
+                        let ph = Double(x) / max(80, sz.width * 0.16) + t * (0.40 + jd * 0.20) + jd * 1.5
+                        let wave = sin(ph) * 0.50 + cos(ph * 0.65) * 0.35
+                        let amp = sz.height * (0.10 + 0.05 * lv.low)
+                        let y = sz.height * (0.28 + CGFloat(jd) * 0.18) + CGFloat(wave) * amp
                         path.addLine(to: CGPoint(x: x, y: y))
-                        x += 16
+                        x += step
                     }
                     path.addLine(to: CGPoint(x: sz.width, y: sz.height))
                     path.closeSubpath()
 
                     let col = auroraCols[j % auroraCols.count]
                     c.fill(path, with: .linearGradient(
-                        Gradient(colors: [col.opacity(0.22), col.opacity(0.04), .clear]),
-                        startPoint: CGPoint(x: 0, y: sz.height * 0.25),
+                        Gradient(colors: [col.opacity(0.28 + 0.12 * lv.mid), col.opacity(0.06), .clear]),
+                        startPoint: CGPoint(x: 0, y: sz.height * 0.20),
                         endPoint: CGPoint(x: 0, y: sz.height)
                     ))
                 }
@@ -268,26 +269,27 @@ struct AuroraBackground: View {
 struct MatrixBackground: View {
     var animated: Bool = true
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 25, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             Canvas { c, sz in
                 c.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(red: 0.01, green: 0.02, blue: 0.015)))
-                let cols = 26
+                let cols = max(14, min(64, Int(sz.width / 26)))
                 let colW = sz.width / CGFloat(cols)
                 let glyphs = ["ｦ", "ｱ", "ｳ", "ｴ", "ｵ", "ｶ", "ｷ", "ｹ", "ｺ", "ｻ", "ｼ", "ｽ", "ｾ", "ｿ", "ﾀ", "ﾂ", "ﾃ", "ﾅ", "ﾆ", "ﾇ", "ﾈ", "ﾊ", "ﾋ", "ﾎ", "ﾏ", "ﾐ", "ﾑ", "ﾒ", "ﾓ", "ﾔ", "ﾕ", "ﾗ", "ﾘ", "ﾜ", "0", "1", "2", "3", "7", "8", "9", "X", "Z"]
+                let stepY = max(12.0, min(20.0, Double(sz.height) * 0.03))
                 for i in 0..<cols {
-                    let speed = 65.0 + Double((i * 17) % 55)
-                    let dropY = (t * speed + Double(i * 97)).truncatingRemainder(dividingBy: Double(sz.height + 200)) - 100
+                    let speed = 75.0 + Double((i * 19) % 70)
+                    let dropY = (t * speed + Double(i * 97)).truncatingRemainder(dividingBy: Double(sz.height + 240)) - 100
                     let x = CGFloat(i) * colW + colW * 0.5
-                    for g in 0..<12 {
-                        let gy = dropY - Double(g * 18)
+                    for g in 0..<14 {
+                        let gy = dropY - Double(g) * stepY
                         if gy > 0 && gy < Double(sz.height) {
-                            let charIdx = (i * 7 + g + Int(t * 3)) % glyphs.count
+                            let charIdx = (i * 7 + g + Int(t * 4)) % glyphs.count
                             let char = glyphs[charIdx]
-                            let op = max(0.05, 1.0 - Double(g) / 12.0)
+                            let op = max(0.05, 1.0 - Double(g) / 14.0)
                             let isHead = (g == 0)
-                            let font = Font.system(size: 11, weight: isHead ? .bold : .regular, design: .monospaced)
-                            let col = isHead ? Color.white : Color(red: 0.0, green: 0.95, blue: 0.35).opacity(op * 0.8)
+                            let font = Font.system(size: max(8, min(13, colW * 0.48)), weight: isHead ? .bold : .regular, design: .monospaced)
+                            let col = isHead ? Color.white : Color(red: 0.0, green: 0.95, blue: 0.35).opacity(op * 0.85)
                             c.draw(Text(char).font(font).foregroundStyle(col), at: CGPoint(x: x, y: gy))
                         }
                     }
@@ -302,10 +304,10 @@ struct HorizonBackground: View {
     var tint: Color = .cyan
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             Canvas { c, sz in
-                // Deep cosmic midnight base
                 c.fill(Path(CGRect(origin: .zero, size: sz)), with: .linearGradient(
                     Gradient(colors: [
                         Color(red: 0.02, green: 0.03, blue: 0.07),
@@ -318,29 +320,27 @@ struct HorizonBackground: View {
 
                 let midY = sz.height * 0.50
 
-                // Horizon Ambient Glow Lens
                 c.drawLayer { l in
                     l.addFilter(.blur(radius: 40))
-                    let horizonRect = CGRect(x: 0, y: midY - 30, width: sz.width, height: 60)
+                    let horizonRect = CGRect(x: 0, y: midY - sz.height * 0.08, width: sz.width, height: sz.height * 0.16)
                     l.fill(Path(horizonRect), with: .radialGradient(
-                        Gradient(colors: [tint.opacity(0.45), Color.blue.opacity(0.20), .clear]),
+                        Gradient(colors: [tint.opacity(0.45 + 0.25 * lv.low), Color.blue.opacity(0.20), .clear]),
                         center: CGPoint(x: sz.width * 0.5, y: midY),
                         startRadius: 0,
-                        endRadius: sz.width * 0.5
+                        endRadius: sz.width * 0.52
                     ))
                 }
 
-                // Ethereal Flowing Energy Ribbons
-                let ribbons = [
-                    (freq: 0.007, speed: 0.85, amp: 28.0, col: tint.opacity(0.75), width: 2.5),
-                    (freq: 0.012, speed: -0.65, amp: 18.0, col: Color.white.opacity(0.85), width: 1.5),
-                    (freq: 0.005, speed: 0.45, amp: 35.0, col: Color.purple.opacity(0.60), width: 3.0)
+                let ribbons: [(freq: Double, speed: Double, amp: Double, col: Color, width: Double)] = [
+                    (freq: 0.007, speed: 0.90, amp: 28.0 + 18.0 * lv.low, col: tint.opacity(0.75), width: 2.5),
+                    (freq: 0.012, speed: -0.70, amp: 18.0 + 14.0 * lv.mid, col: Color.white.opacity(0.85), width: 1.5),
+                    (freq: 0.005, speed: 0.50, amp: 35.0 + 20.0 * lv.high, col: Color.purple.opacity(0.60), width: 3.0)
                 ]
 
                 for r in ribbons {
                     var path = Path()
                     var x: CGFloat = 0
-                    let step: CGFloat = 8
+                    let step: CGFloat = max(6, sz.width / 80)
                     let startY = midY + CGFloat(sin(t * r.speed)) * 10
                     path.move(to: CGPoint(x: 0, y: startY))
 
@@ -358,16 +358,13 @@ struct HorizonBackground: View {
                     c.stroke(path, with: .color(r.col), lineWidth: CGFloat(r.width))
                 }
 
-                // Stardust particles along the horizon
-                let pCount = 36
-                for i in 0..<pCount {
+                for i in 0..<42 {
                     let fi = Double(i)
-                    let px = (fi * 137.5 + t * 8.0).truncatingRemainder(dividingBy: Double(sz.width))
-                    let pyOffset = sin(fi * 2.4 + t * 0.7) * Double(sz.height * 0.32)
+                    let px = (fi * 137.5 + t * 14.0).truncatingRemainder(dividingBy: max(1, Double(sz.width)))
+                    let pyOffset = sin(fi * 2.4 + t * 0.7) * Double(sz.height * 0.36)
                     let py = Double(midY) + pyOffset
-                    let pSize = 1.0 + 1.8 * abs(sin(fi + t * 1.5))
-                    let pAlpha = 0.3 + 0.5 * abs(cos(fi * 3.1 + t))
-
+                    let pSize = 1.0 + 2.0 * abs(sin(fi + t * 1.5))
+                    let pAlpha = 0.3 + 0.55 * abs(cos(fi * 3.1 + t))
                     c.fill(Path(ellipseIn: CGRect(x: px, y: py, width: pSize, height: pSize)),
                            with: .color(Color.white.opacity(pAlpha)))
                 }
@@ -380,33 +377,38 @@ struct SpotlightBackground: View {
     var tint: Color = .purple
     var animated: Bool = true
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             Canvas { c, sz in
-                c.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(red: 0.03, green: 0.03, blue: 0.04)))
-                let sway = sin(t * 0.4) * sz.width * 0.12
-                let topOrigin = CGPoint(x: sz.width * 0.5, y: -20)
-                let bottomCenter = CGPoint(x: sz.width * 0.5 + sway, y: sz.height * 0.82)
-                let bottomW: CGFloat = sz.width * 0.48
+                c.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(red: 0.025, green: 0.025, blue: 0.035)))
 
-                // Volumetric light cone
-                var cone = Path()
-                cone.move(to: topOrigin)
-                cone.addLine(to: CGPoint(x: bottomCenter.x - bottomW * 0.5, y: bottomCenter.y))
-                cone.addLine(to: CGPoint(x: bottomCenter.x + bottomW * 0.5, y: bottomCenter.y))
-                cone.closeSubpath()
+                for beam in 0..<2 {
+                    let dir: Double = beam == 0 ? 1.0 : -1.0
+                    let originX = sz.width * (beam == 0 ? 0.35 : 0.65)
+                    let sway = sin(t * 0.55 * dir + Double(beam) * 1.2) * sz.width * 0.24
+                    let topOrigin = CGPoint(x: originX, y: -20)
+                    let bottomCenter = CGPoint(x: sz.width * 0.5 + CGFloat(sway), y: sz.height * 0.88)
+                    let bottomW: CGFloat = sz.width * (0.42 + 0.08 * CGFloat(lv.low))
 
-                c.fill(cone, with: .linearGradient(
-                    Gradient(colors: [Color.white.opacity(0.16), tint.opacity(0.12), .clear]),
-                    startPoint: topOrigin, endPoint: bottomCenter
-                ))
+                    var cone = Path()
+                    cone.move(to: topOrigin)
+                    cone.addLine(to: CGPoint(x: bottomCenter.x - bottomW * 0.5, y: bottomCenter.y))
+                    cone.addLine(to: CGPoint(x: bottomCenter.x + bottomW * 0.5, y: bottomCenter.y))
+                    cone.closeSubpath()
 
-                // Floor light oval
-                let floorR = CGRect(x: bottomCenter.x - bottomW * 0.5, y: bottomCenter.y - 25, width: bottomW, height: 50)
-                c.fill(Path(ellipseIn: floorR), with: .radialGradient(
-                    Gradient(colors: [Color.white.opacity(0.25), tint.opacity(0.15), .clear]),
-                    center: bottomCenter, startRadius: 0, endRadius: bottomW * 0.5
-                ))
+                    let beamCol = beam == 0 ? tint : Color.white
+                    c.fill(cone, with: .linearGradient(
+                        Gradient(colors: [Color.white.opacity(0.18 + 0.12 * lv.low), beamCol.opacity(0.14), .clear]),
+                        startPoint: topOrigin, endPoint: bottomCenter
+                    ))
+
+                    let floorR = CGRect(x: bottomCenter.x - bottomW * 0.5, y: bottomCenter.y - 25, width: bottomW, height: 50)
+                    c.fill(Path(ellipseIn: floorR), with: .radialGradient(
+                        Gradient(colors: [Color.white.opacity(0.24 + 0.12 * lv.low), beamCol.opacity(0.14), .clear]),
+                        center: bottomCenter, startRadius: 0, endRadius: bottomW * 0.5
+                    ))
+                }
             }
         }
     }
@@ -415,30 +417,26 @@ struct SpotlightBackground: View {
 struct DiscBackground: View {
     var animated: Bool = true
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             Canvas { c, sz in
-                c.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(red: 0.04, green: 0.04, blue: 0.05)))
+                c.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(red: 0.035, green: 0.035, blue: 0.05)))
                 let center = CGPoint(x: sz.width / 2, y: sz.height / 2)
-                let maxR = min(sz.width, sz.height) * 0.45
+                let maxR = max(sz.width, sz.height) * 0.75
 
-                // Radial rainbow prismatic dispersion
-                let rays = 12
+                let rays = 14
                 for i in 0..<rays {
-                    let a = t * 0.25 + Double(i) * (.pi * 2 / Double(rays))
-                    let hue = (Double(i) / Double(rays) + t * 0.05).truncatingRemainder(dividingBy: 1.0)
-                    let col = Color(hue: hue, saturation: 0.75, brightness: 0.9).opacity(0.10)
+                    let a = t * 0.30 + Double(i) * (.pi * 2 / Double(rays))
+                    let hue = (Double(i) / Double(rays) + t * 0.06).truncatingRemainder(dividingBy: 1.0)
+                    let col = Color(hue: hue, saturation: 0.80, brightness: 0.95).opacity(0.09 + 0.07 * lv.high)
                     var wedge = Path()
                     wedge.move(to: center)
                     wedge.addLine(to: CGPoint(x: center.x + cos(a) * maxR, y: center.y + sin(a) * maxR))
-                    wedge.addLine(to: CGPoint(x: center.x + cos(a + 0.2) * maxR, y: center.y + sin(a + 0.2) * maxR))
+                    wedge.addLine(to: CGPoint(x: center.x + cos(a + 0.22) * maxR, y: center.y + sin(a + 0.22) * maxR))
                     wedge.closeSubpath()
                     c.fill(wedge, with: .color(col))
                 }
-
-                // Center hub
-                c.stroke(Path(ellipseIn: CGRect(x: center.x - maxR, y: center.y - maxR, width: maxR * 2, height: maxR * 2)),
-                         with: .color(Color.white.opacity(0.15)), lineWidth: 1)
             }
         }
     }
@@ -547,25 +545,46 @@ struct ThemeBackground: View {
                 Color.black
                 RadialGradient(colors: [c0.opacity(0.45), c1.opacity(0.20), .black], center: .center, startRadius: 0, endRadius: 750)
             }
+        case .newspaper:
+            Color(red: 0.945, green: 0.922, blue: 0.875)
+        case .bookHighlight:
+            Color(red: 0.785, green: 0.865, blue: 0.995)
+        case .acidPop:
+            Color(red: 0.83, green: 0.95, blue: 0.26)
+        case .watermarkEcho:
+            Color(red: 0.92, green: 0.96, blue: 1.0)
+        case .editorialFlip:
+            Color(red: 0.93, green: 0.96, blue: 1.0)
         case .cotodamaBox:
             CotodamaBoxBackground(tint: c0, animated: animated)
         case .aura where !animated:
-            ZStack {
-                Color.black
-                Circle().fill(c0).frame(width: 200, height: 200).offset(x: -60)
-                Circle().fill(c1).frame(width: 200, height: 200).offset(x: 60, y: 30)
-            }.blur(radius: 30)
-        case .aura:
-            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
-                let t = ctx.date.timeIntervalSinceReferenceDate / 4
+            GeometryReader { geo in
+                let r = max(geo.size.width, geo.size.height) * 0.45
                 ZStack {
                     Color.black
-                    ForEach(0..<3, id: \.self) { i in
-                        Circle().fill(i == 0 ? c0 : (i == 1 ? c1 : c2)).frame(width: 420, height: 420)
-                            .offset(x: CGFloat(sin(t + Double(i) * 2) * 220), y: CGFloat(cos(t * 0.8 + Double(i)) * 120))
+                    Circle().fill(c0.opacity(0.75)).frame(width: r, height: r).offset(x: -r * 0.3, y: -r * 0.1)
+                    Circle().fill(c1.opacity(0.70)).frame(width: r, height: r).offset(x: r * 0.3, y: r * 0.15)
+                }.blur(radius: r * 0.25)
+            }
+        case .aura:
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let t = ctx.date.timeIntervalSinceReferenceDate / 3.5
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    let diam = max(w, h) * CGFloat(0.48 + 0.08 * lv.low)
+                    ZStack {
+                        Color.black
+                        ForEach(0..<3, id: \.self) { i in
+                            Circle().fill(i == 0 ? c0 : (i == 1 ? c1 : c2))
+                                .frame(width: diam, height: diam)
+                                .offset(x: CGFloat(sin(t + Double(i) * 2.1)) * w * 0.24, y: CGFloat(cos(t * 0.85 + Double(i) * 1.4)) * h * 0.20)
+                        }
                     }
+                    .frame(width: w, height: h)
+                    .blur(radius: max(24, min(110, min(w, h) * 0.18)))
                 }
-                .blur(radius: 90)
             }
         }
     }
@@ -578,6 +597,7 @@ struct SyncedLyrics: View {
     let pos: Double
     let s: LStyle
     var animated = true
+    var isLockOverlay = false
 
     func text(_ i: Int) -> String {
         guard i >= 0, i < lines.count else { return "" }
@@ -639,263 +659,503 @@ struct SyncedLyrics: View {
         switch theme {
         case .bigWords:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
-                let smp = AudioReactor.shared.snapshot()
-                let pulse = smp.active ? Double(smp.low) : 0.35
-                let bScale = 1.0 + 0.06 * pulse
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let pulse = lv.low
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
 
-                ZStack {
-                    Text(cur)
-                        .font(s.f(64, .black))
-                        .foregroundStyle(s.accent.opacity(0.40 * (1.0 + 0.3 * pulse)))
-                        .blur(radius: 28)
-                        .scaleEffect(bScale)
-
-                    Text(cur)
-                        .font(s.f(64, .black))
-                        .multilineTextAlignment(s.align)
-                        .minimumScaleFactor(0.3)
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [Color.white, Color.white.opacity(0.88), s.accent.opacity(0.92)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let heroSize = max(16, min(88, min(sz.width * 0.11, sz.height * 0.16))) * CGFloat(s.scale)
+                    ZStack {
+                        // Subtle floating embers & breathing aura across whole screen
+                        Canvas { c, csz in
+                            let cx = csz.width * 0.5
+                            let cy = csz.height * 0.5
+                            let r = max(csz.width, csz.height) * CGFloat(0.45 + 0.08 * pulse)
+                            c.fill(
+                                Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
+                                with: .radialGradient(Gradient(colors: [s.accent.opacity(0.16 + 0.12 * pulse), .clear]), center: CGPoint(x: cx, y: cy), startRadius: 0, endRadius: r)
                             )
-                        )
-                        .shadow(color: Color.black.opacity(0.9), radius: 8, x: 0, y: 3)
-                        .shadow(color: s.accent.opacity(0.70), radius: 18 * (1.0 + 0.25 * pulse))
-                        .scaleEffect(bScale)
-                        .padding(48)
-                        .id(index)
-                        .transition(.asymmetric(
-                            insertion: .scale(scale: 0.88).combined(with: .opacity).combined(with: .offset(y: 16)),
-                            removal: .scale(scale: 1.05).combined(with: .opacity).combined(with: .offset(y: -16))
-                        ))
+                            for i in 0..<24 {
+                                let px = (Double((i * 4919) % 1000) / 1000.0) * csz.width
+                                let py = (1.0 - (t * 0.05 + Double(i) / 24.0).truncatingRemainder(dividingBy: 1.0)) * csz.height
+                                c.fill(Path(ellipseIn: CGRect(x: px - 1.5, y: py - 1.5, width: 3, height: 3)), with: .color(Color.white.opacity(0.25)))
+                            }
+                        }
+
+                        VStack(spacing: max(6, sz.height * 0.03)) {
+                            if sz.height > 150 && !text(index - 1).isEmpty && index > 0 {
+                                Text(text(index - 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.34), .medium))
+                                    .foregroundStyle(Color.white.opacity(0.26))
+                                    .lineLimit(1)
+                            }
+
+                            ZStack {
+                                Text(cur)
+                                    .font(verseFont(s.font, heroSize, .black))
+                                    .foregroundStyle(s.accent.opacity(0.42))
+                                    .blur(radius: 28)
+
+                                Text(cur)
+                                    .font(verseFont(s.font, heroSize, .black))
+                                    .multilineTextAlignment(s.align)
+                                    .minimumScaleFactor(0.3)
+                                    .foregroundStyle(
+                                        LinearGradient(
+                                            colors: [Color.white, Color.white.opacity(0.90), s.accent.opacity(0.95)],
+                                            startPoint: UnitPoint(x: 0.2 + 0.25 * sin(t * 0.6), y: 0),
+                                            endPoint: UnitPoint(x: 0.8 - 0.25 * sin(t * 0.6), y: 1)
+                                        )
+                                    )
+                                    .shadow(color: Color.black.opacity(0.9), radius: 8, x: 0, y: 3)
+                                    .shadow(color: s.accent.opacity(0.70), radius: 18)
+                                    .id(index)
+                                    .transition(.asymmetric(
+                                        insertion: .scale(scale: 0.88).combined(with: .opacity).combined(with: .offset(y: 16)),
+                                        removal: .scale(scale: 1.05).combined(with: .opacity).combined(with: .offset(y: -16))
+                                    ))
+                            }
+                            .frame(maxWidth: sz.width * 0.88)
+
+                            if sz.height > 150 && !text(index + 1).isEmpty && index + 1 < lines.count {
+                                Text(text(index + 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.34), .medium))
+                                    .foregroundStyle(Color.white.opacity(0.26))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .frame(width: sz.width, height: sz.height)
+                    }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .animation(.spring(response: 0.38, dampingFraction: 0.76), value: index)
             }
 
         case .karaoke:
-            ScrollViewReader { proxy in
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 20) {
-                        ForEach(lines) { l in
-                            let isCur = (l.id == index)
-                            Group {
-                                if isCur {
-                                    HStack(spacing: 8) {
-                                        Circle().fill(s.accent).frame(width: 8, height: 8)
-                                            .shadow(color: s.accent, radius: 6)
-                                        FillText(text: s.t(l.text), p: progress, on: .white, off: .white.opacity(0.35))
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+                let curWords = wordsOf(cur)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
+
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let activeSize = max(13, min(48, sz.height * 0.062)) * CGFloat(s.scale)
+                    let sideSize = max(10, min(28, sz.height * 0.036)) * CGFloat(s.scale)
+
+                    ZStack {
+                        // Stage spotlight glow sweeping along progress
+                        Ellipse()
+                            .fill(s.accent.opacity(0.16 + 0.14 * lv.low))
+                            .frame(width: sz.width * 0.85, height: sz.height * 0.22)
+                            .blur(radius: 55)
+                            .offset(x: CGFloat((pacing.spokenProgress - 0.5) * sz.width * 0.3))
+
+                        VStack(alignment: .leading, spacing: isCompact ? 4 : max(14, sz.height * 0.028)) {
+                            ForEach(-2...2, id: \.self) { d in
+                                let i = index + d
+                                let lineText = (i >= 0 && i < lines.count) ? text(i) : ""
+                                let isCur = (d == 0)
+
+                                if !lineText.isEmpty && (!isCompact || abs(d) <= 1) {
+                                    if isCur {
+                                        VStack(alignment: .leading, spacing: isCompact ? 2 : 8) {
+                                            HStack(spacing: isCompact ? 5 : 12) {
+                                                Circle()
+                                                    .fill(s.accent)
+                                                    .frame(width: isCompact ? 5 : 10, height: isCompact ? 5 : 10)
+                                                    .scaleEffect(1.0 + 0.35 * lv.transient)
+                                                    .shadow(color: s.accent, radius: 8)
+
+                                                FlowLayout(spacing: isCompact ? 4 : 10) {
+                                                    ForEach(0..<curWords.count, id: \.self) { wi in
+                                                        let lit = wi <= pacing.wordIndex
+                                                        let curW = wi == pacing.wordIndex
+                                                        Text(curWords[wi])
+                                                            .font(verseFont(s.font, activeSize, .bold))
+                                                            .foregroundStyle(lit ? Color.white : Color.white.opacity(0.32))
+                                                            .shadow(color: curW ? s.accent.opacity(0.9) : (lit ? s.accent.opacity(0.4) : .clear), radius: curW ? 14 : 5)
+                                                            .scaleEffect(curW ? 1.06 : 1.0)
+                                                    }
+                                                }
+                                            }
+                                            if !isCompact {
+                                                GeometryReader { barGeo in
+                                                    ZStack(alignment: .leading) {
+                                                        Capsule().fill(Color.white.opacity(0.12))
+                                                        Capsule()
+                                                            .fill(LinearGradient(colors: [s.accent, .white], startPoint: .leading, endPoint: .trailing))
+                                                            .frame(width: barGeo.size.width * CGFloat(pacing.spokenProgress))
+                                                            .shadow(color: s.accent, radius: 6)
+                                                    }
+                                                }
+                                                .frame(height: 3)
+                                            }
+                                        }
+                                    } else {
+                                        Text(lineText)
+                                            .font(verseFont(s.font, sideSize, .medium))
+                                            .foregroundStyle(Color.white.opacity(max(0.14, 0.42 - Double(abs(d)) * 0.14)))
+                                            .offset(y: CGFloat(sin(t * 0.8 + Double(d)) * 2))
+                                            .lineLimit(2)
                                     }
-                                    .scaleEffect(1.05)
-                                    .shadow(color: s.accent.opacity(0.5), radius: 12)
-                                } else {
-                                    Text(s.t(l.text)).foregroundStyle(.white.opacity(0.30))
                                 }
                             }
-                            .font(s.f(isCur ? 34 : 28, isCur ? .bold : .medium)).id(l.id)
                         }
+                        .frame(width: sz.width * 0.86, alignment: .leading)
+                        .position(x: sz.width * 0.5, y: sz.height * 0.5)
                     }
-                    .padding(.horizontal, 40).padding(.vertical, 160)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .onChange(of: index) { _, new in
-                    withAnimation(.spring(response: 0.45, dampingFraction: 0.80)) { proxy.scrollTo(max(new, 0), anchor: .center) }
-                }
+                .animation(.spring(response: 0.40, dampingFraction: 0.78), value: index)
             }
 
         case .neon:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
-                let smp = AudioReactor.shared.snapshot()
-                let pulse = smp.active ? Double(smp.low) : 0.35
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let pulse = lv.low
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-                let flicker = 0.92 + 0.08 * sin(t * 32.0)
+                let flicker = 0.88 + 0.12 * sin(t * 28.0) * cos(t * 7.0)
 
-                VStack(spacing: 20) {
-                    HStack(spacing: 6) {
-                        Circle().fill(Color.red).frame(width: 8, height: 8)
-                            .shadow(color: .red, radius: 4 * flicker)
-                        Text("LIVE ON AIR").font(.system(size: 10, weight: .black, design: .monospaced))
-                            .foregroundStyle(Color.red)
-                    }
-                    .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(Color.black.opacity(0.6), in: Capsule())
-                    .overlay(Capsule().stroke(Color.red.opacity(0.5 * flicker), lineWidth: 1.2))
-                    .shadow(color: Color.red.opacity(0.3 * flicker), radius: 6)
-
-                    Text(text(index - 1))
-                        .font(s.f(18, .medium))
-                        .foregroundStyle(s.accent.opacity(0.25))
-                        .lineLimit(1)
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let heroSize = max(14, min(68, min(sz.width * 0.085, sz.height * 0.12))) * CGFloat(s.scale)
 
                     ZStack {
-                        Text(cur)
-                            .font(s.f(48, .heavy))
-                            .foregroundStyle(s.accent)
-                            .blur(radius: 24 * (1.0 + 0.2 * pulse))
-                            .opacity(flicker)
-                        Text(cur)
-                            .font(s.f(48, .heavy))
-                            .foregroundStyle(s.accent)
-                            .blur(radius: 8)
-                        Text(cur)
-                            .font(s.f(48, .heavy))
-                            .foregroundStyle(Color.white)
-                            .shadow(color: s.accent, radius: 3)
-                    }
-                    .scaleEffect(1.0 + 0.03 * pulse)
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.35)
-                    .padding(.horizontal, 36)
-                    .id(index)
-                    .transition(.scale(scale: 0.95).combined(with: .opacity))
+                        // Subtle tubular perimeter neon wash spanning whole viewport
+                        RoundedRectangle(cornerRadius: isCompact ? 10 : 28, style: .continuous)
+                            .stroke(s.accent.opacity(0.24 * flicker + 0.18 * pulse), lineWidth: isCompact ? 2 : 4)
+                            .blur(radius: isCompact ? 3 : 12)
+                            .padding(isCompact ? 6 : 26)
 
-                    Text(text(index + 1))
-                        .font(s.f(18, .medium))
-                        .foregroundStyle(s.accent.opacity(0.25))
-                        .lineLimit(1)
+                        VStack(spacing: isCompact ? 4 : max(14, sz.height * 0.035)) {
+                            if !isCompact {
+                                HStack(spacing: 6) {
+                                    Circle().fill(Color.red).frame(width: 8, height: 8)
+                                        .shadow(color: .red, radius: 5 * flicker)
+                                    Text("LIVE ON AIR").font(.system(size: 10, weight: .black, design: .monospaced))
+                                        .foregroundStyle(Color.red)
+                                }
+                                .padding(.horizontal, 12).padding(.vertical, 5)
+                                .background(Color.black.opacity(0.65), in: Capsule())
+                                .overlay(Capsule().stroke(Color.red.opacity(0.55 * flicker), lineWidth: 1.2))
+                                .shadow(color: Color.red.opacity(0.35 * flicker), radius: 8)
+
+                                if !text(index - 1).isEmpty && index > 0 {
+                                    Text(text(index - 1))
+                                        .font(verseFont(s.font, max(13, heroSize * 0.36), .medium))
+                                        .foregroundStyle(s.accent.opacity(0.30))
+                                        .lineLimit(1)
+                                }
+                            }
+
+                            ZStack {
+                                Text(cur)
+                                    .font(verseFont(s.font, heroSize, .heavy))
+                                    .foregroundStyle(s.accent)
+                                    .blur(radius: isCompact ? 6 : 24)
+                                    .opacity(flicker)
+                                Text(cur)
+                                    .font(verseFont(s.font, heroSize, .heavy))
+                                    .foregroundStyle(s.accent)
+                                    .blur(radius: isCompact ? 2 : 8)
+                                Text(cur)
+                                    .font(verseFont(s.font, heroSize, .heavy))
+                                    .foregroundStyle(Color.white)
+                                    .shadow(color: s.accent, radius: 3)
+                            }
+                            .multilineTextAlignment(.center)
+                            .minimumScaleFactor(0.35)
+                            .frame(maxWidth: sz.width * 0.88)
+                            .id(index)
+                            .transition(.scale(scale: 0.95).combined(with: .opacity))
+
+                            if !isCompact && !text(index + 1).isEmpty && index + 1 < lines.count {
+                                Text(text(index + 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.36), .medium))
+                                    .foregroundStyle(s.accent.opacity(0.30))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .frame(width: sz.width, height: sz.height)
+                    }
                 }
-                .padding(40)
                 .animation(.spring(response: 0.32, dampingFraction: 0.78), value: index)
             }
 
         case .terminal:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-                let cursorVisible = (Int(t * 2.5) % 2 == 0)
+                let cursorVisible = (Int(t * 2.8) % 2 == 0)
+                let charsPerSec = 28.0
+                let elapsed = (index >= 0 && index < lines.count) ? max(0, pos - lines[index].time) : 0
 
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("● ● ●").font(.system(size: 9)).foregroundStyle(Color.white.opacity(0.3))
-                        Spacer()
-                        Text("[ VERSE.TERMINAL // UTF-8 ]").font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color(red: 0.0, green: 0.95, blue: 0.35).opacity(0.6))
-                    }
-                    .padding(.bottom, 6)
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let curFontSize = max(11, min(38, sz.height * 0.048)) * CGFloat(s.scale)
+                    let oldFontSize = max(9, min(24, sz.height * 0.030)) * CGFloat(s.scale)
 
-                    if index >= 0 {
-                        ForEach(Array(max(0, index - 2)...index), id: \.self) { i in
-                            let isCurrent = (i == index)
-                            let lineStr = text(i).lowercased()
-                            HStack(alignment: .top, spacing: 6) {
-                                Text(">")
-                                    .font(.system(size: (isCurrent ? 24 : 18) * CGFloat(s.scale), weight: .bold, design: .monospaced))
-                                    .foregroundStyle(isCurrent ? Color(red: 0.0, green: 1.0, blue: 0.4) : Color.white.opacity(0.3))
+                    ZStack {
+                        // Full-screen CRT horizontal scanline sweep
+                        Canvas { c, csz in
+                            var y: CGFloat = 0
+                            while y < csz.height {
+                                c.fill(Path(CGRect(x: 0, y: y, width: csz.width, height: 1)), with: .color(Color.black.opacity(0.18)))
+                                y += 4
+                            }
+                            let beamY = CGFloat((t * 110).truncatingRemainder(dividingBy: max(1, Double(csz.height))))
+                            c.fill(Path(CGRect(x: 0, y: beamY, width: csz.width, height: 3)), with: .color(Color(red: 0.0, green: 1.0, blue: 0.4).opacity(0.08)))
+                        }
 
-                                Text(lineStr)
-                                    .font(.system(size: (isCurrent ? 24 : 18) * CGFloat(s.scale), weight: isCurrent ? .bold : .medium, design: .monospaced))
-                                    .foregroundStyle(isCurrent ? Color.white : Color(red: 0.0, green: 0.9, blue: 0.35).opacity(0.45))
-                                    .shadow(color: isCurrent ? Color(red: 0.0, green: 1.0, blue: 0.35).opacity(0.85) : .clear, radius: 10)
-
-                                if isCurrent && cursorVisible {
-                                    Text("█")
-                                        .font(.system(size: 24 * CGFloat(s.scale), weight: .bold, design: .monospaced))
-                                        .foregroundStyle(Color(red: 0.0, green: 1.0, blue: 0.4))
+                        VStack(alignment: .leading, spacing: isCompact ? 4 : max(12, sz.height * 0.024)) {
+                            if !isCompact {
+                                HStack {
+                                    Text("● ● ●").font(.system(size: 10)).foregroundStyle(Color.white.opacity(0.35))
+                                    Spacer()
+                                    Text("[ VERSE.TERMINAL // UTF-8 // LIVE AUDIO ]")
+                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(Color(red: 0.0, green: 0.95, blue: 0.35).opacity(0.65))
                                 }
+                                .padding(.top, max(28, sz.height * 0.06))
+                            }
+
+                            Spacer(minLength: 0)
+
+                            if index >= 0 {
+                                let startLine = max(0, index - (isCompact ? 1 : 4))
+                                ForEach(Array(startLine...index), id: \.self) { i in
+                                    let isCurrent = (i == index)
+                                    let fullLine = text(i).lowercased()
+                                    let shownStr: String = {
+                                        if !isCurrent { return fullLine }
+                                        let count = min(fullLine.count, max(1, Int(elapsed * charsPerSec) + 2))
+                                        return String(fullLine.prefix(count))
+                                    }()
+
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Text(">")
+                                            .font(.system(size: isCurrent ? curFontSize : oldFontSize, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(isCurrent ? Color(red: 0.0, green: 1.0, blue: 0.4) : Color(red: 0.0, green: 0.8, blue: 0.3).opacity(0.35))
+
+                                        Text(shownStr + (isCurrent && cursorVisible ? " █" : ""))
+                                            .font(.system(size: isCurrent ? curFontSize : oldFontSize, weight: isCurrent ? .bold : .medium, design: .monospaced))
+                                            .foregroundStyle(isCurrent ? Color.white : Color(red: 0.0, green: 0.9, blue: 0.35).opacity(0.45))
+                                            .shadow(color: isCurrent ? Color(red: 0.0, green: 1.0, blue: 0.35).opacity(0.85) : .clear, radius: 12)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .opacity(isCurrent ? 1.0 : max(0.25, 0.72 - Double(index - i) * 0.14))
+                                }
+                            } else {
+                                Text("> awaiting signal\(cursorVisible ? " █" : "")")
+                                    .font(.system(size: curFontSize, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(Color(red: 0.0, green: 1.0, blue: 0.4))
+                            }
+
+                            Spacer(minLength: 0)
+
+                            if !isCompact {
+                                // Live phosphor audio waveform bars spanning full terminal width
+                                HStack(spacing: 4) {
+                                    ForEach(0..<32, id: \.self) { i in
+                                        let band = i < 10 ? lv.low : (i < 22 ? lv.mid : lv.high)
+                                        let val = min(1.0, band * 0.75 + 0.25 * abs(sin(t * 6.0 + Double(i) * 0.4)))
+                                        RoundedRectangle(cornerRadius: 1)
+                                            .fill(Color(red: 0.0, green: 1.0, blue: 0.4).opacity(0.55))
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: max(2, CGFloat(val) * 24))
+                                    }
+                                }
+                                .frame(height: 26, alignment: .bottom)
+                                .padding(.bottom, max(20, sz.height * 0.05))
                             }
                         }
+                        .padding(.horizontal, isCompact ? 8 : sz.width * 0.06)
+                        .frame(width: sz.width, height: sz.height, alignment: .leading)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .padding(44)
                 .animation(.spring(response: 0.35, dampingFraction: 0.78), value: index)
             }
 
         case .aura:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
-                let smp = AudioReactor.shared.snapshot()
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-                let pulse = smp.active ? Double(smp.low) : 0.35
+                let pulse = lv.low
+                let curWords = wordsOf(cur)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
 
-                ZStack {
-                    Canvas { c, sz in
-                        let cnt = CGPoint(x: sz.width / 2, y: sz.height / 2)
-                        for i in 0..<3 {
-                            let angle = t * 0.4 + Double(i) * 2.1
-                            let rad = sz.width * 0.28
-                            let bx = cnt.x + CGFloat(cos(angle)) * rad * 0.4
-                            let by = cnt.y + CGFloat(sin(angle * 1.2)) * rad * 0.3
-                            let r = rad * (1.0 + 0.2 * CGFloat(pulse))
-                            c.fill(
-                                Path(ellipseIn: CGRect(x: bx - r, y: by - r, width: r * 2, height: r * 2)),
-                                with: .radialGradient(
-                                    Gradient(colors: [s.c(i).opacity(0.55), .clear]),
-                                    center: CGPoint(x: bx, y: by),
-                                    startRadius: 0,
-                                    endRadius: r
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let heroSize = max(14, min(64, min(sz.width * 0.085, sz.height * 0.12))) * CGFloat(s.scale)
+
+                    ZStack {
+                        Canvas { c, csz in
+                            let cnt = CGPoint(x: csz.width / 2, y: csz.height / 2)
+                            for i in 0..<3 {
+                                let angle = t * 0.45 + Double(i) * 2.1
+                                let rad = max(csz.width, csz.height) * 0.32
+                                let bx = cnt.x + CGFloat(cos(angle)) * csz.width * 0.22
+                                let by = cnt.y + CGFloat(sin(angle * 1.2)) * csz.height * 0.18
+                                let r = rad * CGFloat(1.0 + 0.22 * pulse)
+                                c.fill(
+                                    Path(ellipseIn: CGRect(x: bx - r, y: by - r, width: r * 2, height: r * 2)),
+                                    with: .radialGradient(
+                                        Gradient(colors: [s.c(i).opacity(0.50), .clear]),
+                                        center: CGPoint(x: bx, y: by),
+                                        startRadius: 0,
+                                        endRadius: r
+                                    )
                                 )
-                            )
+                            }
                         }
-                    }
-                    .blur(radius: 36)
+                        .blur(radius: isCompact ? 12 : 48)
 
-                    Text(cur)
-                        .font(s.f(54, .bold))
-                        .multilineTextAlignment(s.align)
-                        .minimumScaleFactor(0.3)
-                        .foregroundStyle(Color.white)
-                        .shadow(color: Color.black.opacity(0.85), radius: 6, x: 0, y: 2)
-                        .shadow(color: s.accent.opacity(0.85), radius: 24 * (1.0 + 0.25 * pulse))
-                        .scaleEffect(1.0 + 0.04 * pulse)
-                        .padding(48)
-                        .id(index)
-                        .transition(.scale(scale: 0.94).combined(with: .opacity))
+                        VStack(spacing: isCompact ? 4 : max(16, sz.height * 0.04)) {
+                            if !isCompact && !text(index - 1).isEmpty && index > 0 {
+                                Text(text(index - 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.36), .medium))
+                                    .foregroundStyle(Color.white.opacity(0.28))
+                                    .blur(radius: 1.0)
+                                    .lineLimit(1)
+                            }
+
+                            FlowLayout(spacing: isCompact ? 4 : 14) {
+                                ForEach(0..<curWords.count, id: \.self) { wi in
+                                    let isLit = wi <= pacing.wordIndex
+                                    let isCurW = wi == pacing.wordIndex
+                                    Text(s.upper ? curWords[wi].uppercased() : curWords[wi])
+                                        .font(verseFont(s.font, heroSize, .bold))
+                                        .foregroundStyle(isLit ? Color.white : Color.white.opacity(0.45))
+                                        .shadow(color: Color.black.opacity(0.85), radius: 6, x: 0, y: 2)
+                                        .shadow(color: isCurW ? s.accent.opacity(0.90) : s.accent.opacity(0.45), radius: isCurW ? 26 : 12)
+                                        .scaleEffect(isCurW ? 1.05 : 1.0)
+                                }
+                            }
+                            .frame(maxWidth: sz.width * 0.88)
+                            .id(index)
+                            .transition(.scale(scale: 0.94).combined(with: .opacity))
+
+                            if !isCompact && !text(index + 1).isEmpty && index + 1 < lines.count {
+                                Text(text(index + 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.36), .medium))
+                                    .foregroundStyle(Color.white.opacity(0.28))
+                                    .blur(radius: 1.0)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .frame(width: sz.width, height: sz.height)
+                    }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(.spring(response: 0.42, dampingFraction: 0.78), value: index)
+                .animation(.spring(response: 0.40, dampingFraction: 0.78), value: index)
             }
 
         case .minimal:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
-                let smp = AudioReactor.shared.snapshot()
-                let pulse = smp.active ? Double(smp.low) : 0.3
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let pulse = lv.low
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
 
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(-2...2, id: \.self) { d in
-                        let i = index + d
-                        let isCur = d == 0
-                        HStack(spacing: 14) {
-                            Circle()
-                                .fill(isCur ? s.accent : Color.clear)
-                                .frame(width: isCur ? (7.0 + 3.0 * CGFloat(pulse)) : 6, height: isCur ? (7.0 + 3.0 * CGFloat(pulse)) : 6)
-                                .shadow(color: isCur ? s.accent.opacity(0.9) : .clear, radius: 8)
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let curSize = max(12, min(46, sz.height * 0.056)) * CGFloat(s.scale)
+                    let sideSize = max(9, min(28, sz.height * 0.032)) * CGFloat(s.scale)
 
-                            Text(text(i))
-                                .font(s.f(isCur ? 32 : 21, isCur ? .bold : .medium))
-                                .foregroundStyle(isCur ? Color.white : Color.white.opacity(max(0.12, 0.45 - Double(abs(d)) * 0.15)))
-                                .shadow(color: isCur ? s.accent.opacity(0.5) : .clear, radius: 12)
-                                .blur(radius: isCur ? 0 : CGFloat(abs(d)) * 1.2)
-                                .scaleEffect(isCur ? (1.02 + 0.02 * pulse) : 0.98)
-                                .lineLimit(2)
+                    ZStack {
+                        // Ultra-subtle breathing atmospheric sweep across whole canvas
+                        RadialGradient(
+                            colors: [s.accent.opacity(0.10 + 0.08 * pulse), .clear],
+                            center: UnitPoint(x: 0.5 + 0.18 * sin(t * 0.25), y: 0.5 + 0.12 * cos(t * 0.2)),
+                            startRadius: 10,
+                            endRadius: max(sz.width, sz.height) * 0.65
+                        )
+
+                        VStack(alignment: .leading, spacing: isCompact ? 4 : max(16, sz.height * 0.035)) {
+                            ForEach(-2...2, id: \.self) { d in
+                                let i = index + d
+                                let isCur = d == 0
+                                let lineStr = (i >= 0 && i < lines.count) ? text(i) : ""
+                                if !lineStr.isEmpty && (!isCompact || abs(d) <= 1) {
+                                    HStack(spacing: isCompact ? 6 : 16) {
+                                        Circle()
+                                            .fill(isCur ? s.accent : Color.clear)
+                                            .frame(width: isCur ? ((isCompact ? 5 : 9) + 4 * CGFloat(pulse)) : 6, height: isCur ? ((isCompact ? 5 : 9) + 4 * CGFloat(pulse)) : 6)
+                                            .shadow(color: isCur ? s.accent.opacity(0.9) : .clear, radius: 10)
+
+                                        Text(lineStr)
+                                            .font(verseFont(s.font, isCur ? curSize : sideSize, isCur ? .bold : .medium))
+                                            .foregroundStyle(isCur ? Color.white : Color.white.opacity(max(0.14, 0.45 - Double(abs(d)) * 0.14)))
+                                            .shadow(color: isCur ? s.accent.opacity(0.55) : .clear, radius: 14)
+                                            .blur(radius: isCur ? 0 : CGFloat(abs(d)) * 1.1)
+                                            .scaleEffect(isCur ? 1.02 : 0.98, anchor: .leading)
+                                            .lineLimit(2)
+                                    }
+                                    .offset(x: isCur ? (isCompact ? 4 : 18) : 0, y: CGFloat(sin(t * 0.7 + Double(d)) * 2.5))
+                                }
+                            }
                         }
-                        .offset(x: isCur ? 14 : 0)
+                        .frame(width: sz.width * 0.86, alignment: .leading)
+                        .position(x: sz.width * 0.5, y: sz.height * 0.5)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 48)
                 .animation(.spring(response: 0.38, dampingFraction: 0.78), value: index)
             }
 
         case .lens:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
-                let smp = AudioReactor.shared.snapshot()
-                let pulse = smp.active ? Double(smp.low) : 0.3
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let pulse = lv.low
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
 
-                VStack(spacing: 16) {
-                    ForEach(-3...3, id: \.self) { d in
-                        let isCur = (d == 0)
-                        let dist = abs(d)
-                        Text(text(index + d))
-                            .font(s.f(isCur ? 36 : 22, isCur ? .bold : .medium))
-                            .foregroundStyle(isCur ? Color.white : Color.white.opacity(max(0.10, 0.55 - Double(dist) * 0.16)))
-                            .blur(radius: isCur ? 0 : CGFloat(dist) * 2.2)
-                            .scaleEffect(isCur ? (1.05 + 0.03 * pulse) : max(0.75, 1.0 - CGFloat(dist) * 0.08))
-                            .shadow(color: isCur ? s.accent.opacity(0.8) : .clear, radius: 16)
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let curSize = max(13, min(52, sz.height * 0.062)) * CGFloat(s.scale)
+                    let sideSize = max(9, min(28, sz.height * 0.032)) * CGFloat(s.scale)
+
+                    ZStack {
+                        // Animated Optical Depth-of-Field Bokeh Orbs & Camera Aperture Ring
+                        Canvas { c, csz in
+                            for i in 0..<18 {
+                                let seed = Double(i) * 137.5
+                                let bx = (sin(t * 0.18 + seed) * 0.44 + 0.5) * csz.width
+                                let by = (cos(t * 0.14 + seed * 1.3) * 0.42 + 0.5) * csz.height
+                                let br = min(csz.width, csz.height) * CGFloat(0.05 + Double(i % 5) * 0.022) * CGFloat(1.0 + 0.15 * pulse)
+                                let col = (i % 2 == 0 ? s.accent : s.c(1)).opacity(0.09 + 0.06 * lv.mid)
+                                c.fill(Path(ellipseIn: CGRect(x: bx - br, y: by - br, width: br * 2, height: br * 2)), with: .color(col))
+                                c.stroke(Path(ellipseIn: CGRect(x: bx - br, y: by - br, width: br * 2, height: br * 2)), with: .color(Color.white.opacity(0.06)), lineWidth: 1)
+                            }
+                            let ringR = min(csz.width, csz.height) * CGFloat(0.32 + 0.02 * pulse)
+                            let cnt = CGPoint(x: csz.width / 2, y: csz.height / 2)
+                            c.stroke(Path(ellipseIn: CGRect(x: cnt.x - ringR, y: cnt.y - ringR, width: ringR * 2, height: ringR * 2)),
+                                     with: .color(Color.white.opacity(0.10)), lineWidth: 1)
+                        }
+
+                        VStack(spacing: isCompact ? 3 : max(14, sz.height * 0.028)) {
+                            ForEach(-3...3, id: \.self) { d in
+                                let i = index + d
+                                let lineStr = (i >= 0 && i < lines.count) ? text(i) : ""
+                                let isCur = (d == 0)
+                                let dist = abs(d)
+                                if !lineStr.isEmpty && (!isCompact || dist <= 1) {
+                                    Text(lineStr)
+                                        .font(verseFont(s.font, isCur ? curSize : sideSize, isCur ? .bold : .medium))
+                                        .foregroundStyle(isCur ? Color.white : Color.white.opacity(max(0.10, 0.55 - Double(dist) * 0.16)))
+                                        .blur(radius: isCur ? 0 : CGFloat(dist) * (isCompact ? 1.0 : 2.6))
+                                        .scaleEffect(isCur ? 1.05 : max(0.76, 1.0 - CGFloat(dist) * 0.08))
+                                        .shadow(color: isCur ? s.accent.opacity(0.85) : .clear, radius: 18)
+                                }
+                            }
+                        }
+                        .multilineTextAlignment(.center)
+                        .frame(width: sz.width * 0.88)
+                        .position(x: sz.width * 0.5, y: sz.height * 0.5)
                     }
                 }
-                .multilineTextAlignment(.center)
-                .padding(40)
                 .animation(.spring(response: 0.40, dampingFraction: 0.78), value: index)
             }
 
@@ -906,653 +1166,1338 @@ struct SyncedLyrics: View {
             Constellation(lines: lines, index: starIdx, pos: starPos, s: s, animated: animated)
 
         case .typewriter:
-            let full = cur
-            let n = Int(Double(full.count) * min(1, progress * 1.8))
-            ZStack(alignment: .topLeading) {
-                Text(full).opacity(0)
-                Text(String(full.prefix(n)) + (n < full.count ? "▍" : ""))
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+                let cursorOn = Int(t * 3.0) % 2 == 0
+                let full = cur
+                let elapsed = (index >= 0 && index < lines.count) ? max(0, pos - lines[index].time) : 0
+                let typeSpeed = max(14.0, Double(full.count) / 1.8)
+                let shownCount = min(full.count, max(1, Int(elapsed * typeSpeed) + 1))
+
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let heroSize = max(13, min(46, sz.height * 0.056)) * CGFloat(s.scale)
+                    let pastSize = max(10, heroSize * 0.56)
+
+                    ZStack {
+                        // Animated manuscript vignette + horizontal carriage ruler ticks
+                        RadialGradient(
+                            colors: [s.accent.opacity(0.10 + 0.06 * lv.low), .clear],
+                            center: .center,
+                            startRadius: 20,
+                            endRadius: max(sz.width, sz.height) * 0.68
+                        )
+                        if !isCompact {
+                            Canvas { c, csz in
+                                let ruleY = csz.height * 0.88
+                                var line = Path()
+                                line.move(to: CGPoint(x: csz.width * 0.06, y: ruleY))
+                                line.addLine(to: CGPoint(x: csz.width * 0.94, y: ruleY))
+                                c.stroke(line, with: .color(Color.white.opacity(0.12)), lineWidth: 1)
+
+                                let carriageX = csz.width * 0.06 + (csz.width * 0.88) * CGFloat(Double(shownCount) / Double(max(1, full.count)))
+                                c.fill(Path(ellipseIn: CGRect(x: carriageX - 3.5, y: ruleY - 3.5, width: 7, height: 7)), with: .color(s.accent))
+
+                                let driftOffset = CGFloat((t * 14).truncatingRemainder(dividingBy: 24.0))
+                                var tx = csz.width * 0.06 + driftOffset
+                                while tx < csz.width * 0.94 {
+                                    var tick = Path()
+                                    tick.move(to: CGPoint(x: tx, y: ruleY - 4))
+                                    tick.addLine(to: CGPoint(x: tx, y: ruleY + 4))
+                                    c.stroke(tick, with: .color(Color.white.opacity(0.15)), lineWidth: 1)
+                                    tx += 24
+                                }
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: isCompact ? 4 : max(14, sz.height * 0.03)) {
+                            if !isCompact {
+                                ForEach(Array(max(0, index - 3)..<max(0, index)), id: \.self) { i in
+                                    Text(text(i))
+                                        .font(verseFont("serif", pastSize, .regular))
+                                        .foregroundStyle(Color.white.opacity(max(0.16, 0.45 - Double(index - i) * 0.11)))
+                                        .lineLimit(1)
+                                }
+                            }
+
+                            Text(String(full.prefix(shownCount)) + (cursorOn ? "▍" : ""))
+                                .font(verseFont("serif", heroSize, .semibold))
+                                .foregroundStyle(Color.white)
+                                .shadow(color: s.accent.opacity(0.45 + 0.25 * lv.low), radius: 14)
+                                .frame(maxWidth: sz.width * 0.86, alignment: .leading)
+
+                            if !isCompact && !text(index + 1).isEmpty && index + 1 < lines.count {
+                                Text(text(index + 1))
+                                    .font(verseFont("serif", pastSize * 0.9, .light))
+                                    .foregroundStyle(Color.white.opacity(0.20))
+                                    .lineLimit(1)
+                                    .padding(.top, 4)
+                            }
+                        }
+                        .frame(width: sz.width * 0.86, alignment: .leading)
+                        .position(x: sz.width * 0.5, y: sz.height * 0.5)
+                    }
+                }
+                .animation(.spring(response: 0.35, dampingFraction: 0.80), value: index)
             }
-            .font(s.f(34, .semibold)).multilineTextAlignment(.leading).padding(44)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 
         case .poster:
-            VStack(alignment: .leading, spacing: 10) {
-                Text(text(index - 1)).font(s.f(18, .semibold)).opacity(0.3).lineLimit(1)
-                FillText(text: cur.uppercased(), p: progress, on: s.accent, off: .white.opacity(0.9))
-                    .font(s.f(70, .black)).minimumScaleFactor(0.3).lineLimit(3)
-                Text(text(index + 1)).font(s.f(18, .semibold)).opacity(0.3).lineLimit(1)
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+                let curWords = wordsOf(cur)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
+
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let heroSize = max(16, min(86, min(sz.width * 0.10, sz.height * 0.14))) * CGFloat(s.scale)
+
+                    ZStack {
+                        // Brutalist animated kinetic blocks pulsing on bass
+                        Canvas { c, csz in
+                            let barW = csz.width * (0.18 + 0.08 * lv.low)
+                            c.fill(
+                                Path(CGRect(x: csz.width - barW, y: 0, width: barW, height: csz.height)),
+                                with: .linearGradient(Gradient(colors: [s.accent.opacity(0.18 + 0.14 * lv.low), .clear]), startPoint: CGPoint(x: csz.width, y: 0), endPoint: CGPoint(x: csz.width - barW, y: 0))
+                            )
+                        }
+
+                        VStack(alignment: .leading, spacing: isCompact ? 3 : max(14, sz.height * 0.03)) {
+                            if !isCompact && !text(index - 1).isEmpty && index > 0 {
+                                Text(text(index - 1).uppercased())
+                                    .font(verseFont(s.font, max(12, heroSize * 0.28), .bold))
+                                    .foregroundStyle(Color.white.opacity(0.32))
+                                    .lineLimit(1)
+                            }
+
+                            FlowLayout(spacing: isCompact ? 4 : 14) {
+                                ForEach(0..<curWords.count, id: \.self) { wi in
+                                    let isLit = wi <= pacing.wordIndex
+                                    let isCurW = wi == pacing.wordIndex
+                                    Text(curWords[wi].uppercased())
+                                        .font(verseFont(s.font, heroSize, .black))
+                                        .foregroundStyle(isCurW ? s.accent : (isLit ? Color.white : Color.white.opacity(0.32)))
+                                        .scaleEffect(isCurW ? 1.04 : 1.0)
+                                        .shadow(color: isCurW ? s.accent.opacity(0.75) : .clear, radius: 16)
+                                }
+                            }
+                            .frame(maxWidth: sz.width * 0.90, alignment: .leading)
+                            .id(index)
+                            .transition(.opacity.combined(with: .offset(y: 14)))
+
+                            if !isCompact && !text(index + 1).isEmpty && index + 1 < lines.count {
+                                Text(text(index + 1).uppercased())
+                                    .font(verseFont(s.font, max(12, heroSize * 0.28), .bold))
+                                    .foregroundStyle(Color.white.opacity(0.32))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .frame(width: sz.width * 0.90, alignment: .leading)
+                        .position(x: sz.width * 0.5, y: sz.height * 0.5 + CGFloat(sin(t * 0.9) * 3))
+                    }
+                }
+                .animation(.spring(response: 0.34, dampingFraction: 0.78), value: index)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(44)
 
         case .bigWord:
-            let ws = wordsOf(cur)
-            let wi = min(max(ws.count - 1, 0), Int(progress * Double(ws.count)))
-            let key = index * 1000 + wi
-            let rot = jit(index, wi) * 14 * s.lean
-            let dx = jit(wi, index + 5) * 90 * s.scatter
-            let dy = jit(index + 9, wi) * 50 * s.scatter
-            VStack(spacing: 18) {
-                ZStack {
-                    Text(ws.isEmpty ? "♪" : ws[wi])
-                        .font(s.f(120, .black)).minimumScaleFactor(0.25).lineLimit(1)
-                        .foregroundStyle(wi % 2 == 0 ? Color.white : s.accent)
-                        .rotationEffect(.degrees(rot))
-                        .offset(x: CGFloat(dx), y: CGFloat(dy))
-                        .id(key).transition(.scale(scale: 0.55).combined(with: .opacity))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(.spring(duration: 0.22), value: key)
-                Text(text(index)).font(s.f(14, .medium)).opacity(0.35).lineLimit(2).multilineTextAlignment(.center)
-            }
-            .padding(36)
-
-        case .jumble:
-            let ws = wordsOf(cur)
-            let wi = min(max(ws.count - 1, 0), Int(progress * Double(ws.count)))
-            ZStack {
-                FlowLayout(spacing: 14) {
-                    ForEach(Array(ws.enumerated()), id: \.offset) { i, w in
-                        let size = 34 + 20 * (jit(index, i + 7) + 1) / 2
-                        let rot = jit(index, i) * 14 * s.lean
-                        let dx = jit(index, i + 30) * 26 * s.scatter
-                        let dy = jit(index, i + 60) * 22 * s.scatter
-                        Text(w).font(s.f(CGFloat(size), .black))
-                            .foregroundStyle(i <= wi ? s.accent : Color.white.opacity(0.35))
-                            .scaleEffect(i <= wi ? 1 : 0.85)
-                            .rotationEffect(.degrees(rot))
-                            .offset(x: CGFloat(dx), y: CGFloat(dy))
-                    }
-                }
-                .padding(48)
-                .id(index).transition(.opacity)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(.spring(duration: 0.3), value: wi)
-            .animation(.easeInOut(duration: 0.3), value: index)
-
-        case .metric:
-            let total = lines.count
-            let nextIn = index + 1 < total ? String(format: "%.1fs", max(0, lines[index + 1].time - pos)) : "—"
-            let wps = index >= 0 ? Double(wordsOf(cur).count) / max(0.1, lineDur) : 0
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 28) {
-                    metric("LINE", "\(max(index + 1, 0))/\(total)")
-                    metric("TIME", fmtTime(pos))
-                    metric("W/S", String(format: "%.1f", wps))
-                    metric("NEXT", nextIn)
-                }
-                Spacer()
-                Text(cur).font(s.f(40)).minimumScaleFactor(0.4).id(index).transition(.opacity)
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Rectangle().fill(Color.white.opacity(0.15))
-                        Rectangle().fill(s.accent).frame(width: g.size.width * progress)
-                    }
-                }
-                .frame(height: 3)
-                Text(text(index + 1)).font(s.f(18, .medium)).opacity(0.35).lineLimit(1)
-                Spacer()
-            }
-            .padding(44)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .animation(.easeInOut(duration: 0.25), value: index)
-
-        case .wave:
-            let ws = wordsOf(cur)
-            let wi = min(max(ws.count - 1, 0), Int(progress * Double(ws.count)))
-            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-                ZStack {
-                    WaveBackdrop(colors: s.colors, t: t)
-                    FlowLayout(spacing: 16) {
-                        ForEach(Array(ws.enumerated()), id: \.offset) { i, w in
-                            let bobPhase = t * 3 + Double(i) * 0.8
-                            let bobAmp = 12 * (0.4 + s.scatter)
-                            let bob = CGFloat(sin(bobPhase) * bobAmp)
-                            let lit = i <= wi
-                            Text(w).font(s.f(52, .heavy))
-                                .foregroundStyle(lit ? Color.white : Color.white.opacity(0.4))
-                                .shadow(color: lit ? s.accent.opacity(0.8) : Color.clear, radius: 10)
-                                .scaleEffect(i == wi ? 1.12 : 1)
-                                .offset(y: bob)
+                let ws = wordsOf(cur)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: ws.count)
+                let wi = pacing.wordIndex
+                let key = index * 1000 + wi
+                let rot = jit(index, wi) * 14 * s.lean
+                let dxFrac = jit(wi, index + 5) * 0.26 * s.scatter
+                let dyFrac = jit(index + 9, wi) * 0.22 * s.scatter
+
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let wordSize = max(18, min(148, min(sz.width * 0.19, sz.height * 0.26))) * CGFloat(s.scale)
+                    let center = CGPoint(x: sz.width * (0.5 + dxFrac), y: sz.height * (0.5 + dyFrac))
+
+                    ZStack {
+                        // Ambient breathing glow + rising particles across full screen
+                        Canvas { c, csz in
+                            let bgR = max(csz.width, csz.height) * CGFloat(0.45 + 0.08 * lv.low)
+                            c.fill(
+                                Path(ellipseIn: CGRect(x: center.x - bgR, y: center.y - bgR, width: bgR * 2, height: bgR * 2)),
+                                with: .radialGradient(Gradient(colors: [s.accent.opacity(0.16 + 0.10 * lv.low), .clear]), center: center, startRadius: 0, endRadius: bgR)
+                            )
+                            for pIdx in 0..<18 {
+                                let px = Double((pIdx * 7919) % 1000) / 1000.0 * Double(csz.width)
+                                let py = (1.0 - (t * 0.04 + Double(pIdx) / 18.0).truncatingRemainder(dividingBy: 1.0)) * Double(csz.height)
+                                c.fill(Path(ellipseIn: CGRect(x: px - 1.5, y: py - 1.5, width: 3, height: 3)), with: .color(Color.white.opacity(0.24)))
+                            }
+                        }
+
+                        // Expanding pulse rings anchored around popping word
+                        let ringR = wordSize * CGFloat(0.75 + pacing.wordFraction * 0.95)
+                        Circle()
+                            .stroke(s.accent.opacity(max(0, 1.0 - pacing.wordFraction) * 0.45), lineWidth: isCompact ? 1.5 : 3.0)
+                            .frame(width: ringR * 2, height: ringR * 2)
+                            .position(center)
+
+                        // Ghost echo of previous word
+                        if wi > 0 && wi - 1 < ws.count && !isCompact {
+                            Text(s.upper ? ws[wi - 1].uppercased() : ws[wi - 1])
+                                .font(verseFont(s.font, wordSize * 0.65, .black))
+                                .foregroundStyle(Color.white.opacity(0.08))
+                                .blur(radius: 4)
+                                .position(x: sz.width * (0.5 - dxFrac * 0.7), y: sz.height * (0.5 - dyFrac * 0.7))
+                        }
+
+                        Text(ws.isEmpty ? "♪" : (s.upper ? ws[wi].uppercased() : ws[wi]))
+                            .font(verseFont(s.font, wordSize, .black))
+                            .minimumScaleFactor(0.25)
+                            .lineLimit(1)
+                            .foregroundStyle(wi % 2 == 0 ? Color.white : s.accent)
+                            .shadow(color: s.accent.opacity(0.85), radius: isCompact ? 6 : 26)
+                            .shadow(color: Color.black.opacity(0.8), radius: 8)
+                            .rotationEffect(.degrees(rot + sin(t * 2.0) * 1.5))
+                            .frame(maxWidth: sz.width * 0.85)
+                            .position(center)
+                            .id(key)
+                            .transition(.scale(scale: 0.55).combined(with: .opacity))
+
+                        if !isCompact {
+                            Text(text(index))
+                                .font(verseFont(s.font, max(13, min(18, sz.height * 0.024)), .medium))
+                                .foregroundStyle(Color.white.opacity(0.42))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: sz.width * 0.82)
+                                .position(x: sz.width * 0.5, y: sz.height * 0.88)
                         }
                     }
-                    .padding(.horizontal, 40).padding(.bottom, 60)
-                    .animation(.spring(duration: 0.25), value: wi)
+                }
+                .animation(.spring(response: 0.24, dampingFraction: 0.68), value: key)
+            }
+
+        case .jumble:
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+                let ws = wordsOf(cur)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: ws.count)
+                let wi = pacing.wordIndex
+
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let minSide = min(sz.width, sz.height)
+                    let pts: [CGPoint] = {
+                        var raw: [CGPoint] = []
+                        let minX = sz.width * 0.12
+                        let maxX = sz.width * 0.88
+                        let minY = sz.height * 0.16
+                        let maxY = sz.height * 0.84
+                        for i in 0..<ws.count {
+                            let u = Double(i) / Double(max(1, ws.count - 1))
+                            let baseX = sz.width * (0.14 + 0.72 * u) + CGFloat(jit(index, i + 30) * sz.width * 0.08 * s.scatter)
+                            let waveY = sin(u * .pi * 2.2 + Double(index % 4)) * 0.28 + jit(index, i + 60) * 0.22 * s.scatter
+                            let driftY = CGFloat(sin(t * 1.1 + Double(i) * 1.4) * (isCompact ? 2 : 9))
+                            raw.append(CGPoint(x: min(maxX, max(minX, baseX)), y: min(maxY, max(minY, sz.height * (0.5 + waveY) + driftY))))
+                        }
+                        let sepX = max(36.0, sz.width * 0.16)
+                        let sepY = max(22.0, sz.height * 0.15)
+                        for _ in 0..<8 {
+                            for a in 0..<raw.count {
+                                var fx: CGFloat = 0
+                                var fy: CGFloat = 0
+                                for b in 0..<raw.count where a != b {
+                                    let dx = raw[a].x - raw[b].x
+                                    let dy = raw[a].y - raw[b].y
+                                    let nx = dx / sepX
+                                    let ny = dy / sepY
+                                    let d = sqrt(nx * nx + ny * ny)
+                                    if d < 1.0 && d > 0.001 {
+                                        let ov = 1.0 - d
+                                        fx += (nx / d) * ov * sepX * 0.45
+                                        fy += (ny / d) * ov * sepY * 0.45
+                                    }
+                                }
+                                raw[a].x = min(maxX, max(minX, raw[a].x + fx))
+                                raw[a].y = min(maxY, max(minY, raw[a].y + fy))
+                            }
+                        }
+                        return raw
+                    }()
+
+                    ZStack {
+                        Canvas { c, csz in
+                            let cx = csz.width * 0.5
+                            let cy = csz.height * 0.5
+                            let glowR = max(csz.width, csz.height) * CGFloat(0.45 + 0.08 * lv.low)
+                            c.fill(Path(ellipseIn: CGRect(x: cx - glowR, y: cy - glowR, width: glowR * 2, height: glowR * 2)),
+                                   with: .radialGradient(Gradient(colors: [s.accent.opacity(0.12 + 0.08 * lv.low), .clear]), center: CGPoint(x: cx, y: cy), startRadius: 0, endRadius: glowR))
+                            if pts.count > 1 {
+                                for i in 0..<(pts.count - 1) {
+                                    var link = Path()
+                                    link.move(to: pts[i])
+                                    link.addLine(to: pts[i + 1])
+                                    let isHot = (i == wi || i + 1 == wi)
+                                    c.stroke(link, with: .color(isHot ? s.accent.opacity(0.42) : Color.white.opacity(0.10)), lineWidth: isHot ? 1.5 : 0.8)
+                                }
+                            }
+                        }
+
+                        ForEach(0..<ws.count, id: \.self) { i in
+                            let pt = i < pts.count ? pts[i] : CGPoint(x: sz.width / 2, y: sz.height / 2)
+                            let size = max(10, min(64, minSide * (0.055 + 0.032 * (jit(index, i + 7) + 1) * 0.5))) * CGFloat(s.scale)
+                            let rot = jit(index, i) * 16 * s.lean
+                            let lit = i <= wi
+                            let isCurW = i == wi
+
+                            Text(s.upper ? ws[i].uppercased() : ws[i])
+                                .font(verseFont(s.font, size, .black))
+                                .foregroundStyle(isCurW ? Color.white : (lit ? s.accent : Color.white.opacity(0.32)))
+                                .shadow(color: isCurW ? s.accent.opacity(0.95) : Color.black.opacity(0.7), radius: isCurW ? 20 : 6)
+                                .scaleEffect(isCurW ? 1.14 : (lit ? 1.0 : 0.85))
+                                .rotationEffect(.degrees(rot))
+                                .position(pt)
+                                .zIndex(isCurW ? 20 : Double(i))
+                                .animation(.spring(response: 0.28, dampingFraction: 0.70), value: wi)
+                        }
+                    }
+                    .id(index)
+                    .transition(.opacity)
+                }
+                .animation(.easeInOut(duration: 0.3), value: index)
+            }
+
+        case .metric:
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+                let total = lines.count
+                let nextIn = index + 1 < total ? String(format: "%.1fs", max(0, lines[index + 1].time - pos)) : "—"
+                let wps = index >= 0 ? Double(wordsOf(cur).count) / max(0.1, lineDur) : 0
+                let curWords = wordsOf(cur)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
+
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let heroSize = max(13, min(58, sz.height * 0.072)) * CGFloat(s.scale)
+
+                    ZStack {
+                        // Full-screen telemetry grid lines & live waveform trace
+                        Canvas { c, csz in
+                            let grid: CGFloat = max(40, csz.width * 0.08)
+                            var gx: CGFloat = 0
+                            while gx <= csz.width {
+                                var p = Path(); p.move(to: CGPoint(x: gx, y: 0)); p.addLine(to: CGPoint(x: gx, y: csz.height))
+                                c.stroke(p, with: .color(Color.white.opacity(0.035)), lineWidth: 1)
+                                gx += grid
+                            }
+                            var wave = Path()
+                            var wx: CGFloat = 0
+                            let wStep = max(6, csz.width / 70)
+                            let baseY = csz.height * 0.5
+                            wave.move(to: CGPoint(x: 0, y: baseY))
+                            while wx <= csz.width + wStep {
+                                let amp = csz.height * (0.04 + 0.06 * lv.low)
+                                let wy = baseY + CGFloat(sin(Double(wx) * 0.015 + t * 2.4) * cos(Double(wx) * 0.008 - t * 1.1)) * amp
+                                wave.addLine(to: CGPoint(x: wx, y: wy))
+                                wx += wStep
+                            }
+                            c.stroke(wave, with: .color(s.accent.opacity(0.14 + 0.10 * lv.mid)), lineWidth: 1.5)
+                        }
+
+                        VStack(alignment: .leading, spacing: isCompact ? 4 : max(16, sz.height * 0.032)) {
+                            if !isCompact {
+                                HStack(spacing: max(20, sz.width * 0.04)) {
+                                    metric("LINE", "\(max(index + 1, 0))/\(total)")
+                                    metric("TIME", fmtTime(pos))
+                                    metric("W/S", String(format: "%.1f", wps))
+                                    metric("NEXT", nextIn)
+                                    Spacer()
+                                    metric("ENERGY", String(format: "%.0f%%", lv.level * 100))
+                                }
+                                .padding(.top, max(24, sz.height * 0.05))
+                            }
+
+                            Spacer(minLength: 0)
+
+                            FlowLayout(spacing: isCompact ? 4 : 12) {
+                                ForEach(0..<curWords.count, id: \.self) { wi in
+                                    let isLit = wi <= pacing.wordIndex
+                                    Text(curWords[wi])
+                                        .font(verseFont(s.font, heroSize, .heavy))
+                                        .foregroundStyle(isLit ? Color.white : Color.white.opacity(0.32))
+                                        .shadow(color: wi == pacing.wordIndex ? s.accent.opacity(0.8) : .clear, radius: 12)
+                                }
+                            }
+                            .id(index)
+                            .transition(.opacity)
+
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    Rectangle().fill(Color.white.opacity(0.15))
+                                    Rectangle().fill(s.accent).frame(width: g.size.width * pacing.spokenProgress)
+                                        .shadow(color: s.accent, radius: 6)
+                                }
+                            }
+                            .frame(height: isCompact ? 2 : 4)
+
+                            if !isCompact {
+                                Text(text(index + 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.36), .medium))
+                                    .foregroundStyle(Color.white.opacity(0.35))
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 0)
+
+                            if !isCompact {
+                                // Live 28-band Audio Mastering Analyzer across full width
+                                HStack(alignment: .bottom, spacing: 4) {
+                                    ForEach(0..<28, id: \.self) { bar in
+                                        let band = bar < 9 ? lv.low : (bar < 19 ? lv.mid : lv.high)
+                                        let e = min(1.0, band * 0.72 + 0.28 * abs(sin(t * 5.2 + Double(bar) * 0.45)))
+                                        RoundedRectangle(cornerRadius: 1.5)
+                                            .fill(LinearGradient(colors: [s.accent, .white], startPoint: .bottom, endPoint: .top))
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: max(3, CGFloat(e) * 32))
+                                    }
+                                }
+                                .frame(height: 34, alignment: .bottom)
+                                .padding(.bottom, max(20, sz.height * 0.04))
+                            }
+                        }
+                        .padding(.horizontal, isCompact ? 8 : sz.width * 0.06)
+                        .frame(width: sz.width, height: sz.height, alignment: .leading)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.25), value: index)
+            }
+
+        case .wave:
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+                let ws = wordsOf(cur)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: ws.count)
+                let wi = pacing.wordIndex
+
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let wordSize = max(13, min(64, min(sz.width * 0.08, sz.height * 0.12))) * CGFloat(s.scale)
+
+                    ZStack {
+                        WaveBackdrop(colors: s.colors, t: t, energy: lv.low)
+
+                        FlowLayout(spacing: isCompact ? 5 : 18) {
+                            ForEach(Array(ws.enumerated()), id: \.offset) { i, w in
+                                let bobPhase = t * 2.8 + Double(i) * 0.85
+                                let bobAmp = (isCompact ? 4.0 : 16.0) * (0.45 + s.scatter)
+                                let bob = CGFloat(sin(bobPhase) * bobAmp)
+                                let lit = i <= wi
+                                let curW = i == wi
+                                Text(s.upper ? w.uppercased() : w)
+                                    .font(verseFont(s.font, wordSize, .heavy))
+                                    .foregroundStyle(lit ? Color.white : Color.white.opacity(0.38))
+                                    .shadow(color: curW ? s.accent.opacity(0.95) : (lit ? s.accent.opacity(0.55) : .clear), radius: curW ? 18 : 8)
+                                    .scaleEffect(curW ? 1.12 : 1.0)
+                                    .offset(y: bob)
+                            }
+                        }
+                        .frame(width: sz.width * 0.88)
+                        .position(x: sz.width * 0.5, y: sz.height * 0.45)
+                        .animation(.spring(response: 0.25, dampingFraction: 0.72), value: wi)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
         case .pop:
-            let ws = wordsOf(cur)
-            FlowLayout(spacing: 12) {
-                ForEach(Array(ws.enumerated()), id: \.offset) { i, w in
-                    let wp = progress * Double(ws.count) - Double(i)
-                    let on = wp > 0
-                    let burst = CGFloat(min(max(wp, 0), 1))
-                    let pill: Color = on ? s.c(i) : Color.white.opacity(0.06)
-                    let textColor: Color = on ? Color.white : Color.white.opacity(0.3)
-                    let popScale: CGFloat = on ? 1 + 0.2 * (1 - burst) : 0.92
-                    let glowColor: Color = on ? s.c(i).opacity(0.6) : Color.clear
-                    let outline: Double = on ? 0 : 0.2
-                    Text(w).font(s.f(38, .black))
-                        .foregroundStyle(textColor)
-                        .padding(.horizontal, 16).padding(.vertical, 6)
-                        .background(pill, in: Capsule())
-                        .overlay(Capsule().stroke(Color.white.opacity(outline), lineWidth: 1))
-                        .background {
-                            if on {
-                                Capsule().stroke(s.c(i).opacity(Double(1 - burst)), lineWidth: 3)
-                                    .scaleEffect(1 + burst * 0.8)
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+                let ws = wordsOf(cur)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: ws.count)
+
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let wordSize = max(12, min(52, min(sz.width * 0.068, sz.height * 0.10))) * CGFloat(s.scale)
+
+                    ZStack {
+                        // Animated floating multi-color bokeh orbs across whole screen
+                        Canvas { c, csz in
+                            for b in 0..<8 {
+                                let bx = (sin(t * 0.25 + Double(b) * 1.7) * 0.42 + 0.5) * csz.width
+                                let by = (cos(t * 0.20 + Double(b) * 2.1) * 0.40 + 0.5) * csz.height
+                                let br = min(csz.width, csz.height) * CGFloat(0.18 + 0.04 * lv.low)
+                                c.fill(
+                                    Path(ellipseIn: CGRect(x: bx - br, y: by - br, width: br * 2, height: br * 2)),
+                                    with: .radialGradient(Gradient(colors: [s.c(b).opacity(0.16 + 0.08 * lv.low), .clear]), center: CGPoint(x: bx, y: by), startRadius: 0, endRadius: br)
+                                )
                             }
                         }
-                        .scaleEffect(popScale)
-                        .shadow(color: glowColor, radius: 12)
+
+                        FlowLayout(spacing: isCompact ? 4 : 16) {
+                            ForEach(Array(ws.enumerated()), id: \.offset) { i, w in
+                                let wp = pacing.spokenProgress * Double(ws.count) - Double(i)
+                                let on = wp > 0
+                                let isCurW = (i == pacing.wordIndex)
+                                let burst = CGFloat(min(max(wp, 0), 1))
+                                let pill: Color = on ? s.c(i) : Color.white.opacity(0.08)
+                                let textColor: Color = on ? Color.white : Color.white.opacity(0.35)
+                                let popScale: CGFloat = isCurW ? (1.08 + 0.14 * (1 - burst)) : (on ? 1.0 : 0.92)
+                                let outline: Double = on ? 0 : 0.22
+                                let swayY = CGFloat(sin(t * 2.2 + Double(i) * 0.9) * (isCompact ? 1 : 4))
+
+                                Text(s.upper ? w.uppercased() : w)
+                                    .font(verseFont(s.font, wordSize, .black))
+                                    .foregroundStyle(textColor)
+                                    .padding(.horizontal, isCompact ? 6 : 22)
+                                    .padding(.vertical, isCompact ? 3 : 10)
+                                    .background(pill, in: Capsule())
+                                    .overlay(Capsule().stroke(Color.white.opacity(outline), lineWidth: 1))
+                                    .background {
+                                        if on && wp < 1.2 {
+                                            Capsule()
+                                                .stroke(s.c(i).opacity(Double(max(0, 1.0 - burst * 0.85))), lineWidth: isCompact ? 1.5 : 3.5)
+                                                .scaleEffect(1.0 + burst * 0.75)
+                                        }
+                                    }
+                                    .scaleEffect(popScale)
+                                    .offset(y: swayY)
+                                    .shadow(color: on ? s.c(i).opacity(0.65) : .clear, radius: isCompact ? 5 : 16)
+                            }
+                        }
+                        .frame(width: sz.width * 0.88)
+                        .position(x: sz.width * 0.5, y: sz.height * 0.5)
+                    }
                 }
+                .id(index)
+                .animation(.spring(response: 0.28, dampingFraction: 0.68), value: pacing.wordIndex)
             }
-            .padding(40).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .id(index)
 
         case .echo:
-            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-                ZStack {
-                    Canvas { c, sz in
-                        let ctr = CGPoint(x: sz.width / 2, y: sz.height / 2)
-                        let maxR = max(sz.width, sz.height) * 0.6
-                        for k in 0..<6 {
-                            let maxD = Double(maxR)
-                            let travel = t * 45 + Double(k) * maxD / 6
-                            let r = CGFloat(travel.truncatingRemainder(dividingBy: maxD))
-                            let a = 1 - Double(r / maxR)
-                            c.stroke(Path(ellipseIn: CGRect(x: ctr.x - r, y: ctr.y - r * 0.55, width: 2 * r, height: 1.1 * r)),
-                                     with: .color(s.c(k).opacity(0.35 * a)), lineWidth: 1.5)
-                        }
-                    }
+
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let heroSize = max(15, min(72, min(sz.width * 0.088, sz.height * 0.13))) * CGFloat(s.scale)
+                    let breathe = 0.08 + 0.05 * sin(t * 2.2)
+
                     ZStack {
-                        ForEach(0..<4, id: \.self) { i in
-                            let layer = 3 - i
-                            Text(cur).font(s.f(54, .black)).multilineTextAlignment(s.align).minimumScaleFactor(0.3)
-                                .foregroundStyle(layer == 0 ? Color.white : s.c(layer).opacity(0.55 - 0.12 * Double(layer)))
-                                .scaleEffect(1 + 0.12 * CGFloat(layer))
-                                .blur(radius: CGFloat(layer))
+                        Canvas { c, csz in
+                            let ctr = CGPoint(x: csz.width / 2, y: csz.height / 2)
+                            let maxR = max(csz.width, csz.height) * 0.65
+                            for k in 0..<8 {
+                                let maxD = max(1.0, Double(maxR))
+                                let travel = t * 65 + Double(k) * maxD / 8
+                                let r = CGFloat(travel.truncatingRemainder(dividingBy: maxD))
+                                let a = max(0, 1.0 - Double(r / maxR))
+                                c.stroke(Path(ellipseIn: CGRect(x: ctr.x - r, y: ctr.y - r * 0.58, width: 2 * r, height: 1.16 * r)),
+                                         with: .color(s.c(k).opacity((0.35 + 0.25 * lv.low) * a)), lineWidth: 1.8)
+                            }
                         }
+                        ZStack {
+                            ForEach(0..<4, id: \.self) { i in
+                                let layer = 3 - i
+                                Text(cur)
+                                    .font(verseFont(s.font, heroSize, .black))
+                                    .multilineTextAlignment(s.align)
+                                    .minimumScaleFactor(0.3)
+                                    .foregroundStyle(layer == 0 ? Color.white : s.c(layer).opacity(max(0.15, 0.58 - 0.14 * Double(layer))))
+                                    .scaleEffect(1 + CGFloat(breathe) * CGFloat(layer))
+                                    .blur(radius: CGFloat(layer) * 1.4)
+                            }
+                        }
+                        .frame(maxWidth: sz.width * 0.88)
+                        .position(x: sz.width * 0.5, y: sz.height * 0.5)
+                        .id(index)
+                        .transition(.opacity)
                     }
-                    .padding(48).id(index).transition(.opacity)
                 }
                 .animation(.easeInOut(duration: 0.35), value: index)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
         case .cinema:
-            GeometryReader { g in
-                let bar = g.size.height * 0.11
-                ZStack {
-                    LinearGradient(colors: [s.c(0).opacity(0.22), .clear, s.c(2).opacity(0.18)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                    RadialGradient(colors: [.clear, Color.black.opacity(0.65)], center: .center,
-                                   startRadius: g.size.width * 0.25, endRadius: g.size.width * 0.75)
-                    VStack(spacing: 0) {
-                        Color.black.frame(height: bar)
-                            .overlay {
-                                HStack { Text("VERSE").tracking(4); Spacer(); Text(fmtTime(pos)) }
-                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(Color.white.opacity(0.45)).padding(.horizontal, 22)
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+
+                GeometryReader { g in
+                    let sz = g.size
+                    let isCompact = sz.height < 150
+                    let bar = sz.height * 0.11
+                    let heroSize = max(12, min(42, sz.height * 0.050)) * CGFloat(s.scale)
+
+                    ZStack {
+                        LinearGradient(colors: [s.c(0).opacity(0.24 + 0.12 * lv.low), .clear, s.c(2).opacity(0.20 + 0.10 * lv.mid)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+                        RadialGradient(colors: [.clear, Color.black.opacity(0.68)], center: .center,
+                                       startRadius: sz.width * 0.25, endRadius: sz.width * 0.78)
+
+                        // Animated Anamorphic Projector Lens Shimmer & Bokeh
+                        Canvas { c, csz in
+                            let flareY = csz.height * 0.44 + CGFloat(sin(t * 0.5) * 18)
+                            let flareGrad = Gradient(colors: [.clear, s.accent.opacity(0.16 + 0.12 * lv.low), Color.white.opacity(0.22), s.accent.opacity(0.16), .clear])
+                            c.fill(
+                                Path(CGRect(x: 0, y: flareY - 10, width: csz.width, height: 20)),
+                                with: .linearGradient(flareGrad, startPoint: CGPoint(x: 0, y: flareY), endPoint: CGPoint(x: csz.width, y: flareY))
+                            )
+                            for i in 0..<12 {
+                                let bx = (sin(t * 0.15 + Double(i) * 1.9) * 0.42 + 0.5) * csz.width
+                                let by = (cos(t * 0.12 + Double(i) * 2.3) * 0.30 + 0.45) * csz.height
+                                let br = CGFloat(12 + (i % 4) * 10)
+                                c.fill(Path(ellipseIn: CGRect(x: bx - br, y: by - br, width: br * 2, height: br * 2)),
+                                       with: .color(s.c(i).opacity(0.06)))
                             }
-                        Spacer()
-                        Color.black.frame(height: bar)
-                            .overlay {
-                                HStack { Text("LINE \(max(index + 1, 0)) / \(lines.count)"); Spacer(); Text(String(format: "%.0f%%", progress * 100)) }
-                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(Color.white.opacity(0.45)).padding(.horizontal, 22)
+                        }
+
+                        VStack(spacing: 0) {
+                            Color.black.frame(height: bar)
+                                .overlay {
+                                    if !isCompact {
+                                        HStack { Text("VERSE ANAMORPHIC 2.39:1").tracking(4); Spacer(); Text(fmtTime(pos)) }
+                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle(Color.white.opacity(0.50)).padding(.horizontal, sz.width * 0.05)
+                                    }
+                                }
+                            Spacer()
+                            Color.black.frame(height: bar)
+                                .overlay {
+                                    if !isCompact {
+                                        HStack { Text("SCENE \(max(index + 1, 0)) / \(lines.count)"); Spacer(); Text(String(format: "%.0f%%", progress * 100)) }
+                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle(Color.white.opacity(0.50)).padding(.horizontal, sz.width * 0.05)
+                                    }
+                                }
+                        }
+
+                        VStack(spacing: isCompact ? 3 : 12) {
+                            if !isCompact && !text(index - 1).isEmpty && index > 0 {
+                                Text(text(index - 1))
+                                    .font(verseFont(s.font, max(12, heroSize * 0.52), .regular).italic())
+                                    .foregroundStyle(Color.white.opacity(0.38))
+                                    .lineLimit(1)
                             }
+                            Text(cur)
+                                .font(verseFont(s.font, heroSize, .semibold).italic())
+                                .foregroundStyle(Color.white)
+                                .shadow(color: .black, radius: 6, y: 2)
+                                .shadow(color: s.accent.opacity(0.45), radius: 14)
+                        }
+                        .multilineTextAlignment(.center)
+                        .minimumScaleFactor(0.4)
+                        .frame(maxWidth: sz.width * 0.86)
+                        .position(x: sz.width / 2, y: sz.height * 0.72)
+                        .id(index)
+                        .transition(.opacity)
                     }
-                    VStack(spacing: 8) {
-                        Text(text(index - 1)).font(s.f(15, .regular).italic()).opacity(0.35).lineLimit(1)
-                        Text(cur).font(s.f(30, .medium).italic())
-                    }
-                    .multilineTextAlignment(.center).minimumScaleFactor(0.4)
-                    .shadow(color: .black, radius: 3)
-                    .padding(.horizontal, 40)
-                    .position(x: g.size.width / 2, y: g.size.height * 0.74)
-                    .id(index).transition(.opacity)
+                    .animation(.easeInOut(duration: 0.3), value: index)
                 }
-                .animation(.easeInOut(duration: 0.3), value: index)
             }
 
         case .liquid:
-            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-                let sway = 0.5 * sin(t * 0.7)
+                let sway = 0.5 * sin(t * 0.8)
                 let fillGrad = LinearGradient(colors: [s.c(0), Color.white, s.c(1), s.c(2)],
                                               startPoint: UnitPoint(x: 0.5 + sway, y: 0),
                                               endPoint: UnitPoint(x: 0.5 - sway, y: 1))
-                ZStack {
-                    Canvas { c, sz in
-                        for j in 0..<3 {
-                            let jd = Double(j)
-                            let ph = t * (0.25 + jd * 0.11) + jd * 2.1
-                            let fx = 0.5 + 0.35 * CGFloat(sin(ph))
-                            let fy = 0.5 + 0.3 * CGFloat(cos(ph * 1.3))
-                            let ctr = CGPoint(x: sz.width * fx, y: sz.height * fy)
-                            let r = sz.width * 0.45
-                            c.fill(Path(ellipseIn: CGRect(x: ctr.x - r, y: ctr.y - r, width: 2 * r, height: 2 * r)),
-                                   with: .radialGradient(Gradient(colors: [s.c(j).opacity(0.75), .clear]),
-                                                         center: ctr, startRadius: 0, endRadius: r))
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let heroSize = max(16, min(80, min(sz.width * 0.095, sz.height * 0.14))) * CGFloat(s.scale)
+
+                    ZStack {
+                        Canvas { c, csz in
+                            for j in 0..<4 {
+                                let jd = Double(j)
+                                let ph = t * (0.30 + jd * 0.12) + jd * 1.9
+                                let fx = 0.5 + 0.34 * CGFloat(sin(ph))
+                                let fy = 0.5 + 0.30 * CGFloat(cos(ph * 1.25))
+                                let ctr = CGPoint(x: csz.width * fx, y: csz.height * fy)
+                                let r = max(csz.width, csz.height) * CGFloat(0.42 + 0.08 * lv.low)
+                                c.fill(Path(ellipseIn: CGRect(x: ctr.x - r, y: ctr.y - r, width: 2 * r, height: 2 * r)),
+                                       with: .radialGradient(Gradient(colors: [s.c(j).opacity(0.68), .clear]),
+                                                             center: ctr, startRadius: 0, endRadius: r))
+                            }
                         }
+                        Text(cur)
+                            .font(verseFont(s.font, heroSize, .black))
+                            .multilineTextAlignment(s.align)
+                            .minimumScaleFactor(0.3)
+                            .frame(maxWidth: sz.width * 0.88)
+                            .foregroundStyle(fillGrad)
+                            .shadow(color: Color.black.opacity(0.5), radius: 12)
+                            .offset(y: CGFloat(sin(t * 1.4) * (sz.height < 150 ? 2 : 6)))
+                            .position(x: sz.width * 0.5, y: sz.height * 0.5)
+                            .id(index)
+                            .transition(.opacity)
                     }
-                    Text(cur).font(s.f(66, .black)).multilineTextAlignment(s.align).minimumScaleFactor(0.3)
-                        .padding(48)
-                        .foregroundStyle(fillGrad)
-                        .id(index).transition(.opacity)
+                    .animation(.easeInOut(duration: 0.4), value: index)
                 }
-                .animation(.easeInOut(duration: 0.4), value: index)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
         case .synthwave:
-            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-                ZStack {
-                    Canvas { c, sz in
-                        let hz = sz.height * 0.58
-                        c.fill(Path(CGRect(x: 0, y: 0, width: sz.width, height: hz)),
-                               with: .linearGradient(Gradient(colors: [Color(red: 0.08, green: 0, blue: 0.2), Color(red: 0.9, green: 0.2, blue: 0.6)]),
-                                                     startPoint: .zero, endPoint: CGPoint(x: 0, y: hz)))
-                        let sr = sz.height * 0.2
-                        let sc = CGPoint(x: sz.width / 2, y: hz - sr * 0.3)
-                        c.drawLayer { l in
-                            l.clip(to: Path(CGRect(x: 0, y: 0, width: sz.width, height: hz)))
-                            l.fill(Path(ellipseIn: CGRect(x: sc.x - sr, y: sc.y - sr, width: 2 * sr, height: 2 * sr)),
-                                   with: .linearGradient(Gradient(colors: [Color.yellow, Color.orange, Color(red: 1, green: 0.2, blue: 0.5)]),
-                                                         startPoint: CGPoint(x: 0, y: sc.y - sr), endPoint: CGPoint(x: 0, y: sc.y + sr)))
+
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let heroSize = max(14, min(62, min(sz.width * 0.075, sz.height * 0.11))) * CGFloat(s.scale)
+
+                    ZStack {
+                        Canvas { c, csz in
+                            let hz = csz.height * 0.62
+                            c.fill(Path(CGRect(x: 0, y: 0, width: csz.width, height: hz)),
+                                   with: .linearGradient(Gradient(colors: [Color(red: 0.06, green: 0, blue: 0.18), Color(red: 0.82, green: 0.16, blue: 0.55)]),
+                                                         startPoint: .zero, endPoint: CGPoint(x: 0, y: hz)))
+
+                            // Twinkling retro grid stars
+                            for st in 0..<28 {
+                                let sx = Double((st * 7919) % 1000) / 1000.0 * Double(csz.width)
+                                let sy = Double((st * 104729) % 1000) / 1000.0 * Double(hz * 0.78)
+                                let tw = 0.3 + 0.7 * abs(sin(t * 2.0 + Double(st)))
+                                c.fill(Path(ellipseIn: CGRect(x: sx, y: sy, width: 2, height: 2)), with: .color(Color.white.opacity(tw)))
+                            }
+
+                            // Pulsing Retro Sun with horizontal scanline cutouts
+                            let sr = csz.height * CGFloat(0.24 + 0.025 * lv.low)
+                            let sc = CGPoint(x: csz.width / 2, y: hz - sr * 0.25)
+                            c.drawLayer { l in
+                                l.clip(to: Path(CGRect(x: 0, y: 0, width: csz.width, height: hz)))
+                                l.fill(Path(ellipseIn: CGRect(x: sc.x - sr, y: sc.y - sr, width: 2 * sr, height: 2 * sr)),
+                                       with: .linearGradient(Gradient(colors: [Color.yellow, Color.orange, Color(red: 1, green: 0.2, blue: 0.55)]),
+                                                             startPoint: CGPoint(x: 0, y: sc.y - sr), endPoint: CGPoint(x: 0, y: sc.y + sr)))
+                                // Horizontal scanline slices on bottom half of sun
+                                for cut in 0..<5 {
+                                    let cy = sc.y + CGFloat(cut) * (sr * 0.17)
+                                    let ch = max(2, sr * 0.055 * CGFloat(cut + 1) * 0.45)
+                                    l.fill(Path(CGRect(x: sc.x - sr, y: cy, width: sr * 2, height: ch)), with: .color(Color(red: 0.55, green: 0.08, blue: 0.36).opacity(0.85)))
+                                }
+                            }
+
+                            // Wireframe Mountain Horizon Silhouette
+                            var mt = Path()
+                            mt.move(to: CGPoint(x: 0, y: hz))
+                            let peaks = 8
+                            for p in 0...peaks {
+                                let px = csz.width * CGFloat(p) / CGFloat(peaks)
+                                let py = (p == 0 || p == peaks) ? hz : hz - csz.height * CGFloat(0.05 + 0.07 * abs(sin(Double(p) * 1.7 + 0.4)))
+                                mt.addLine(to: CGPoint(x: px, y: py))
+                            }
+                            mt.closeSubpath()
+                            c.fill(mt, with: .color(Color(red: 0.04, green: 0.01, blue: 0.12)))
+                            c.stroke(mt, with: .color(Color(red: 0.2, green: 0.9, blue: 1).opacity(0.65)), lineWidth: 1.5)
+
+                            // Scrolling 3D Cyber Grid
+                            c.fill(Path(CGRect(x: 0, y: hz, width: csz.width, height: csz.height - hz)),
+                                   with: .color(Color(red: 0.04, green: 0, blue: 0.11)))
+                            let gridCol = Color(red: 0.2, green: 0.95, blue: 1)
+                            let shift = (t * 0.75).truncatingRemainder(dividingBy: 1)
+                            for i in 0..<12 {
+                                let f = (Double(i) + shift) / 12
+                                let y = hz + (csz.height - hz) * CGFloat(f * f)
+                                var p = Path()
+                                p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: csz.width, y: y))
+                                c.stroke(p, with: .color(gridCol.opacity(0.2 + 0.65 * f)), lineWidth: 1.1)
+                            }
+                            for i in -10...10 {
+                                var p = Path()
+                                p.move(to: CGPoint(x: csz.width / 2, y: hz))
+                                p.addLine(to: CGPoint(x: csz.width / 2 + CGFloat(i) * csz.width * 0.13, y: csz.height))
+                                c.stroke(p, with: .color(gridCol.opacity(0.5)), lineWidth: 1)
+                            }
                         }
-                        c.fill(Path(CGRect(x: 0, y: hz, width: sz.width, height: sz.height - hz)),
-                               with: .color(Color(red: 0.05, green: 0, blue: 0.12)))
-                        let grid = Color(red: 0.2, green: 0.9, blue: 1)
-                        let shift = (t * 0.5).truncatingRemainder(dividingBy: 1)
-                        for i in 0..<10 {
-                            let f = (Double(i) + shift) / 10
-                            let y = hz + (sz.height - hz) * CGFloat(f * f)
-                            var p = Path()
-                            p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: sz.width, y: y))
-                            c.stroke(p, with: .color(grid.opacity(0.2 + 0.6 * f)), lineWidth: 1)
-                        }
-                        for i in -8...8 {
-                            var p = Path()
-                            p.move(to: CGPoint(x: sz.width / 2, y: hz))
-                            p.addLine(to: CGPoint(x: sz.width / 2 + CGFloat(i) * sz.width * 0.14, y: sz.height))
-                            c.stroke(p, with: .color(grid.opacity(0.5)), lineWidth: 1)
-                        }
+
+                        Text(cur)
+                            .font(verseFont(s.font, heroSize, .heavy).italic())
+                            .multilineTextAlignment(.center)
+                            .minimumScaleFactor(0.3)
+                            .foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0.45, blue: 0.85), Color.white, Color(red: 0.35, green: 0.95, blue: 1)],
+                                                            startPoint: .top, endPoint: .bottom))
+                            .shadow(color: Color.black.opacity(0.8), radius: 6, y: 2)
+                            .shadow(color: Color(red: 1, green: 0.2, blue: 0.6).opacity(0.85), radius: 18)
+                            .frame(maxWidth: sz.width * 0.86)
+                            .position(x: sz.width * 0.5, y: isCompact ? sz.height * 0.42 : sz.height * 0.40)
+                            .id(index)
+                            .transition(.opacity)
                     }
-                    Text(cur).font(s.f(44, .heavy).italic()).multilineTextAlignment(.center).minimumScaleFactor(0.3)
-                        .foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0.4, blue: 0.8), Color(red: 0.4, green: 0.9, blue: 1)],
-                                                        startPoint: .top, endPoint: .bottom))
-                        .shadow(color: Color(red: 1, green: 0.2, blue: 0.6).opacity(0.8), radius: 12)
-                        .padding(.horizontal, 40).padding(.top, 50)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .id(index).transition(.opacity)
+                    .animation(.easeInOut(duration: 0.3), value: index)
+                }
+            }
+
+        case .vinyl:
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let platterSize = isCompact ? min(sz.width * 0.36, sz.height * 0.72) : min(sz.width * 0.42, sz.height * 0.62)
+                    let heroSize = max(12, min(52, sz.height * 0.058)) * CGFloat(s.scale)
+
+                    HStack(spacing: isCompact ? 8 : sz.width * 0.05) {
+                        ZStack {
+                            Circle()
+                                .fill(s.accent.opacity(0.24 + 0.20 * lv.low))
+                                .frame(width: platterSize * 1.15, height: platterSize * 1.15)
+                                .blur(radius: isCompact ? 10 : 42)
+                                .scaleEffect(1.0 + 0.04 * lv.low)
+
+                            RecordView(size: platterSize, animated: animated)
+                                .shadow(color: .black.opacity(0.55), radius: isCompact ? 6 : 24, y: isCompact ? 2 : 10)
+                        }
+
+                        VStack(alignment: .leading, spacing: isCompact ? 2 : 14) {
+                            if !isCompact && !text(index - 1).isEmpty && index > 0 {
+                                Text(text(index - 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.40), .medium))
+                                    .foregroundStyle(Color.white.opacity(0.35))
+                                    .lineLimit(1)
+                            }
+
+                            Text(cur)
+                                .font(verseFont(s.font, heroSize, .heavy))
+                                .foregroundStyle(Color.white)
+                                .shadow(color: s.accent.opacity(0.6), radius: 14)
+                                .minimumScaleFactor(0.4)
+                                .id(index)
+                                .transition(.opacity)
+
+                            if !isCompact && !text(index + 1).isEmpty && index + 1 < lines.count {
+                                Text(text(index + 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.40), .medium))
+                                    .foregroundStyle(Color.white.opacity(0.35))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, isCompact ? 8 : sz.width * 0.06)
+                    .frame(width: sz.width, height: sz.height)
                 }
                 .animation(.easeInOut(duration: 0.3), value: index)
             }
 
-        case .vinyl:
-            HStack(spacing: 28) {
-                RecordView(size: 190 * CGFloat(min(s.scale, 1.2)), animated: animated)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(text(index - 1)).font(s.f(16, .medium)).opacity(0.35).lineLimit(1)
-                    Text(cur).font(s.f(38, .heavy)).minimumScaleFactor(0.4).id(index).transition(.opacity)
-                    Text(text(index + 1)).font(s.f(16, .medium)).opacity(0.35).lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(40)
-            .animation(.easeInOut(duration: 0.3), value: index)
-
         case .glitch:
-            let decay = max(0, 1 - glitchAge / 0.45)
-            let spreadK = 0.4 + s.scatter
-            let d = CGFloat(10 * decay * spreadK)
-            let jy = CGFloat(jit(index, 3)) * d * 0.3
-            ZStack {
-                Text(cur).foregroundStyle(Color.red).offset(x: d, y: jy).blendMode(.screen)
-                Text(cur).foregroundStyle(Color.cyan).offset(x: -d, y: -jy).blendMode(.screen)
-                Text(cur).foregroundStyle(Color.white)
-                Canvas { c, sz in
-                    var y: CGFloat = 0
-                    while y < sz.height {
-                        c.fill(Path(CGRect(x: 0, y: y, width: sz.width, height: 1)), with: .color(Color.black.opacity(0.22)))
-                        y += 4
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+                let decay = max(0, 1 - glitchAge / 0.45)
+                let spreadK = 0.4 + s.scatter
+                let d = CGFloat(12.0 * decay * spreadK)
+                let jy = CGFloat(cos(t * 53.0)) * d * 0.35
+
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let heroSize = max(16, min(74, min(sz.width * 0.088, sz.height * 0.13))) * CGFloat(s.scale)
+
+                    ZStack {
+                        // Horizontal Glitch Tear Slices across full screen
+                        Canvas { c, csz in
+                            var y: CGFloat = 0
+                            while y < csz.height {
+                                c.fill(Path(CGRect(x: 0, y: y, width: csz.width, height: 1)), with: .color(Color.black.opacity(0.24)))
+                                y += 4
+                            }
+                            if lv.transient > 0.35 || decay > 0.2 {
+                                for sIdx in 0..<5 {
+                                    let sy = (sin(t * 25.0 + Double(sIdx) * 3.1) * 0.5 + 0.5) * csz.height
+                                    let sh = CGFloat(2 + (sIdx % 3) * 2)
+                                    let sx = CGFloat(cos(t * 31.0 + Double(sIdx)) * 30)
+                                    c.fill(Path(CGRect(x: sx, y: sy, width: csz.width * 0.45, height: sh)),
+                                           with: .color((sIdx % 2 == 0 ? Color.cyan : Color.red).opacity(0.28)))
+                                }
+                            }
+                        }
+                        .allowsHitTesting(false)
+
+                        ZStack {
+                            Text(cur).foregroundStyle(Color.red.opacity(0.85)).offset(x: d, y: jy).blendMode(.screen)
+                            Text(cur).foregroundStyle(Color.cyan.opacity(0.85)).offset(x: -d, y: -jy).blendMode(.screen)
+                            Text(cur).foregroundStyle(Color.white)
+                        }
+                        .font(verseFont(s.font, heroSize, .black))
+                        .multilineTextAlignment(s.align)
+                        .minimumScaleFactor(0.3)
+                        .frame(maxWidth: sz.width * 0.88)
+                        .position(x: sz.width * 0.5, y: sz.height * 0.5)
                     }
                 }
-                .allowsHitTesting(false)
             }
-            .font(s.f(58, .black)).multilineTextAlignment(s.align).minimumScaleFactor(0.3).padding(48)
 
         case .orbit:
-            let ws = wordsOf(cur)
-            let wi = min(max(ws.count - 1, 0), Int(progress * Double(ws.count)))
-            GeometryReader { g in
-                let n = max(ws.count, 1)
-                ZStack {
-                    Ellipse().stroke(Color.white.opacity(0.08), lineWidth: 1)
-                        .frame(width: g.size.width * 0.68, height: g.size.height * 0.28)
-                        .position(x: g.size.width / 2, y: g.size.height * 0.58)
-                    ForEach(Array(ws.enumerated()), id: \.offset) { i, w in
-                        let step = 2 * Double.pi / Double(n)
-                        let a = Double.pi / 2 + Double(i - wi) * step
-                        let depth = (sin(a) + 1) / 2
-                        let ox = CGFloat(cos(a)) * g.size.width * 0.34
-                        let oy = CGFloat(sin(a)) * g.size.height * 0.14
-                        Text(w).font(s.f(40, .heavy))
-                            .foregroundStyle(i == wi ? s.accent : Color.white)
-                            .scaleEffect(0.55 + 0.6 * CGFloat(depth))
-                            .opacity(0.25 + 0.75 * depth)
-                            .blur(radius: CGFloat((1 - depth) * 2))
-                            .position(x: g.size.width / 2 + ox, y: g.size.height * 0.58 + oy)
-                            .zIndex(depth)
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+                let ws = wordsOf(cur)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: ws.count)
+                let wi = pacing.wordIndex
+                let smoothWi = Double(wi) + pacing.wordFraction
+
+                GeometryReader { g in
+                    let sz = g.size
+                    let n = max(ws.count, 1)
+                    let orbW = sz.width * 0.78
+                    let orbH = sz.height * 0.38
+                    let heroSize = max(12, min(52, min(sz.width * 0.068, sz.height * 0.095))) * CGFloat(s.scale)
+
+                    ZStack {
+                        Ellipse()
+                            .stroke(Color.white.opacity(0.12 + 0.10 * lv.mid), lineWidth: 1.2)
+                            .frame(width: orbW, height: orbH)
+                            .position(x: sz.width / 2, y: sz.height * 0.52)
+
+                        Ellipse()
+                            .stroke(s.accent.opacity(0.14 + 0.14 * lv.low), lineWidth: 1.0)
+                            .frame(width: orbW * 0.88, height: orbH * 0.88)
+                            .rotationEffect(.degrees(sin(t * 0.4) * 8))
+                            .position(x: sz.width / 2, y: sz.height * 0.52)
+
+                        ForEach(Array(ws.enumerated()), id: \.offset) { i, w in
+                            let step = 2 * Double.pi / Double(n)
+                            let a = Double.pi / 2 + (Double(i) - smoothWi) * step
+                            let depth = (sin(a) + 1) / 2
+                            let ox = CGFloat(cos(a)) * orbW * 0.5
+                            let oy = CGFloat(sin(a)) * orbH * 0.5 + CGFloat(sin(t * 1.5 + Double(i)) * 4)
+                            let isCurW = (i == wi)
+
+                            Text(s.upper ? w.uppercased() : w)
+                                .font(verseFont(s.font, heroSize, .heavy))
+                                .foregroundStyle(isCurW ? Color.white : Color.white.opacity(0.85))
+                                .shadow(color: isCurW ? s.accent.opacity(0.95) : .clear, radius: 18)
+                                .scaleEffect((0.52 + 0.62 * CGFloat(depth)) * (isCurW ? 1.06 : 1.0))
+                                .opacity(0.22 + 0.78 * depth)
+                                .blur(radius: isCurW ? 0 : CGFloat((1 - depth) * 2.2))
+                                .position(x: sz.width / 2 + ox, y: sz.height * 0.52 + oy)
+                                .zIndex(depth)
+                        }
                     }
                 }
-                .animation(.spring(duration: 0.55), value: wi)
+                .id(index)
             }
-            .id(index)
 
         case .cyberpunk:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
-                let smp = AudioReactor.shared.snapshot()
-                let pulse = smp.active ? Double(smp.low) : 0.35
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
 
-                VStack(spacing: 16) {
-                    HStack(spacing: 8) {
-                        Text("[ SYS // 0\(max(index + 1, 1)) ]").font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color(red: 0.0, green: 0.95, blue: 1.0))
-                        Rectangle().fill(Color(red: 0.0, green: 0.95, blue: 1.0).opacity(0.4)).frame(height: 1)
-                        Text("\(fmtTime(pos))").font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(Color(red: 1.0, green: 0.0, blue: 0.4))
-                    }
-                    .frame(maxWidth: 520)
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let heroSize = max(14, min(68, min(sz.width * 0.085, sz.height * 0.12))) * CGFloat(s.scale)
 
-                    Text(text(index - 1))
-                        .font(verseFont(s.font, 16 * CGFloat(s.scale), .medium))
-                        .foregroundStyle(Color(red: 0.0, green: 0.95, blue: 1.0).opacity(0.35))
-                        .lineLimit(1)
+                    VStack(spacing: isCompact ? 4 : max(14, sz.height * 0.032)) {
+                        if !isCompact {
+                            HStack(spacing: 10) {
+                                Text("[ SYS // 0\(max(index + 1, 1)) ]").font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(Color(red: 0.0, green: 0.95, blue: 1.0))
+                                Rectangle().fill(Color(red: 0.0, green: 0.95, blue: 1.0).opacity(0.45)).frame(height: 1)
+                                Text("\(fmtTime(pos))").font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(Color(red: 1.0, green: 0.0, blue: 0.42))
+                            }
+                            .frame(width: sz.width * 0.88)
 
-                    HStack(spacing: 12) {
-                        Text("«")
-                            .font(.system(size: 32, weight: .black, design: .monospaced))
-                            .foregroundStyle(Color(red: 1.0, green: 0.0, blue: 0.4))
-                            .rotationEffect(.degrees(sin(t * 3.0) * 8.0))
-
-                        ZStack {
-                            Text(cur)
-                                .font(s.f(46, .black))
-                                .foregroundStyle(Color(red: 0.0, green: 0.95, blue: 1.0).opacity(0.75))
-                                .offset(x: -3 * (1.0 + CGFloat(pulse)), y: 1)
-                                .blur(radius: 2)
-
-                            Text(cur)
-                                .font(s.f(46, .black))
-                                .foregroundStyle(Color(red: 1.0, green: 0.0, blue: 0.4).opacity(0.75))
-                                .offset(x: 3 * (1.0 + CGFloat(pulse)), y: -1)
-                                .blur(radius: 2)
-
-                            Text(cur)
-                                .font(s.f(46, .black))
-                                .foregroundStyle(Color.white)
-                                .shadow(color: Color(red: 0.0, green: 0.95, blue: 1.0).opacity(0.85), radius: 14)
+                            if !text(index - 1).isEmpty && index > 0 {
+                                Text(text(index - 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.36), .medium))
+                                    .foregroundStyle(Color(red: 0.0, green: 0.95, blue: 1.0).opacity(0.35))
+                                    .lineLimit(1)
+                            }
                         }
-                        .scaleEffect(1.0 + 0.04 * pulse)
-                        .multilineTextAlignment(.center)
-                        .minimumScaleFactor(0.35)
 
-                        Text("»")
-                            .font(.system(size: 32, weight: .black, design: .monospaced))
-                            .foregroundStyle(Color(red: 0.0, green: 0.95, blue: 1.0))
-                            .rotationEffect(.degrees(-sin(t * 3.0) * 8.0))
-                    }
-                    .id(index)
-                    .transition(.scale(scale: 0.92).combined(with: .opacity))
+                        HStack(spacing: isCompact ? 4 : 16) {
+                            Text("«")
+                                .font(.system(size: max(12, heroSize * 0.65), weight: .black, design: .monospaced))
+                                .foregroundStyle(Color(red: 1.0, green: 0.0, blue: 0.42))
+                                .rotationEffect(.degrees(sin(t * 3.0) * 8.0))
 
-                    GeometryReader { bg in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.1)).frame(height: 3)
-                            Capsule()
-                                .fill(LinearGradient(colors: [Color(red: 0.0, green: 0.95, blue: 1.0), Color(red: 1.0, green: 0.0, blue: 0.4)], startPoint: .leading, endPoint: .trailing))
-                                .frame(width: bg.size.width * CGFloat(progress), height: 3)
-                                .shadow(color: Color(red: 0.0, green: 0.95, blue: 1.0), radius: 6)
+                            ZStack {
+                                Text(cur)
+                                    .foregroundStyle(Color(red: 0.0, green: 0.95, blue: 1.0).opacity(0.78))
+                                    .offset(x: isCompact ? -1.5 : -3.0, y: 1)
+                                    .blur(radius: isCompact ? 0.5 : 1.8)
+
+                                Text(cur)
+                                    .foregroundStyle(Color(red: 1.0, green: 0.0, blue: 0.42).opacity(0.78))
+                                    .offset(x: isCompact ? 1.5 : 3.0, y: -1)
+                                    .blur(radius: isCompact ? 0.5 : 1.8)
+
+                                Text(cur)
+                                    .foregroundStyle(Color.white)
+                                    .shadow(color: Color(red: 0.0, green: 0.95, blue: 1.0).opacity(0.85), radius: 14)
+                            }
+                            .font(verseFont(s.font, heroSize, .black))
+                            .multilineTextAlignment(.center)
+                            .minimumScaleFactor(0.35)
+
+                            Text("»")
+                                .font(.system(size: max(12, heroSize * 0.65), weight: .black, design: .monospaced))
+                                .foregroundStyle(Color(red: 0.0, green: 0.95, blue: 1.0))
+                                .rotationEffect(.degrees(-sin(t * 3.0) * 8.0))
+                        }
+                        .frame(maxWidth: sz.width * 0.90)
+                        .id(index)
+                        .transition(.scale(scale: 0.92).combined(with: .opacity))
+
+                        if !isCompact {
+                            GeometryReader { bg in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.white.opacity(0.1)).frame(height: 3)
+                                    Capsule()
+                                        .fill(LinearGradient(colors: [Color(red: 0.0, green: 0.95, blue: 1.0), Color(red: 1.0, green: 0.0, blue: 0.42)], startPoint: .leading, endPoint: .trailing))
+                                        .frame(width: bg.size.width * CGFloat(progress), height: 3)
+                                        .shadow(color: Color(red: 0.0, green: 0.95, blue: 1.0), radius: 6)
+                                }
+                            }
+                            .frame(height: 3)
+                            .frame(width: sz.width * 0.72)
+
+                            if !text(index + 1).isEmpty && index + 1 < lines.count {
+                                Text(text(index + 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.36), .medium))
+                                    .foregroundStyle(Color(red: 0.0, green: 0.95, blue: 1.0).opacity(0.35))
+                                    .lineLimit(1)
+                            }
                         }
                     }
-                    .frame(height: 3)
-                    .frame(maxWidth: 420)
-
-                    Text(text(index + 1))
-                        .font(verseFont(s.font, 16 * CGFloat(s.scale), .medium))
-                        .foregroundStyle(Color(red: 0.0, green: 0.95, blue: 1.0).opacity(0.35))
-                        .lineLimit(1)
+                    .frame(width: sz.width, height: sz.height)
                 }
-                .padding(40)
                 .animation(.spring(response: 0.35, dampingFraction: 0.78), value: index)
             }
 
         case .quantum:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
-                let smp = AudioReactor.shared.snapshot()
-                let pulse = smp.active ? Double(smp.low) : 0.35
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let pulse = lv.low
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
 
-                VStack(spacing: 20) {
-                    HStack {
-                        Text("ψ [QUANTUM STATE 0\(max(index + 1, 1))]")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundStyle(s.accent.opacity(0.85))
-                        Spacer()
-                        Text("ENERGY: \(String(format: "%.2f", 4.2 + sin(t * 3.0) * 1.5)) eV")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color.cyan)
-                    }
-                    .frame(maxWidth: 520)
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let heroSize = max(14, min(68, min(sz.width * 0.085, sz.height * 0.12))) * CGFloat(s.scale)
 
                     ZStack {
-                        Canvas { c, canvasSize in
-                            let cnt = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
-                            let rX: CGFloat = 200
-                            let rY: CGFloat = 85
+                        Canvas { c, csz in
+                            let cnt = CGPoint(x: csz.width / 2, y: csz.height / 2)
+                            let rX: CGFloat = csz.width * 0.40 * CGFloat(1.0 + 0.04 * pulse)
+                            let rY: CGFloat = csz.height * 0.24 * CGFloat(1.0 + 0.04 * pulse)
 
-                            var p1 = Path()
-                            p1.addEllipse(in: CGRect(x: -rX, y: -rY, width: rX * 2, height: rY * 2))
-                            c.drawLayer { l in
-                                l.translateBy(x: cnt.x, y: cnt.y)
-                                l.rotate(by: .degrees(30 + t * 15))
-                                l.stroke(p1, with: .color(s.accent.opacity(0.45)), lineWidth: 1.5)
+                            for o in 0..<3 {
+                                let sign: Double = o % 2 == 0 ? 1 : -1
+                                let tilt = sign * (24.0 + Double(o) * 18.0) + sign * t * (14.0 + Double(o) * 4.0)
+                                let col = o == 0 ? s.accent : (o == 1 ? Color.cyan : s.c(1))
 
-                                let a1 = t * 3.5
-                                let ex1 = cos(a1) * Double(rX)
-                                let ey1 = sin(a1) * Double(rY)
-                                l.fill(Path(ellipseIn: CGRect(x: CGFloat(ex1) - 4, y: CGFloat(ey1) - 4, width: 8, height: 8)), with: .color(Color.white))
-                            }
+                                var orbit = Path()
+                                orbit.addEllipse(in: CGRect(x: -rX, y: -rY, width: rX * 2, height: rY * 2))
+                                c.drawLayer { l in
+                                    l.translateBy(x: cnt.x, y: cnt.y)
+                                    l.rotate(by: .degrees(tilt))
+                                    l.stroke(orbit, with: .color(col.opacity(0.40 + 0.18 * lv.mid)), lineWidth: isCompact ? 1 : 1.6)
 
-                            var p2 = Path()
-                            p2.addEllipse(in: CGRect(x: -rX, y: -rY, width: rX * 2, height: rY * 2))
-                            c.drawLayer { l in
-                                l.translateBy(x: cnt.x, y: cnt.y)
-                                l.rotate(by: .degrees(-30 - t * 18))
-                                l.stroke(p2, with: .color(Color.cyan.opacity(0.45)), lineWidth: 1.5)
-
-                                let a2 = -t * 4.0
-                                let ex2 = cos(a2) * Double(rX)
-                                let ey2 = sin(a2) * Double(rY)
-                                l.fill(Path(ellipseIn: CGRect(x: CGFloat(ex2) - 4, y: CGFloat(ey2) - 4, width: 8, height: 8)), with: .color(Color.cyan))
+                                    let a = sign * t * (2.6 + Double(o) * 0.7)
+                                    let ex = cos(a) * Double(rX)
+                                    let ey = sin(a) * Double(rY)
+                                    let er: CGFloat = isCompact ? 2.5 : 4.5
+                                    l.fill(Path(ellipseIn: CGRect(x: CGFloat(ex) - er, y: CGFloat(ey) - er, width: er * 2, height: er * 2)), with: .color(o == 0 ? Color.white : col))
+                                }
                             }
                         }
-                        .frame(width: 440, height: 200)
 
-                        Text(cur)
-                            .font(s.f(46, .heavy))
-                            .foregroundStyle(Color.white)
-                            .shadow(color: s.accent.opacity(0.95), radius: 24 * (1.0 + 0.2 * pulse))
-                            .shadow(color: Color.cyan.opacity(0.7), radius: 10)
-                            .multilineTextAlignment(.center)
-                            .minimumScaleFactor(0.35)
-                            .padding(.horizontal, 36)
-                            .scaleEffect(1.0 + 0.04 * pulse)
-                            .id(index)
-                            .transition(.scale(scale: 0.90).combined(with: .opacity))
+                        VStack(spacing: isCompact ? 4 : max(14, sz.height * 0.04)) {
+                            if !isCompact {
+                                HStack {
+                                    Text("ψ [QUANTUM STATE 0\(max(index + 1, 1))]")
+                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(s.accent.opacity(0.88))
+                                    Spacer()
+                                    Text("ENERGY: \(String(format: "%.2f", 4.2 + lv.low * 3.5 + sin(t * 2.0) * 0.8)) eV")
+                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(Color.cyan)
+                                }
+                                .frame(width: sz.width * 0.86)
+                                .padding(.top, max(24, sz.height * 0.05))
+                            }
+
+                            Spacer(minLength: 0)
+
+                            Text(cur)
+                                .font(verseFont(s.font, heroSize, .heavy))
+                                .foregroundStyle(Color.white)
+                                .shadow(color: s.accent.opacity(0.95), radius: 24)
+                                .shadow(color: Color.cyan.opacity(0.7), radius: 10)
+                                .multilineTextAlignment(.center)
+                                .minimumScaleFactor(0.35)
+                                .frame(maxWidth: sz.width * 0.88)
+                                .id(index)
+                                .transition(.scale(scale: 0.90).combined(with: .opacity))
+
+                            Spacer(minLength: 0)
+
+                            if !isCompact && !text(index + 1).isEmpty && index + 1 < lines.count {
+                                Text(text(index + 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.35), .medium))
+                                    .foregroundStyle(s.accent.opacity(0.40))
+                                    .lineLimit(1)
+                                    .padding(.bottom, max(24, sz.height * 0.05))
+                            }
+                        }
+                        .frame(width: sz.width, height: sz.height)
                     }
-
-                    Text(text(index + 1))
-                        .font(s.f(17, .medium))
-                        .foregroundStyle(s.accent.opacity(0.35))
-                        .lineLimit(1)
                 }
-                .padding(40)
                 .animation(.spring(response: 0.35, dampingFraction: 0.78), value: index)
             }
 
         case .whisper:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
 
-                VStack(spacing: 20) {
-                    ForEach(-2...2, id: \.self) { offset in
-                        let i = index + offset
-                        let isCurrent = offset == 0
-                        let dist = abs(offset)
-                        let driftY = sin(t * 0.8 + Double(offset) * 1.5) * (isCurrent ? 2.0 : 4.0)
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let curSize = max(13, min(54, sz.height * 0.064)) * CGFloat(s.scale)
+                    let sideSize = max(9, min(30, sz.height * 0.034)) * CGFloat(s.scale)
 
-                        Text(text(i))
-                            .font(s.f(isCurrent ? 38 : 22, isCurrent ? .semibold : .regular))
-                            .foregroundStyle(isCurrent ? Color.white : Color.white.opacity(0.35 - Double(dist) * 0.12))
-                            .blur(radius: isCurrent ? 0 : CGFloat(dist) * 3.5)
-                            .scaleEffect(isCurrent ? 1.0 : (1.0 - CGFloat(dist) * 0.05))
-                            .offset(y: CGFloat(driftY))
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 30)
+                    ZStack {
+                        // Billowing misty dust motes drifting upward across screen
+                        Canvas { c, csz in
+                            for i in 0..<20 {
+                                let x = (sin(Double(i) * 2.1 + t * 0.25) * 0.45 + 0.5) * csz.width
+                                let y = (1.0 - (t * 0.035 + Double(i) / 20.0).truncatingRemainder(dividingBy: 1.0)) * csz.height
+                                let r = CGFloat(2 + (i % 3))
+                                c.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                                       with: .color(Color.white.opacity(0.14 + 0.08 * lv.mid)))
+                            }
+                        }
+
+                        VStack(spacing: isCompact ? 4 : max(16, sz.height * 0.035)) {
+                            ForEach(-2...2, id: \.self) { offset in
+                                let i = index + offset
+                                let lineStr = (i >= 0 && i < lines.count) ? text(i) : ""
+                                let isCurrent = offset == 0
+                                let dist = abs(offset)
+                                let driftY = sin(t * 0.9 + Double(offset) * 1.5) * (isCurrent ? 3.0 : 5.5)
+
+                                if !lineStr.isEmpty && (!isCompact || dist <= 1) {
+                                    Text(lineStr)
+                                        .font(verseFont(s.font, isCurrent ? curSize : sideSize, isCurrent ? .semibold : .regular))
+                                        .foregroundStyle(isCurrent ? Color.white : Color.white.opacity(max(0.10, 0.38 - Double(dist) * 0.12)))
+                                        .blur(radius: isCurrent ? 0 : CGFloat(dist) * (isCompact ? 1.2 : 3.2))
+                                        .scaleEffect(isCurrent ? 1.0 : (1.0 - CGFloat(dist) * 0.05))
+                                        .offset(y: CGFloat(driftY))
+                                        .multilineTextAlignment(.center)
+                                }
+                            }
+                        }
+                        .frame(width: sz.width * 0.88)
+                        .position(x: sz.width * 0.5, y: sz.height * 0.5)
                     }
                 }
-                .padding(40)
                 .animation(.spring(response: 0.45, dampingFraction: 0.80), value: index)
             }
 
         case .zen:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
                 let dropPulse = 0.5 + 0.5 * sin(t * 2.0)
 
-                HStack(spacing: 36) {
-                    VStack(spacing: 0) {
-                        Circle()
-                            .fill(s.accent.opacity(0.85))
-                            .frame(width: 7 + 2 * CGFloat(dropPulse), height: 7 + 2 * CGFloat(dropPulse))
-                            .shadow(color: s.accent.opacity(0.8), radius: 8)
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let heroSize = max(13, min(56, sz.height * 0.064)) * CGFloat(s.scale)
 
-                        Rectangle()
-                            .fill(LinearGradient(colors: [s.accent.opacity(0.75), s.accent.opacity(0.15), .clear], startPoint: .top, endPoint: .bottom))
-                            .frame(width: 1.5, height: 190)
+                    ZStack {
+                        // Full-screen expanding Zen pond water ripples
+                        Canvas { c, csz in
+                            let cx = csz.width * 0.22
+                            let cy = csz.height * 0.5
+                            let maxR = max(csz.width, csz.height) * 0.65
+                            for rIdx in 0..<4 {
+                                let phase = (t * 0.22 + Double(rIdx) * 0.25).truncatingRemainder(dividingBy: 1.0)
+                                let rad = max(10, CGFloat(phase) * maxR)
+                                let alpha = (1.0 - phase) * (0.20 + 0.12 * lv.low)
+                                c.stroke(Path(ellipseIn: CGRect(x: cx - rad, y: cy - rad, width: rad * 2, height: rad * 2)),
+                                         with: .color(s.accent.opacity(alpha)), lineWidth: 1.4)
+                            }
+                        }
+
+                        HStack(spacing: isCompact ? 10 : sz.width * 0.04) {
+                            VStack(spacing: 0) {
+                                Circle()
+                                    .fill(s.accent.opacity(0.88))
+                                    .frame(width: (isCompact ? 5 : 9) + 3 * CGFloat(dropPulse), height: (isCompact ? 5 : 9) + 3 * CGFloat(dropPulse))
+                                    .shadow(color: s.accent.opacity(0.85), radius: 10)
+
+                                Rectangle()
+                                    .fill(LinearGradient(colors: [s.accent.opacity(0.80), s.accent.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom))
+                                    .frame(width: isCompact ? 1.0 : 2.0, height: sz.height * 0.52)
+                            }
+
+                            VStack(alignment: .leading, spacing: isCompact ? 3 : max(14, sz.height * 0.03)) {
+                                if !isCompact && !text(index - 1).isEmpty && index > 0 {
+                                    Text(text(index - 1))
+                                        .font(verseFont(s.font, max(13, heroSize * 0.40), .light))
+                                        .foregroundStyle(Color.white.opacity(0.32))
+                                        .lineLimit(1)
+                                }
+
+                                Text(cur)
+                                    .font(verseFont(s.font, heroSize, .light))
+                                    .foregroundStyle(Color.white)
+                                    .lineSpacing(6)
+                                    .minimumScaleFactor(0.4)
+                                    .shadow(color: Color.black.opacity(0.8), radius: 5)
+                                    .id(index)
+                                    .transition(.opacity.combined(with: .offset(x: 8)))
+
+                                if !isCompact && !text(index + 1).isEmpty && index + 1 < lines.count {
+                                    Text(text(index + 1))
+                                        .font(verseFont(s.font, max(13, heroSize * 0.40), .light))
+                                        .foregroundStyle(Color.white.opacity(0.32))
+                                        .lineLimit(1)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.horizontal, isCompact ? 10 : sz.width * 0.08)
+                        .frame(width: sz.width, height: sz.height)
                     }
-
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text(text(index - 1))
-                            .font(s.f(17, .light))
-                            .foregroundStyle(Color.white.opacity(0.30))
-                            .lineLimit(1)
-
-                        Text(cur)
-                            .font(s.f(40, .light))
-                            .foregroundStyle(Color.white)
-                            .lineSpacing(6)
-                            .minimumScaleFactor(0.4)
-                            .shadow(color: Color.black.opacity(0.8), radius: 4)
-                            .id(index)
-                            .transition(.opacity.combined(with: .offset(x: 8)))
-
-                        Text(text(index + 1))
-                            .font(s.f(17, .light))
-                            .foregroundStyle(Color.white.opacity(0.30))
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(50)
                 .animation(.spring(response: 0.45, dampingFraction: 0.82), value: index)
             }
 
         case .prism:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
-                let smp = AudioReactor.shared.snapshot()
-                let pulse = smp.active ? Double(smp.low) : 0.35
-                let split: CGFloat = 3.0 + 3.5 * CGFloat(pulse)
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+                let split: CGFloat = 3.5
 
-                VStack(spacing: 16) {
-                    Text(text(index - 1))
-                        .font(s.f(17, .semibold))
-                        .foregroundStyle(Color.white.opacity(0.25))
-                        .lineLimit(1)
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let heroSize = max(15, min(72, min(sz.width * 0.088, sz.height * 0.13))) * CGFloat(s.scale)
 
                     ZStack {
-                        Text(cur)
-                            .font(s.f(50, .heavy))
-                            .foregroundStyle(Color.red)
-                            .offset(x: -split, y: 0)
-                            .blendMode(.screen)
+                        // Rotating Diamond Glass Facets across whole screen
+                        Canvas { c, csz in
+                            let cnt = CGPoint(x: csz.width / 2, y: csz.height / 2)
+                            let rad = min(csz.width, csz.height) * 0.42
+                            for f in 0..<3 {
+                                let a = t * (0.20 + Double(f) * 0.12) * (f % 2 == 0 ? 1 : -1)
+                                let scale = 1.0 - CGFloat(f) * 0.22
+                                let r = rad * scale
+                                c.drawLayer { l in
+                                    l.translateBy(x: cnt.x, y: cnt.y)
+                                    l.rotate(by: .radians(a))
+                                    var d = Path()
+                                    d.move(to: CGPoint(x: 0, y: -r))
+                                    d.addLine(to: CGPoint(x: r * 1.15, y: 0))
+                                    d.addLine(to: CGPoint(x: 0, y: r))
+                                    d.addLine(to: CGPoint(x: -r * 1.15, y: 0))
+                                    d.closeSubpath()
+                                    l.stroke(d, with: .color(Color.white.opacity(0.10 + 0.10 * lv.high)), lineWidth: 1.2)
+                                }
+                            }
+                        }
 
-                        Text(cur)
-                            .font(s.f(50, .heavy))
-                            .foregroundStyle(Color.cyan)
-                            .offset(x: split, y: 0)
-                            .blendMode(.screen)
+                        VStack(spacing: isCompact ? 4 : max(16, sz.height * 0.04)) {
+                            if !isCompact && !text(index - 1).isEmpty && index > 0 {
+                                Text(text(index - 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.36), .semibold))
+                                    .foregroundStyle(Color.white.opacity(0.28))
+                                    .lineLimit(1)
+                            }
 
-                        Text(cur)
-                            .font(s.f(50, .heavy))
-                            .foregroundStyle(Color.white)
+                            ZStack {
+                                Text(cur)
+                                    .foregroundStyle(Color.red)
+                                    .offset(x: isCompact ? -1.5 : -split, y: CGFloat(sin(t * 2.0) * 1.5))
+                                    .blendMode(.screen)
+
+                                Text(cur)
+                                    .foregroundStyle(Color.cyan)
+                                    .offset(x: isCompact ? 1.5 : split, y: CGFloat(-sin(t * 2.0) * 1.5))
+                                    .blendMode(.screen)
+
+                                Text(cur)
+                                    .foregroundStyle(Color.white)
+                            }
+                            .font(verseFont(s.font, heroSize, .heavy))
+                            .multilineTextAlignment(.center)
+                            .minimumScaleFactor(0.35)
+                            .frame(maxWidth: sz.width * 0.88)
+                            .id(index)
+                            .transition(.scale(scale: 0.94).combined(with: .opacity))
+
+                            if !isCompact && !text(index + 1).isEmpty && index + 1 < lines.count {
+                                Text(text(index + 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.36), .semibold))
+                                    .foregroundStyle(Color.white.opacity(0.28))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .frame(width: sz.width, height: sz.height)
                     }
-                    .scaleEffect(1.0 + 0.03 * pulse)
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.35)
-                    .id(index)
-                    .transition(.scale(scale: 0.94).combined(with: .opacity))
-
-                    Text(text(index + 1))
-                        .font(s.f(17, .semibold))
-                        .foregroundStyle(Color.white.opacity(0.25))
-                        .lineLimit(1)
                 }
-                .padding(40)
                 .animation(.spring(response: 0.35, dampingFraction: 0.78), value: index)
             }
 
         case .aurora:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-                let shift = sin(t * 0.8) * 0.3
+                let shift = sin(t * 0.8) * 0.35
 
-                VStack(spacing: 18) {
-                    Text(text(index - 1))
-                        .font(s.f(17, .medium).italic())
-                        .foregroundStyle(Color(red: 0.2, green: 0.9, blue: 0.7).opacity(0.3))
-                        .lineLimit(1)
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let heroSize = max(15, min(68, min(sz.width * 0.085, sz.height * 0.12))) * CGFloat(s.scale)
 
-                    Text(cur)
-                        .font(s.f(48, .bold).italic())
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [Color(red: 0.2, green: 1.0, blue: 0.7), Color(red: 0.3, green: 0.7, blue: 1.0), Color(red: 0.8, green: 0.4, blue: 1.0)],
-                                startPoint: UnitPoint(x: 0.2 + shift, y: 0),
-                                endPoint: UnitPoint(x: 0.8 - shift, y: 1)
+                    VStack(spacing: isCompact ? 4 : max(18, sz.height * 0.04)) {
+                        if !isCompact && !text(index - 1).isEmpty && index > 0 {
+                            Text(text(index - 1))
+                                .font(verseFont(s.font, max(13, heroSize * 0.36), .medium).italic())
+                                .foregroundStyle(Color(red: 0.2, green: 0.95, blue: 0.7).opacity(0.32))
+                                .lineLimit(1)
+                        }
+
+                        Text(cur)
+                            .font(verseFont(s.font, heroSize, .bold).italic())
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [Color(red: 0.2, green: 1.0, blue: 0.72), Color(red: 0.3, green: 0.72, blue: 1.0), Color(red: 0.82, green: 0.42, blue: 1.0)],
+                                    startPoint: UnitPoint(x: 0.2 + shift, y: 0),
+                                    endPoint: UnitPoint(x: 0.8 - shift, y: 1)
+                                )
                             )
-                        )
-                        .shadow(color: Color(red: 0.2, green: 0.9, blue: 0.7).opacity(0.75), radius: 20)
-                        .multilineTextAlignment(.center)
-                        .minimumScaleFactor(0.35)
-                        .id(index)
-                        .transition(.scale(scale: 0.95).combined(with: .opacity))
+                            .shadow(color: Color(red: 0.2, green: 0.92, blue: 0.72).opacity(0.75), radius: 22)
+                            .multilineTextAlignment(.center)
+                            .minimumScaleFactor(0.35)
+                            .frame(maxWidth: sz.width * 0.88)
+                            .offset(y: CGFloat(sin(t * 1.1) * (isCompact ? 1.5 : 4)))
+                            .id(index)
+                            .transition(.scale(scale: 0.95).combined(with: .opacity))
 
-                    Text(text(index + 1))
-                        .font(s.f(17, .medium).italic())
-                        .foregroundStyle(Color(red: 0.3, green: 0.7, blue: 1.0).opacity(0.3))
-                        .lineLimit(1)
+                        if !isCompact && !text(index + 1).isEmpty && index + 1 < lines.count {
+                            Text(text(index + 1))
+                                .font(verseFont(s.font, max(13, heroSize * 0.36), .medium).italic())
+                                .foregroundStyle(Color(red: 0.3, green: 0.72, blue: 1.0).opacity(0.32))
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(width: sz.width, height: sz.height)
                 }
-                .padding(40)
                 .animation(.spring(response: 0.38, dampingFraction: 0.80), value: index)
             }
 
@@ -1563,19 +2508,22 @@ struct SyncedLyrics: View {
 
         case .spotlight:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
-                let smp = AudioReactor.shared.snapshot()
-                let pulse = smp.active ? Double(smp.low) : 0.35
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
+                let pulse = lv.low
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
 
                 GeometryReader { geo in
                     let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let heroSize = max(15, min(68, min(sz.width * 0.085, sz.height * 0.12))) * CGFloat(s.scale)
 
                     ZStack {
                         Canvas { c, canvasSize in
-                            let topCenter = CGPoint(x: canvasSize.width / 2 + sin(t * 0.4) * 30, y: 0)
-                            let bottomW = canvasSize.width * 0.55
-                            let b0 = CGPoint(x: canvasSize.width / 2 - bottomW / 2, y: canvasSize.height)
-                            let b1 = CGPoint(x: canvasSize.width / 2 + bottomW / 2, y: canvasSize.height)
+                            let sway = sin(t * 0.45) * canvasSize.width * 0.16
+                            let topCenter = CGPoint(x: canvasSize.width / 2, y: 0)
+                            let bottomW = canvasSize.width * 0.62
+                            let b0 = CGPoint(x: canvasSize.width / 2 + sway - bottomW / 2, y: canvasSize.height)
+                            let b1 = CGPoint(x: canvasSize.width / 2 + sway + bottomW / 2, y: canvasSize.height)
 
                             var cone = Path()
                             cone.move(to: topCenter)
@@ -1586,106 +2534,135 @@ struct SyncedLyrics: View {
                             c.fill(
                                 cone,
                                 with: .linearGradient(
-                                    Gradient(colors: [s.accent.opacity(0.35), s.accent.opacity(0.08), .clear]),
+                                    Gradient(colors: [s.accent.opacity(0.36 + 0.14 * pulse), s.accent.opacity(0.08), .clear]),
                                     startPoint: topCenter,
-                                    endPoint: CGPoint(x: canvasSize.width / 2, y: canvasSize.height)
+                                    endPoint: CGPoint(x: canvasSize.width / 2 + sway, y: canvasSize.height)
                                 )
                             )
 
-                            let poolRect = CGRect(x: canvasSize.width * 0.25, y: canvasSize.height * 0.75, width: canvasSize.width * 0.50, height: canvasSize.height * 0.25)
+                            let poolRect = CGRect(x: canvasSize.width * 0.25 + sway * 0.6, y: canvasSize.height * 0.74, width: canvasSize.width * 0.50, height: canvasSize.height * 0.26)
                             c.fill(Path(ellipseIn: poolRect), with: .radialGradient(
-                                Gradient(colors: [s.accent.opacity(0.25), .clear]),
-                                center: CGPoint(x: canvasSize.width / 2, y: canvasSize.height * 0.85),
+                                Gradient(colors: [s.accent.opacity(0.28 + 0.14 * pulse), .clear]),
+                                center: CGPoint(x: canvasSize.width / 2 + sway * 0.6, y: canvasSize.height * 0.85),
                                 startRadius: 0,
                                 endRadius: canvasSize.width * 0.25
                             ))
+
+                            // Floating illuminated dust motes dancing inside cone
+                            for m in 0..<20 {
+                                let mx = (sin(Double(m) * 1.9 + t * 0.35) * 0.34 + 0.5) * canvasSize.width
+                                let my = (cos(Double(m) * 2.4 + t * 0.25) * 0.42 + 0.5) * canvasSize.height
+                                c.fill(Path(ellipseIn: CGRect(x: mx - 1.5, y: my - 1.5, width: 3, height: 3)), with: .color(Color.white.opacity(0.30)))
+                            }
                         }
 
-                        VStack(spacing: 16) {
-                            Text(text(index - 1))
-                                .font(s.f(17, .medium))
-                                .foregroundStyle(Color.white.opacity(0.30))
-                                .lineLimit(1)
+                        VStack(spacing: isCompact ? 4 : max(16, sz.height * 0.04)) {
+                            if !isCompact && !text(index - 1).isEmpty && index > 0 {
+                                Text(text(index - 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.36), .medium))
+                                    .foregroundStyle(Color.white.opacity(0.32))
+                                    .lineLimit(1)
+                            }
 
                             Text(cur)
-                                .font(s.f(50, .black))
+                                .font(verseFont(s.font, heroSize, .black))
                                 .foregroundStyle(Color.white)
                                 .shadow(color: Color.black.opacity(0.9), radius: 8, x: 0, y: 3)
-                                .shadow(color: s.accent.opacity(0.95), radius: 26 * (1.0 + 0.25 * pulse))
+                                .shadow(color: s.accent.opacity(0.95), radius: 26)
                                 .shadow(color: .white.opacity(0.9), radius: 8)
-                                .scaleEffect(1.0 + 0.04 * pulse)
                                 .multilineTextAlignment(.center)
                                 .minimumScaleFactor(0.35)
+                                .frame(maxWidth: sz.width * 0.88)
                                 .id(index)
                                 .transition(.scale(scale: 0.92).combined(with: .opacity))
 
-                            Text(text(index + 1))
-                                .font(s.f(17, .medium))
-                                .foregroundStyle(Color.white.opacity(0.30))
-                                .lineLimit(1)
+                            if !isCompact && !text(index + 1).isEmpty && index + 1 < lines.count {
+                                Text(text(index + 1))
+                                    .font(verseFont(s.font, max(13, heroSize * 0.36), .medium))
+                                    .foregroundStyle(Color.white.opacity(0.32))
+                                    .lineLimit(1)
+                            }
                         }
-                        .padding(40)
-                        .position(x: sz.width / 2, y: sz.height / 2)
+                        .frame(width: sz.width, height: sz.height)
                     }
                 }
                 .animation(.spring(response: 0.38, dampingFraction: 0.78), value: index)
             }
 
         case .magazine:
-            EditorialMagazineView(cur: cur, prev: text(index - 1), next: text(index + 1), lineNum: index + 1, total: lines.count, accent: s.accent, s: s)
+            EditorialMagazineView(cur: cur, prev: text(index - 1), next: text(index + 1), lineNum: index + 1, total: lines.count, accent: s.accent, animated: animated, s: s)
                 .id(index)
                 .transition(.opacity)
 
         case .ipod:
-            IPodClassicView(cur: cur, next: text(index + 1), pos: pos, dur: lineDur, progress: progress, s: s)
+            IPodClassicView(cur: cur, next: text(index + 1), pos: pos, dur: lineDur, progress: progress, animated: animated, s: s)
                 .id(index)
                 .transition(.opacity)
 
         case .matrix:
             TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-                let cursorOn = (Int(t * 2.5) % 2 == 0)
+                let cursorOn = (Int(t * 2.8) % 2 == 0)
+                let glyphs = ["ｦ", "ｱ", "ｳ", "ｴ", "ｵ", "ｶ", "ｷ", "ｹ", "ｺ", "0", "1", "7", "9", "X", "Z"]
+                let elapsed = (index >= 0 && index < lines.count) ? max(0, pos - lines[index].time) : 0
+                let decodeProgress = min(1.0, elapsed / 0.55)
+                let decodedCur: String = {
+                    if !animated || decodeProgress >= 1.0 { return cur }
+                    let chars = Array(cur)
+                    let locked = Int(Double(chars.count) * decodeProgress)
+                    return String(chars.enumerated().map { idx, ch in
+                        if ch == " " || idx < locked { return ch }
+                        let gi = (idx * 7 + Int(t * 22)) % glyphs.count
+                        return Character(glyphs[gi])
+                    })
+                }()
 
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(text(index - 1))
-                        .font(.system(size: 16 * CGFloat(s.scale), weight: .medium, design: .monospaced))
-                        .foregroundStyle(Color(red: 0.0, green: 0.9, blue: 0.3).opacity(0.35))
-                        .lineLimit(1)
+                GeometryReader { geo in
+                    let sz = geo.size
+                    let isCompact = sz.height < 150
+                    let heroSize = max(13, min(56, sz.height * 0.068)) * CGFloat(s.scale)
 
-                    HStack(spacing: 8) {
-                        Text(">").font(.system(size: 32 * CGFloat(s.scale), weight: .black, design: .monospaced))
-                            .foregroundStyle(Color(red: 0.0, green: 1.0, blue: 0.4))
-                            .shadow(color: Color(red: 0.0, green: 1.0, blue: 0.4), radius: 8)
+                    VStack(alignment: .leading, spacing: isCompact ? 4 : max(16, sz.height * 0.036)) {
+                        if !isCompact && !text(index - 1).isEmpty && index > 0 {
+                            Text(text(index - 1))
+                                .font(.system(size: max(12, heroSize * 0.36), weight: .medium, design: .monospaced))
+                                .foregroundStyle(Color(red: 0.0, green: 0.9, blue: 0.3).opacity(0.38))
+                                .lineLimit(1)
+                        }
 
-                        Text(cur)
-                            .font(.system(size: 42 * CGFloat(s.scale), weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color.white)
-                            .shadow(color: Color(red: 0.0, green: 1.0, blue: 0.35), radius: 16)
-                            .multilineTextAlignment(.leading)
-                            .minimumScaleFactor(0.35)
-
-                        if cursorOn {
-                            Text("█")
-                                .font(.system(size: 32 * CGFloat(s.scale), weight: .black, design: .monospaced))
+                        HStack(alignment: .top, spacing: isCompact ? 4 : 12) {
+                            Text(">")
+                                .font(.system(size: heroSize * 0.85, weight: .black, design: .monospaced))
                                 .foregroundStyle(Color(red: 0.0, green: 1.0, blue: 0.4))
+                                .shadow(color: Color(red: 0.0, green: 1.0, blue: 0.4), radius: 8)
+
+                            Text(decodedCur + (cursorOn ? " █" : ""))
+                                .font(.system(size: heroSize, weight: .bold, design: .monospaced))
+                                .foregroundStyle(Color.white)
+                                .shadow(color: Color(red: 0.0, green: 1.0, blue: 0.35), radius: 18 * (1.0 + 0.2 * lv.low))
+                                .multilineTextAlignment(.leading)
+                                .minimumScaleFactor(0.35)
+                        }
+                        .frame(maxWidth: sz.width * 0.88, alignment: .leading)
+                        .id(index)
+                        .transition(.asymmetric(
+                            insertion: .scale(scale: 0.94).combined(with: .opacity).combined(with: .offset(x: -10)),
+                            removal: .opacity
+                        ))
+
+                        if !isCompact && !text(index + 1).isEmpty && index + 1 < lines.count {
+                            Text(text(index + 1))
+                                .font(.system(size: max(12, heroSize * 0.36), weight: .medium, design: .monospaced))
+                                .foregroundStyle(Color(red: 0.0, green: 0.9, blue: 0.3).opacity(0.38))
+                                .lineLimit(1)
                         }
                     }
-                    .id(index)
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.92).combined(with: .opacity).combined(with: .offset(x: -12)),
-                        removal: .opacity
-                    ))
-
-                    Text(text(index + 1))
-                        .font(.system(size: 16 * CGFloat(s.scale), weight: .medium, design: .monospaced))
-                        .foregroundStyle(Color(red: 0.0, green: 0.9, blue: 0.3).opacity(0.35))
-                        .lineLimit(1)
+                    .padding(.horizontal, isCompact ? 10 : sz.width * 0.06)
+                    .frame(width: sz.width, height: sz.height, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(48)
                 .animation(.spring(response: 0.35, dampingFraction: 0.78), value: index)
             }
-            .animation(.easeInOut(duration: 0.25), value: index)
 
         case .horizon:
             HorizonThemeView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s)
@@ -1708,7 +2685,8 @@ struct SyncedLyrics: View {
                 .transition(.opacity)
 
         case .cotodamaCanvas:
-            CotodamaCanvasView(cur: cur, next: text(index + 1), index: index, progress: progress, accent: s.accent, animated: animated, s: s)
+            let p = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: wordsOf(cur).count).spokenProgress
+            CotodamaCanvasView(cur: cur, next: text(index + 1), index: index, progress: p, accent: s.accent, animated: animated, s: s)
                 .id(index)
                 .transition(.asymmetric(
                     insertion: .opacity.combined(with: .scale(scale: 0.96)),
@@ -1716,17 +2694,20 @@ struct SyncedLyrics: View {
                 ))
 
         case .cotodamaFlow:
-            CotodamaFlowView(cur: cur, prev: text(index - 1), next: text(index + 1), index: index, progress: progress, accent: s.accent, animated: animated, s: s)
+            let p = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: wordsOf(cur).count).spokenProgress
+            CotodamaFlowView(cur: cur, prev: text(index - 1), next: text(index + 1), index: index, progress: p, accent: s.accent, animated: animated, s: s)
                 .id(index)
                 .transition(.opacity)
 
         case .cotodamaBeat:
-            CotodamaBeatView(cur: cur, next: text(index + 1), index: index, progress: progress, accent: s.accent, animated: animated, s: s)
+            let p = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: wordsOf(cur).count).spokenProgress
+            CotodamaBeatView(cur: cur, next: text(index + 1), index: index, progress: p, accent: s.accent, animated: animated, s: s)
                 .id(index)
                 .transition(.scale(scale: 1.04).combined(with: .opacity))
 
         case .cotodamaBox:
-            CotodamaBoxView(cur: cur, next: text(index + 1), index: index, progress: progress, accent: s.accent, animated: animated, s: s)
+            let p = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: wordsOf(cur).count).spokenProgress
+            CotodamaBoxView(cur: cur, next: text(index + 1), index: index, progress: p, accent: s.accent, animated: animated, s: s)
                 .id(index)
                 .transition(.opacity)
 
@@ -1764,6 +2745,31 @@ struct SyncedLyrics: View {
             HyperdriveTunnelView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s)
                 .id(index)
                 .transition(.opacity)
+
+        case .newspaper:
+            NewspaperLyricsView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s, isLockOverlay: isLockOverlay)
+                .id(index)
+                .transition(.opacity)
+
+        case .bookHighlight:
+            BookHighlightLyricsView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s, isLockOverlay: isLockOverlay)
+                .id(index)
+                .transition(.opacity)
+
+        case .acidPop:
+            AcidPopLyricsView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s, isLockOverlay: isLockOverlay)
+                .id(index)
+                .transition(.opacity)
+
+        case .watermarkEcho:
+            WatermarkEchoLyricsView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s, isLockOverlay: isLockOverlay)
+                .id(index)
+                .transition(.opacity)
+
+        case .editorialFlip:
+            EditorialPolarityView(lines: lines, index: index, pos: pos, accent: s.accent, animated: animated, s: s, isLockOverlay: isLockOverlay)
+                .id(index)
+                .transition(.opacity)
         }
     }
 }
@@ -1776,102 +2782,132 @@ struct CassetteTapeView: View {
     var animated: Bool = true
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-            let spin = t * 120.0
+            let spin = animated && NowPlaying.shared.isPlaying ? t * 140.0 : 0.0
 
-            VStack(spacing: 16) {
-                // Cassette Body
+            GeometryReader { geo in
+                let sz = geo.size
+                let isCompact = sz.height < 150
+                let deckW = isCompact ? sz.width * 0.88 : min(sz.width * 0.62, sz.height * 1.10)
+                let deckH = deckW * 0.58
+                let reelR = deckH * 0.28
+
                 ZStack {
-                    // Outer shell
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(LinearGradient(colors: [Color(white: 0.15), Color(white: 0.08)], startPoint: .top, endPoint: .bottom))
-                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1.5))
-                        .frame(width: 440, height: 260)
-                        .shadow(color: .black.opacity(0.6), radius: 24, y: 12)
+                    // Audio-reactive glow halo behind full cassette deck
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .fill(accent.opacity(0.16 + 0.16 * lv.low))
+                        .frame(width: deckW * 1.08, height: deckH * 1.12)
+                        .blur(radius: isCompact ? 8 : 44)
+                        .scaleEffect(1.0 + 0.03 * lv.low)
 
-                    // 4 Corner screws
-                    ForEach([(-195, -105), (195, -105), (-195, 105), (195, 105)], id: \.0) { ox, oy in
-                        Circle().fill(Color(white: 0.28)).frame(width: 10, height: 10)
-                            .overlay(Circle().stroke(Color.black.opacity(0.5), lineWidth: 1))
-                            .offset(x: CGFloat(ox), y: CGFloat(oy))
-                    }
-
-                    VStack(spacing: 10) {
-                        // Mixtape Sticker Label
-                        VStack(spacing: 4) {
-                            HStack {
-                                Text("SIDE A").font(.system(size: 10, weight: .black, design: .monospaced))
-                                    .foregroundStyle(Color.black.opacity(0.6))
-                                Spacer()
-                                Text("C-90 HIGH BIAS").font(.system(size: 9, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(Color.black.opacity(0.5))
-                            }
-                            Text(title)
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
-                                .foregroundStyle(Color(white: 0.1))
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 16).padding(.vertical, 8)
-                        .frame(width: 380)
-                        .background(Color(white: 0.92), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-                        // Center Window with 2 sprockets
+                    VStack(spacing: isCompact ? 4 : max(14, sz.height * 0.03)) {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.black.opacity(0.85))
-                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.15), lineWidth: 1))
-                                .frame(width: 340, height: 110)
+                            RoundedRectangle(cornerRadius: deckH * 0.08, style: .continuous)
+                                .fill(LinearGradient(colors: [Color(white: 0.16), Color(white: 0.07)], startPoint: .top, endPoint: .bottom))
+                                .overlay(RoundedRectangle(cornerRadius: deckH * 0.08, style: .continuous).stroke(Color.white.opacity(0.16), lineWidth: 1.5))
+                                .frame(width: deckW, height: deckH)
+                                .shadow(color: .black.opacity(0.65), radius: isCompact ? 6 : 28, y: isCompact ? 2 : 12)
 
-                            // Magnetic tape fill (left spool shrinks, right spool grows)
-                            HStack(spacing: 40) {
-                                // Left Reel
+                            VStack(spacing: deckH * 0.05) {
+                                // Mixtape Sticker Label
+                                VStack(spacing: 3) {
+                                    if !isCompact {
+                                        HStack {
+                                            Text("SIDE A").font(.system(size: max(8, deckH * 0.04), weight: .black, design: .monospaced))
+                                                .foregroundStyle(Color.black.opacity(0.6))
+                                            Spacer()
+                                            Text("C-90 CHROME BIAS").font(.system(size: max(8, deckH * 0.036), weight: .bold, design: .monospaced))
+                                                .foregroundStyle(Color.black.opacity(0.5))
+                                        }
+                                    }
+                                    Text(title)
+                                        .font(.system(size: max(10, deckH * 0.105), weight: .bold, design: .rounded))
+                                        .foregroundStyle(Color(white: 0.1))
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, deckW * 0.04)
+                                .padding(.vertical, deckH * 0.04)
+                                .frame(width: deckW * 0.86)
+                                .background(Color(white: 0.93), in: RoundedRectangle(cornerRadius: deckH * 0.04, style: .continuous))
+
+                                // Center Window with Proportional Reels & Stereo VU Bars
                                 ZStack {
-                                    Circle().fill(Color(red: 0.35, green: 0.18, blue: 0.12))
-                                        .frame(width: CGFloat(70 - 25 * progress), height: CGFloat(70 - 25 * progress))
-                                    Circle().fill(Color.white).frame(width: 36, height: 36)
-                                    ForEach(0..<6) { i in
-                                        Rectangle().fill(Color.black).frame(width: 4, height: 10)
-                                            .offset(y: -14)
-                                            .rotationEffect(.degrees(Double(i) * 60))
+                                    RoundedRectangle(cornerRadius: deckH * 0.05, style: .continuous)
+                                        .fill(Color.black.opacity(0.88))
+                                        .overlay(RoundedRectangle(cornerRadius: deckH * 0.05, style: .continuous).stroke(Color.white.opacity(0.16), lineWidth: 1))
+                                        .frame(width: deckW * 0.78, height: deckH * 0.44)
+
+                                    HStack(spacing: deckW * 0.08) {
+                                        // Left Reel
+                                        ZStack {
+                                            Circle().fill(Color(red: 0.35, green: 0.18, blue: 0.12))
+                                                .frame(width: reelR * CGFloat(1.3 - 0.42 * progress), height: reelR * CGFloat(1.3 - 0.42 * progress))
+                                            Circle().fill(Color.white).frame(width: reelR * 0.62, height: reelR * 0.62)
+                                            ForEach(0..<6, id: \.self) { i in
+                                                Rectangle().fill(Color.black).frame(width: max(1.5, reelR * 0.08), height: reelR * 0.20)
+                                                    .offset(y: -reelR * 0.24)
+                                                    .rotationEffect(.degrees(Double(i) * 60))
+                                            }
+                                        }
+                                        .rotationEffect(.degrees(spin))
+
+                                        // Live VU Meter & Counter
+                                        if !isCompact {
+                                            VStack(spacing: 4) {
+                                                HStack(alignment: .bottom, spacing: 2.5) {
+                                                    ForEach(0..<5, id: \.self) { b in
+                                                        let e = min(1.0, (b % 2 == 0 ? lv.low : lv.mid) * 0.8 + 0.2 * abs(sin(t * 7 + Double(b))))
+                                                        RoundedRectangle(cornerRadius: 1).fill(accent)
+                                                            .frame(width: max(2, deckW * 0.01), height: max(3, deckH * 0.14 * CGFloat(e)))
+                                                    }
+                                                }
+                                                .frame(height: deckH * 0.15, alignment: .bottom)
+                                                Text(String(format: "%03d", Int(progress * 100)))
+                                                    .font(.system(size: max(9, deckH * 0.055), weight: .bold, design: .monospaced))
+                                                    .foregroundStyle(accent)
+                                            }
+                                        }
+
+                                        // Right Reel
+                                        ZStack {
+                                            Circle().fill(Color(red: 0.35, green: 0.18, blue: 0.12))
+                                                .frame(width: reelR * CGFloat(0.88 + 0.42 * progress), height: reelR * CGFloat(0.88 + 0.42 * progress))
+                                            Circle().fill(Color.white).frame(width: reelR * 0.62, height: reelR * 0.62)
+                                            ForEach(0..<6, id: \.self) { i in
+                                                Rectangle().fill(Color.black).frame(width: max(1.5, reelR * 0.08), height: reelR * 0.20)
+                                                    .offset(y: -reelR * 0.24)
+                                                    .rotationEffect(.degrees(Double(i) * 60))
+                                            }
+                                        }
+                                        .rotationEffect(.degrees(spin))
                                     }
                                 }
-                                .rotationEffect(.degrees(spin))
+                            }
+                        }
 
-                                // Tape window counter
-                                VStack(spacing: 2) {
-                                    Text("TAPE")
-                                        .font(.system(size: 8, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(Color.white.opacity(0.4))
-                                    Text(String(format: "%03d", Int(progress * 100)))
-                                        .font(.system(size: 14, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(accent)
-                                }
-                                .frame(width: 50)
+                        if !isCompact {
+                            VStack(spacing: 6) {
+                                Text(title)
+                                    .font(.system(size: max(18, min(38, sz.height * 0.044)), weight: .bold, design: .rounded))
+                                    .foregroundStyle(Color.white)
+                                    .shadow(color: accent.opacity(0.65), radius: 12)
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(2)
+                                    .frame(maxWidth: sz.width * 0.86)
 
-                                // Right Reel
-                                ZStack {
-                                    Circle().fill(Color(red: 0.35, green: 0.18, blue: 0.12))
-                                        .frame(width: CGFloat(45 + 25 * progress), height: CGFloat(45 + 25 * progress))
-                                    Circle().fill(Color.white).frame(width: 36, height: 36)
-                                    ForEach(0..<6) { i in
-                                        Rectangle().fill(Color.black).frame(width: 4, height: 10)
-                                            .offset(y: -14)
-                                            .rotationEffect(.degrees(Double(i) * 60))
-                                    }
+                                if !artist.isEmpty {
+                                    Text(artist)
+                                        .font(.system(size: max(13, min(22, sz.height * 0.026)), weight: .medium, design: .rounded))
+                                        .foregroundStyle(Color.white.opacity(0.45))
+                                        .lineLimit(1)
+                                        .frame(maxWidth: sz.width * 0.86)
                                 }
-                                .rotationEffect(.degrees(spin))
                             }
                         }
                     }
-                }
-
-                // Subtitle / Next Line under cassette
-                if !artist.isEmpty {
-                    Text(artist)
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.45))
-                        .lineLimit(1)
+                    .frame(width: sz.width, height: sz.height)
                 }
             }
         }
@@ -1885,68 +2921,95 @@ struct EditorialMagazineView: View {
     let lineNum: Int
     let total: Int
     let accent: Color
+    var animated: Bool = true
     let s: LStyle
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            // Magazine Header
-            HStack {
-                Text("THE LYRIC REVIEW").font(.system(size: 13, weight: .black, design: .serif)).tracking(3)
-                Spacer()
-                Text("VOL. \(max(1, lineNum)) // \(total)").font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .foregroundStyle(accent)
-            }
-            .padding(.bottom, 6)
-            .overlay(Rectangle().fill(Color.white.opacity(0.2)).frame(height: 1), alignment: .bottom)
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
+            let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
 
-            // Two-column editorial spread
-            HStack(alignment: .top, spacing: 32) {
-                // Left Column: Big active quote with Drop Cap
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .top, spacing: 8) {
-                        if let firstChar = cur.first {
-                            Text(String(firstChar))
-                                .font(.system(size: 64, weight: .bold, design: .serif))
+            GeometryReader { geo in
+                let sz = geo.size
+                let isCompact = sz.height < 150
+                let heroSize = max(12, min(52, min(sz.width * 0.055, sz.height * 0.088))) * CGFloat(s.scale)
+                let dropSize = heroSize * 1.85
+
+                ZStack {
+                    // Ambient animated warm reading light sweeping across editorial spread
+                    RadialGradient(
+                        colors: [accent.opacity(0.10 + 0.06 * lv.low), .clear],
+                        center: UnitPoint(x: 0.35 + 0.22 * sin(t * 0.28), y: 0.45 + 0.14 * cos(t * 0.22)),
+                        startRadius: 20,
+                        endRadius: max(sz.width, sz.height) * 0.72
+                    )
+
+                    VStack(alignment: .leading, spacing: isCompact ? 4 : max(14, sz.height * 0.03)) {
+                    if !isCompact {
+                        HStack {
+                            Text("THE LYRIC REVIEW").font(.system(size: max(11, sz.height * 0.020), weight: .black, design: .serif)).tracking(3)
+                            Spacer()
+                            Text("VOL. \(max(1, lineNum)) // \(total)").font(.system(size: 11, weight: .bold, design: .monospaced))
                                 .foregroundStyle(accent)
-                                .lineLimit(1)
-                            Text(String(cur.dropFirst()))
-                                .font(s.f(36, .bold))
-                                .foregroundStyle(Color.white)
-                                .minimumScaleFactor(0.4)
-                        } else {
-                            Text(cur).font(s.f(36, .bold))
+                        }
+                        .padding(.bottom, 8)
+                        .overlay(Rectangle().fill(Color.white.opacity(0.22)).frame(height: 1), alignment: .bottom)
+                    }
+
+                    HStack(alignment: .top, spacing: isCompact ? 8 : sz.width * 0.04) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(alignment: .top, spacing: isCompact ? 3 : 10) {
+                                if let firstChar = cur.first {
+                                    Text(String(firstChar))
+                                        .font(.system(size: dropSize, weight: .bold, design: .serif))
+                                        .foregroundStyle(accent)
+                                        .shadow(color: accent.opacity(0.6), radius: isCompact ? 3 : 14 * (1.0 + 0.3 * lv.low))
+                                        .lineLimit(1)
+                                    Text(String(cur.dropFirst()))
+                                        .font(verseFont(s.font, heroSize, .bold))
+                                        .foregroundStyle(Color.white)
+                                        .minimumScaleFactor(0.4)
+                                } else {
+                                    Text(cur).font(verseFont(s.font, heroSize, .bold))
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        if !isCompact {
+                            Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: sz.height * 0.44)
+
+                            VStack(alignment: .leading, spacing: 16) {
+                                Text("COMING UP:").font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(Color.white.opacity(0.45))
+                                Text(next.isEmpty ? "—" : next)
+                                    .font(verseFont(s.font, max(14, heroSize * 0.46), .medium))
+                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .lineLimit(4)
+
+                                Spacer()
+
+                                // Animated Audio Barcode Equalizer
+                                HStack(alignment: .bottom, spacing: 2.5) {
+                                    ForEach(0..<22, id: \.self) { k in
+                                        let band = k < 7 ? lv.low : (k < 15 ? lv.mid : lv.high)
+                                        let bh = max(8, CGFloat(band * 24 + abs(sin(t * 5.0 + Double(k))) * 14))
+                                        Rectangle().fill(k % 3 == 0 ? accent.opacity(0.85) : Color.white.opacity(0.35))
+                                            .frame(width: CGFloat(k % 2 == 0 ? 3.5 : 2.0), height: bh)
+                                    }
+                                }
+                                .frame(height: 38, alignment: .bottom)
+                            }
+                            .frame(width: min(260, sz.width * 0.28), alignment: .leading)
                         }
                     }
+                    .frame(maxWidth: sz.width * 0.90)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                // Vertical Column Divider
-                Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 160)
-
-                // Right Column: Annotations and Next line
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("COMING UP:").font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(Color.white.opacity(0.4))
-                    Text(next.isEmpty ? "—" : next)
-                        .font(s.f(18, .medium))
-                        .foregroundStyle(Color.white.opacity(0.55))
-                        .lineLimit(3)
-
-                    Spacer()
-
-                    // Editorial barcode badge
-                    HStack(spacing: 2) {
-                        ForEach(0..<18) { k in
-                            Rectangle().fill(Color.white.opacity(k % 3 == 0 ? 0.6 : 0.2))
-                                .frame(width: CGFloat(k % 2 == 0 ? 3 : 1.5), height: 20)
-                        }
-                    }
+                .padding(.horizontal, isCompact ? 10 : sz.width * 0.06)
+                .frame(width: sz.width, height: sz.height)
                 }
-                .frame(width: 160, alignment: .leading)
             }
-            .frame(maxWidth: 620)
         }
-        .padding(44)
     }
 }
 
@@ -1956,84 +3019,118 @@ struct IPodClassicView: View {
     let pos: Double
     let dur: Double
     let progress: Double
+    var animated: Bool = true
     let s: LStyle
 
     var body: some View {
-        VStack(spacing: 16) {
-            // iPod 2-inch LCD Screen
-            VStack(spacing: 0) {
-                // Header Bar (Apple classic blue gradient)
-                HStack {
-                    Image(systemName: "play.fill").font(.system(size: 9))
-                    Spacer()
-                    Text("Now Playing").font(.system(size: 12, weight: .bold, design: .default))
-                    Spacer()
-                    Image(systemName: "battery.75").font(.system(size: 12))
-                }
-                .foregroundStyle(Color.black.opacity(0.85))
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(LinearGradient(colors: [Color(red: 0.85, green: 0.90, blue: 0.98), Color(red: 0.65, green: 0.75, blue: 0.90)], startPoint: .top, endPoint: .bottom))
-                .overlay(Rectangle().fill(Color.black.opacity(0.2)).frame(height: 1), alignment: .bottom)
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
+            let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+            let sheenX = CGFloat((t * 0.35).truncatingRemainder(dividingBy: 2.0) - 0.5)
 
-                // Screen body
-                VStack(spacing: 12) {
-                    Spacer()
-                    Text(cur)
-                        .font(.system(size: 26 * CGFloat(s.scale), weight: .bold, design: .default))
-                        .foregroundStyle(Color.black.opacity(0.9))
-                        .multilineTextAlignment(.center)
-                        .minimumScaleFactor(0.4)
-                        .padding(.horizontal, 20)
-                    if !next.isEmpty {
-                        Text(next)
-                            .font(.system(size: 13, weight: .regular, design: .default))
-                            .foregroundStyle(Color.black.opacity(0.45))
-                            .lineLimit(1)
-                    }
-                    Spacer()
+            GeometryReader { geo in
+                let sz = geo.size
+                let isCompact = sz.height < 150
+                let lcdW = isCompact ? sz.width * 0.84 : min(sz.width * 0.72, sz.height * 1.15)
+                let lcdH = isCompact ? sz.height * 0.60 : lcdW * 0.58
+                let wheelDiam = isCompact ? sz.height * 0.24 : min(sz.height * 0.24, 150)
 
-                    // Diamond Scrubber Progress Bar
-                    VStack(spacing: 4) {
-                        GeometryReader { g in
-                            ZStack(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.15))
-                                RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.2, green: 0.5, blue: 0.9))
-                                    .frame(width: g.size.width * CGFloat(progress))
-                                // Diamond head
-                                Image(systemName: "suit.diamond.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(Color(red: 0.1, green: 0.4, blue: 0.85))
-                                    .offset(x: max(0, g.size.width * CGFloat(progress) - 5))
+                ZStack {
+                    RadialGradient(
+                        colors: [s.accent.opacity(0.16 + 0.10 * lv.low), .clear],
+                        center: UnitPoint(x: 0.5 + 0.12 * sin(t * 0.3), y: 0.45),
+                        startRadius: 20,
+                        endRadius: max(sz.width, sz.height) * 0.68
+                    )
+
+                    VStack(spacing: isCompact ? 4 : sz.height * 0.03) {
+                    // Crisp Scaled iPod LCD Screen
+                    VStack(spacing: 0) {
+                        if !isCompact {
+                            HStack {
+                                Image(systemName: NowPlaying.shared.isPlaying ? "play.fill" : "pause.fill").font(.system(size: 10))
+                                Spacer()
+                                Text("Now Playing").font(.system(size: max(11, lcdH * 0.06), weight: .bold))
+                                Spacer()
+                                Image(systemName: "battery.75").font(.system(size: 12))
+                            }
+                            .foregroundStyle(Color.black.opacity(0.85))
+                            .padding(.horizontal, 14).padding(.vertical, 6)
+                            .background(LinearGradient(colors: [Color(red: 0.85, green: 0.90, blue: 0.98), Color(red: 0.65, green: 0.75, blue: 0.90)], startPoint: .top, endPoint: .bottom))
+                            .overlay(Rectangle().fill(Color.black.opacity(0.2)).frame(height: 1), alignment: .bottom)
+                        }
+
+                        VStack(spacing: isCompact ? 2 : 12) {
+                            Spacer(minLength: 0)
+                            Text(cur)
+                                .font(.system(size: max(11, lcdH * 0.145) * CGFloat(s.scale), weight: .bold))
+                                .foregroundStyle(Color.black.opacity(0.92))
+                                .multilineTextAlignment(.center)
+                                .minimumScaleFactor(0.35)
+                                .padding(.horizontal, isCompact ? 6 : 24)
+                            if !isCompact && !next.isEmpty {
+                                Text(next)
+                                    .font(.system(size: max(11, lcdH * 0.065), weight: .regular))
+                                    .foregroundStyle(Color.black.opacity(0.45))
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+
+                            if !isCompact {
+                                VStack(spacing: 4) {
+                                    GeometryReader { g in
+                                        ZStack(alignment: .leading) {
+                                            RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.15))
+                                            RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.2, green: 0.5, blue: 0.9))
+                                                .frame(width: g.size.width * CGFloat(progress))
+                                            Image(systemName: "suit.diamond.fill")
+                                                .font(.system(size: 10))
+                                                .foregroundStyle(Color(red: 0.1, green: 0.4, blue: 0.85))
+                                                .offset(x: max(0, g.size.width * CGFloat(progress) - 5))
+                                        }
+                                    }
+                                    .frame(height: 6)
+
+                                    HStack {
+                                        Text(fmtTime(pos))
+                                        Spacer()
+                                        Text("-\(fmtTime(max(0, dur - pos)))")
+                                    }
+                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(Color.black.opacity(0.6))
+                                }
+                                .padding(.horizontal, 18).padding(.bottom, 12)
                             }
                         }
-                        .frame(height: 6)
-
-                        HStack {
-                            Text(fmtTime(pos))
-                            Spacer()
-                            Text("-\(fmtTime(max(0, dur - pos)))")
-                        }
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Color.black.opacity(0.6))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color(red: 0.92, green: 0.95, blue: 0.98))
+                        .overlay(
+                            LinearGradient(colors: [.clear, Color.white.opacity(0.28), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
+                                .offset(x: sheenX * lcdW)
+                                .allowsHitTesting(false)
+                        )
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 12)
-                }
-                .background(Color(red: 0.92, green: 0.95, blue: 0.98))
-            }
-            .frame(width: 360, height: 230)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.3), lineWidth: 2))
-            .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
+                    .frame(width: lcdW, height: lcdH)
+                    .clipShape(RoundedRectangle(cornerRadius: isCompact ? 6 : 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: isCompact ? 6 : 16, style: .continuous).stroke(Color.white.opacity(0.35), lineWidth: isCompact ? 1 : 2))
+                    .shadow(color: s.accent.opacity(0.25 * lv.low), radius: 26)
+                    .shadow(color: .black.opacity(0.55), radius: 22, y: 10)
 
-            // Click Wheel hint
-            ZStack {
-                Circle().fill(Color(white: 0.22)).frame(width: 110, height: 110)
-                    .overlay(Circle().stroke(Color.white.opacity(0.1), lineWidth: 1))
-                Circle().fill(Color(white: 0.3)).frame(width: 44, height: 44)
-                Text("MENU").font(.system(size: 8, weight: .bold, design: .default)).foregroundStyle(Color.white.opacity(0.6)).offset(y: -36)
-                Image(systemName: "forward.end.alt.fill").font(.system(size: 8)).foregroundStyle(Color.white.opacity(0.6)).offset(x: 36)
-                Image(systemName: "backward.end.alt.fill").font(.system(size: 8)).foregroundStyle(Color.white.opacity(0.6)).offset(x: -36)
-                Image(systemName: "playpause.fill").font(.system(size: 8)).foregroundStyle(Color.white.opacity(0.6)).offset(y: 36)
+                    if !isCompact {
+                        ZStack {
+                            Circle().fill(Color(white: 0.22)).frame(width: wheelDiam, height: wheelDiam)
+                                .overlay(Circle().stroke(Color.white.opacity(0.14 + 0.14 * lv.low), lineWidth: 1.2))
+                            Circle().fill(Color(white: 0.30)).frame(width: wheelDiam * 0.38, height: wheelDiam * 0.38)
+                            Text("MENU").font(.system(size: max(8, wheelDiam * 0.07), weight: .bold)).foregroundStyle(Color.white.opacity(0.65)).offset(y: -wheelDiam * 0.32)
+                            Image(systemName: "forward.end.alt.fill").font(.system(size: max(8, wheelDiam * 0.08))).foregroundStyle(Color.white.opacity(0.65)).offset(x: wheelDiam * 0.32)
+                            Image(systemName: "backward.end.alt.fill").font(.system(size: max(8, wheelDiam * 0.08))).foregroundStyle(Color.white.opacity(0.65)).offset(x: -wheelDiam * 0.32)
+                            Image(systemName: "playpause.fill").font(.system(size: max(8, wheelDiam * 0.08))).foregroundStyle(Color.white.opacity(0.65)).offset(y: wheelDiam * 0.32)
+                        }
+                        .scaleEffect(1.0 + 0.02 * lv.low)
+                    }
+                }
+                .frame(width: sz.width, height: sz.height)
+                }
             }
         }
     }
@@ -2051,121 +3148,117 @@ struct CompactDiscView: View {
     let s: LStyle
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || !np.isPlaying)) { ctx in
-            let spin = animated && np.isPlaying ? np.position(at: ctx.date) * 80.0 : 0.0
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !np.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
+            let spin = animated && np.isPlaying ? np.position(at: ctx.date) * 85.0 : 0.0
 
-            HStack(spacing: 36) {
-                // CD Disc with Album Art Picture Disc
-                ZStack {
-                    // Outer mirror aluminum bevel
-                    Circle()
-                        .fill(RadialGradient(colors: [Color(white: 0.94), Color(white: 0.74), Color(white: 0.88)], center: .center, startRadius: 90, endRadius: 105))
-                        .frame(width: 210, height: 210)
-                        .overlay(Circle().stroke(Color.white.opacity(0.5), lineWidth: 1.2))
-                        .shadow(color: .black.opacity(0.45), radius: 20, y: 10)
+            GeometryReader { geo in
+                let sz = geo.size
+                let isCompact = sz.height < 150
+                let discSize = isCompact ? min(sz.width * 0.38, sz.height * 0.76) : min(sz.width * 0.42, sz.height * 0.64)
+                let innerArt = discSize * 0.93
+                let heroSize = max(12, min(52, sz.height * 0.058)) * CGFloat(s.scale)
 
-                    // Album Artwork Face (Picture Disc)
-                    Group {
-                        if let art = np.artwork, np.artworkTrack == np.track {
-                            Image(nsImage: art)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 196, height: 196)
-                                .clipShape(Circle())
-                        } else {
+                HStack(spacing: isCompact ? 8 : sz.width * 0.05) {
+                    ZStack {
+                        Circle()
+                            .fill(accent.opacity(0.22 + 0.18 * lv.high))
+                            .frame(width: discSize * 1.12, height: discSize * 1.12)
+                            .blur(radius: isCompact ? 8 : 38)
+
+                        Circle()
+                            .fill(RadialGradient(colors: [Color(white: 0.94), Color(white: 0.74), Color(white: 0.88)], center: .center, startRadius: discSize * 0.43, endRadius: discSize * 0.5))
+                            .frame(width: discSize, height: discSize)
+                            .overlay(Circle().stroke(Color.white.opacity(0.5), lineWidth: 1.2))
+                            .shadow(color: .black.opacity(0.45), radius: isCompact ? 6 : 22, y: isCompact ? 2 : 10)
+
+                        Group {
+                            if let art = np.artwork, np.artworkTrack == np.track {
+                                Image(nsImage: art)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: innerArt, height: innerArt)
+                                    .clipShape(Circle())
+                            } else {
+                                Circle()
+                                    .fill(LinearGradient(colors: [accent, np.colors.count > 1 ? np.colors[1] : .blue], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: innerArt, height: innerArt)
+                            }
+                        }
+
+                        Circle()
+                            .fill(AngularGradient(colors: [
+                                .clear,
+                                Color(red: 1.0, green: 0.2, blue: 0.4).opacity(0.26),
+                                Color(red: 1.0, green: 0.8, blue: 0.2).opacity(0.30),
+                                Color(red: 0.2, green: 0.9, blue: 0.6).opacity(0.26),
+                                Color(red: 0.2, green: 0.6, blue: 1.0).opacity(0.30),
+                                Color(red: 0.8, green: 0.3, blue: 0.9).opacity(0.26),
+                                .clear
+                            ], center: .center))
+                            .frame(width: innerArt, height: innerArt)
+                            .blendMode(.screen)
+
+                        Circle()
+                            .fill(AngularGradient(colors: [.clear, Color.white.opacity(0.38), .clear, Color.white.opacity(0.38), .clear], center: .center))
+                            .frame(width: innerArt, height: innerArt)
+                            .blendMode(.overlay)
+
+                        ForEach([0.85, 0.72, 0.58, 0.45], id: \.self) { frac in
                             Circle()
-                                .fill(LinearGradient(colors: [accent, np.colors.count > 1 ? np.colors[1] : .blue], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .frame(width: 196, height: 196)
+                                .stroke(Color.white.opacity(0.14), lineWidth: 0.8)
+                                .frame(width: discSize * frac, height: discSize * frac)
+                        }
+
+                        Circle()
+                            .fill(RadialGradient(colors: [Color.black.opacity(0.45), Color.white.opacity(0.18), Color.black.opacity(0.35)], center: .center, startRadius: discSize * 0.07, endRadius: discSize * 0.17))
+                            .frame(width: discSize * 0.34, height: discSize * 0.34)
+                            .overlay(Circle().stroke(Color.white.opacity(0.4), lineWidth: 1))
+
+                        Circle()
+                            .fill(Color.black.opacity(0.75))
+                            .frame(width: discSize * 0.21, height: discSize * 0.21)
+                            .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 0.8))
+
+                        Circle()
+                            .fill(Color(white: 0.08))
+                            .frame(width: discSize * 0.11, height: discSize * 0.11)
+                            .overlay(Circle().stroke(Color.white.opacity(0.65), lineWidth: 1.2))
+                    }
+                    .scaleEffect(1.0 + 0.03 * lv.low)
+                    .rotationEffect(.degrees(spin))
+
+                    VStack(alignment: .leading, spacing: isCompact ? 3 : 16) {
+                        if !isCompact {
+                            HStack(spacing: 8) {
+                                Text("COMPACT DISC DIGITAL AUDIO")
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(Color.white.opacity(0.45))
+                                Spacer()
+                                Text("TRK \(index)/\(total)")
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(accent)
+                            }
+                        }
+
+                        Text(cur)
+                            .font(verseFont(s.font, heroSize, .heavy))
+                            .foregroundStyle(Color.white)
+                            .shadow(color: accent.opacity(0.75), radius: 14)
+                            .minimumScaleFactor(0.4)
+
+                        if !isCompact && !next.isEmpty {
+                            Text(next)
+                                .font(verseFont(s.font, max(13, heroSize * 0.42), .medium))
+                                .foregroundStyle(Color.white.opacity(0.42))
+                                .lineLimit(1)
                         }
                     }
-
-                    // Iridescent Spectral Hologram Reflection Overlay (Rainbow diffraction)
-                    Circle()
-                        .fill(AngularGradient(colors: [
-                            .clear,
-                            Color(red: 1.0, green: 0.2, blue: 0.4).opacity(0.24),
-                            Color(red: 1.0, green: 0.8, blue: 0.2).opacity(0.28),
-                            Color(red: 0.2, green: 0.9, blue: 0.6).opacity(0.25),
-                            Color(red: 0.2, green: 0.6, blue: 1.0).opacity(0.28),
-                            Color(red: 0.8, green: 0.3, blue: 0.9).opacity(0.24),
-                            .clear,
-                            Color(red: 1.0, green: 0.3, blue: 0.5).opacity(0.22),
-                            Color(red: 0.3, green: 0.8, blue: 0.9).opacity(0.25),
-                            .clear
-                        ], center: .center))
-                        .frame(width: 196, height: 196)
-                        .blendMode(.screen)
-
-                    // Dual Shimmer Highlights (optical light reflections)
-                    Circle()
-                        .fill(AngularGradient(colors: [
-                            .clear,
-                            Color.white.opacity(0.35),
-                            .clear,
-                            Color.white.opacity(0.35),
-                            .clear
-                        ], center: .center))
-                        .frame(width: 196, height: 196)
-                        .blendMode(.overlay)
-
-                    // Concentric Micro-Track Grooves
-                    ForEach([180, 150, 120, 95], id: \.self) { r in
-                        Circle()
-                            .stroke(Color.white.opacity(0.14), lineWidth: 0.8)
-                            .frame(width: CGFloat(r), height: CGFloat(r))
-                    }
-
-                    // Inner Clear Stacking Ring / Mirror Hub (standard transparent plastic ring)
-                    Circle()
-                        .fill(RadialGradient(
-                            colors: [Color.black.opacity(0.45), Color.white.opacity(0.18), Color.black.opacity(0.35)],
-                            center: .center, startRadius: 15, endRadius: 36
-                        ))
-                        .frame(width: 72, height: 72)
-                        .overlay(Circle().stroke(Color.white.opacity(0.4), lineWidth: 1))
-
-                    // Inner Clear Mirror Band
-                    Circle()
-                        .fill(Color.black.opacity(0.7))
-                        .frame(width: 44, height: 44)
-                        .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 0.8))
-
-                    // Center Spindle Hole (standard 15mm CD center hole)
-                    Circle()
-                        .fill(Color(white: 0.08))
-                        .frame(width: 24, height: 24)
-                        .overlay(Circle().stroke(Color.white.opacity(0.65), lineWidth: 1.2))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .rotationEffect(.degrees(spin))
-
-                // Track and Lyric Info
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 8) {
-                        Text("COMPACT DISC DIGITAL AUDIO")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color.white.opacity(0.4))
-                        Spacer()
-                        Text("TRK \(index)/\(total)")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundStyle(accent)
-                    }
-
-                    Text(cur)
-                        .font(s.f(38, .heavy))
-                        .foregroundStyle(Color.white)
-                        .shadow(color: accent.opacity(0.7), radius: 10)
-                        .minimumScaleFactor(0.4)
-
-                    if !next.isEmpty {
-                        Text(next)
-                            .font(s.f(16, .medium))
-                            .foregroundStyle(Color.white.opacity(0.4))
-                            .lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, isCompact ? 8 : sz.width * 0.06)
+                .frame(width: sz.width, height: sz.height)
             }
-            .padding(40)
         }
     }
 }
@@ -2337,42 +3430,47 @@ struct Constellation: View, Equatable {
 
                 guard !allWordItems.isEmpty else { return }
 
-                // Safe spacious bounds (guaranteed clear of top-left, notch, clock, avatar & Touch ID)
-                let minX = sz.width * 0.14
-                let maxX = sz.width * 0.86
-                let minY = max(sz.height * 0.36, 180.0)
-                let maxY = sz.height * 0.74
+                // Whole-Screen Celestial Sky Bounds (no arbitrary vertical clamping!)
+                let minX = sz.width * 0.08
+                let maxX = sz.width * 0.92
+                let minY = sz.height * 0.12
+                let maxY = sz.height * 0.86
 
-                // 1. Organic harmonic celestial wave placement
+                // 1. Organic panoramic celestial distribution across the whole screen
                 var points: [CGPoint] = []
                 let totalCount = allWordItems.count
                 for (i, item) in allWordItems.enumerated() {
                     let u = Double(i) / Double(max(1, totalCount - 1))
                     let seed = seedOf(item.lineIdx, item.wordIdx, item.text)
-                    let jx = (Double(seed % 1000) / 1000.0 - 0.5) * 0.12
-                    let jy = (Double((seed / 1000) % 1000) / 1000.0 - 0.5) * 0.18
+                    let jx = (Double(seed % 1000) / 1000.0 - 0.5) * 0.14
+                    let jy = (Double((seed / 1000) % 1000) / 1000.0 - 0.5) * 0.28
 
-                    let wave = sin(u * .pi * 2.4 + Double(item.lineIdx % 4) * 1.5) * 0.22
-                    let baseX = minX + (maxX - minX) * CGFloat(min(1.0, max(0.0, u + jx)))
-                    let baseY = minY + (maxY - minY) * CGFloat(min(1.0, max(0.0, 0.48 + wave + jy)))
+                    let wave = sin(u * .pi * 2.2 + Double(item.lineIdx % 5) * 1.35) * 0.36
+                    let driftX = animated ? sin(t * 0.42 + Double(seed % 97)) * Double(sz.width) * 0.006 : 0.0
+                    let driftY = animated ? cos(t * 0.36 + Double((seed / 7) % 89)) * Double(sz.height) * 0.006 : 0.0
+
+                    let baseX = minX + (maxX - minX) * CGFloat(min(1.0, max(0.0, u + jx))) + CGFloat(driftX)
+                    let baseY = minY + (maxY - minY) * CGFloat(min(1.0, max(0.0, 0.50 + wave + jy))) + CGFloat(driftY)
                     points.append(CGPoint(x: baseX, y: baseY))
                 }
 
-                // 2. Multi-pass Poisson Repulsion Physics (Guarantees spacious distribution, never clumped)
-                let minSeparation = max(110.0 * CGFloat(k_scale), min(sz.width, sz.height) * 0.18)
-                for _ in 0..<8 {
+                // 2. Anisotropic Elliptical Repulsion Physics (keeps words spacious horizontally & vertically)
+                let minSepX = max(28.0, sz.width * 0.14)
+                let minSepY = max(22.0, sz.height * 0.13)
+                for _ in 0..<10 {
                     for a in 0..<points.count {
                         var fx: CGFloat = 0
                         var fy: CGFloat = 0
                         for b in 0..<points.count where a != b {
                             let dx = points[a].x - points[b].x
                             let dy = points[a].y - points[b].y
-                            let dist = sqrt(dx * dx + dy * dy)
-                            if dist < minSeparation && dist > 1 {
-                                let overlap = minSeparation - dist
-                                let push = (overlap / dist) * 0.5
-                                fx += dx * push
-                                fy += dy * push
+                            let nx = dx / minSepX
+                            let ny = dy / minSepY
+                            let ellipDist = sqrt(nx * nx + ny * ny)
+                            if ellipDist < 1.0 && ellipDist > 0.001 {
+                                let overlap = 1.0 - ellipDist
+                                fx += (nx / ellipDist) * overlap * minSepX * 0.46
+                                fy += (ny / ellipDist) * overlap * minSepY * 0.46
                             }
                         }
                         points[a].x = min(maxX, max(minX, points[a].x + fx))
@@ -2404,34 +3502,39 @@ struct Constellation: View, Equatable {
 
                 guard !stars.isEmpty else { return }
 
-                // 4. Sequential Connections & Dynamic Growing Photon Beam (Matching Reference Reel)
+                // 4. Sequential Curved Connections & Dynamic Growing Photon Beam
                 if stars.count > 1 {
                     for i in 0..<(stars.count - 1) {
                         let n0 = stars[i]
                         let n1 = stars[i + 1]
+                        let mid = CGPoint(
+                            x: (n0.pt.x + n1.pt.x) * 0.5,
+                            y: (n0.pt.y + n1.pt.y) * 0.5 + CGFloat(sin(Double(i) * 1.7 + t * 0.6)) * min(14.0, sz.height * 0.025)
+                        )
 
                         let isConnectingToActive = (activeNodeIdx != -1 && i + 1 == activeNodeIdx)
                         let isPastLine = (activeNodeIdx != -1 && i + 1 < activeNodeIdx)
                         let isFutureLine = (activeNodeIdx != -1 && i >= activeNodeIdx)
 
                         if isPastLine {
-                            var path = Path(); path.move(to: n0.pt); path.addLine(to: n1.pt)
-                            c.stroke(path, with: .color(Color.black.opacity(0.40)), lineWidth: 2.8 * CGFloat(k_scale))
-                            c.stroke(path, with: .color(Color.white.opacity(0.38)), lineWidth: 1.1 * CGFloat(k_scale))
+                            var path = Path(); path.move(to: n0.pt); path.addQuadCurve(to: n1.pt, control: mid)
+                            c.stroke(path, with: .color(Color.black.opacity(0.42)), lineWidth: 2.8 * CGFloat(k_scale))
+                            c.stroke(path, with: .color(Color.white.opacity(0.42)), lineWidth: 1.1 * CGFloat(k_scale))
                         } else if isConnectingToActive {
-                            // Dynamic extending beam shooting from n0 towards n1 as word is sung!
                             let growFrac = min(1.0, max(0.0, wordFraction * 2.6))
+                            let g = CGFloat(growFrac)
+                            let oneMinusG = 1.0 - g
                             let currentHead = CGPoint(
-                                x: n0.pt.x + (n1.pt.x - n0.pt.x) * CGFloat(growFrac),
-                                y: n0.pt.y + (n1.pt.y - n0.pt.y) * CGFloat(growFrac)
+                                x: oneMinusG * oneMinusG * n0.pt.x + 2 * oneMinusG * g * mid.x + g * g * n1.pt.x,
+                                y: oneMinusG * oneMinusG * n0.pt.y + 2 * oneMinusG * g * mid.y + g * g * n1.pt.y
                             )
-                            var beamPath = Path(); beamPath.move(to: n0.pt); beamPath.addLine(to: currentHead)
+                            let subCtrl = CGPoint(x: n0.pt.x + (mid.x - n0.pt.x) * g, y: n0.pt.y + (mid.y - n0.pt.y) * g)
+                            var beamPath = Path(); beamPath.move(to: n0.pt); beamPath.addQuadCurve(to: currentHead, control: subCtrl)
 
                             c.stroke(beamPath, with: .color(Color.black.opacity(0.55)), lineWidth: 4.8 * CGFloat(k_scale))
-                            c.stroke(beamPath, with: .color(s.accent.opacity(0.75)), lineWidth: 3.2 * CGFloat(k_scale))
+                            c.stroke(beamPath, with: .color(s.accent.opacity(0.80)), lineWidth: 3.2 * CGFloat(k_scale))
                             c.stroke(beamPath, with: .color(Color.white.opacity(0.95)), lineWidth: 1.8 * CGFloat(k_scale))
 
-                            // Traveling photon spark
                             if growFrac < 1.0 {
                                 let sparkR = 4.2 * CGFloat(k_scale)
                                 c.drawLayer { l in
@@ -2440,8 +3543,8 @@ struct Constellation: View, Equatable {
                                 }
                             }
                         } else if isFutureLine {
-                            var path = Path(); path.move(to: n0.pt); path.addLine(to: n1.pt)
-                            c.stroke(path, with: .color(Color.white.opacity(0.12)), lineWidth: 0.8 * CGFloat(k_scale))
+                            var path = Path(); path.move(to: n0.pt); path.addQuadCurve(to: n1.pt, control: mid)
+                            c.stroke(path, with: .color(Color.white.opacity(0.14)), lineWidth: 0.9 * CGFloat(k_scale))
                         }
                     }
                 }
@@ -2579,28 +3682,30 @@ struct Constellation: View, Equatable {
 struct WaveBackdrop: View {
     var colors: [Color]
     var t: Double
+    var energy: Double = 0.35
     var body: some View {
         Canvas { c, sz in
             guard !colors.isEmpty else { return }
             for j in 0..<4 {
                 var p = Path()
-                let base = sz.height * (0.55 + 0.1 * CGFloat(j))
-                let amp = 18.0 + 10.0 * Double(j)
+                let base = sz.height * (0.48 + 0.11 * CGFloat(j))
+                let amp = (14.0 + 12.0 * Double(j)) * (1.0 + 0.45 * energy)
                 p.move(to: CGPoint(x: 0, y: sz.height))
                 var x: CGFloat = 0
-                while x <= sz.width + 8 {
+                let step = max(6, sz.width / 80)
+                while x <= sz.width + step {
                     let jd = Double(j)
-                    let speed = 0.8 + jd * 0.35
+                    let speed = 0.9 + jd * 0.38
                     let phase = t * speed + jd * 1.7
-                    let wave = sin(Double(x) / 90.0 + phase) * amp
+                    let wave = sin(Double(x) / max(60, Double(sz.width) * 0.12) + phase) * amp
                     let y = base + CGFloat(wave)
                     p.addLine(to: CGPoint(x: x, y: y))
-                    x += 8
+                    x += step
                 }
                 p.addLine(to: CGPoint(x: sz.width, y: sz.height))
                 p.closeSubpath()
                 c.fill(p, with: .linearGradient(
-                    Gradient(colors: [colors[j % colors.count].opacity(0.55), colors[(j + 1) % colors.count].opacity(0.1)]),
+                    Gradient(colors: [colors[j % colors.count].opacity(0.58), colors[(j + 1) % colors.count].opacity(0.12)]),
                     startPoint: CGPoint(x: 0, y: base), endPoint: CGPoint(x: 0, y: sz.height)))
             }
         }
@@ -2733,38 +3838,39 @@ struct CotodamaGeometricVisualizer: View {
     var standalone: Bool = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-            let snap = AudioReactor.shared.snapshot()
-            let bassEnergy = snap.active ? snap.low : (0.3 + 0.3 * abs(sin(t * 2.8)))
-            let midEnergy = snap.active ? snap.mid : (0.2 + 0.25 * abs(cos(t * 3.4)))
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
+            let bassEnergy = lv.low
+            let midEnergy = lv.mid
 
             GeometryReader { geo in
                 let w = geo.size.width
                 let h = geo.size.height
+                let isCompact = h < 150
                 let center = CGPoint(x: w / 2, y: h / 2)
-                let baseRadius = min(w, h) * 0.24
+                let baseRadius = min(w, h) * 0.28
 
                 ZStack {
-                    // Dark Architectural Canvas Background (if standalone)
                     if standalone {
-                        Color(red: 0.04, green: 0.045, blue: 0.055)
+                        Color(red: 0.035, green: 0.04, blue: 0.055)
                     }
 
                     // 1. Concentric Resonance Waves (Pulsing Vector Rings)
-                    ForEach(0..<4, id: \.self) { i in
-                        let pulseRadius = baseRadius + CGFloat(i * 38) + CGFloat(bassEnergy * 24)
+                    ForEach(0..<5, id: \.self) { i in
+                        let ringStep = min(w, h) * 0.065
+                        let pulseRadius = baseRadius + CGFloat(i) * ringStep + CGFloat(bassEnergy * min(w, h) * 0.05)
                         Circle()
                             .stroke(
                                 LinearGradient(
                                     colors: [
-                                        Color.white.opacity(max(0.04, 0.28 - Double(i) * 0.06)),
-                                        tint.opacity(max(0.02, 0.18 - Double(i) * 0.04))
+                                        Color.white.opacity(max(0.04, 0.30 - Double(i) * 0.05)),
+                                        tint.opacity(max(0.03, 0.22 - Double(i) * 0.04))
                                     ],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 ),
-                                lineWidth: 1.2
+                                lineWidth: 1.3
                             )
                             .frame(width: pulseRadius * 2, height: pulseRadius * 2)
                             .position(center)
@@ -2778,13 +3884,11 @@ struct CotodamaGeometricVisualizer: View {
                         let steps = 180
                         for i in 0...steps {
                             let theta = Double(i) / Double(steps) * 2.0 * .pi
-                            let freqA = 2.0
-                            let freqB = 3.0
-                            let delta = t * 1.4
-                            let rx = baseRadius * 1.25 * (1.0 + 0.15 * midEnergy)
-                            let ry = baseRadius * 0.85 * (1.0 + 0.2 * bassEnergy)
-                            let px = cw + CGFloat(sin(freqA * theta + delta)) * rx
-                            let py = ch + CGFloat(sin(freqB * theta)) * ry
+                            let delta = t * 1.5
+                            let rx = baseRadius * 1.45 * (1.0 + 0.18 * midEnergy)
+                            let ry = baseRadius * 0.95 * (1.0 + 0.22 * bassEnergy)
+                            let px = cw + CGFloat(sin(2.0 * theta + delta)) * rx
+                            let py = ch + CGFloat(sin(3.0 * theta)) * ry
 
                             if i == 0 {
                                 ribbon.move(to: CGPoint(x: px, y: py))
@@ -2792,26 +3896,21 @@ struct CotodamaGeometricVisualizer: View {
                                 ribbon.addLine(to: CGPoint(x: px, y: py))
                             }
                         }
-                        c.stroke(ribbon, with: .color(Color.white.opacity(0.45)), lineWidth: 1.4)
+                        c.stroke(ribbon, with: .color(tint.opacity(0.60)), lineWidth: isCompact ? 1.0 : 2.0)
                     }
 
                     // 3. 3D Rotating Isometric Wireframe Octahedron
                     Canvas { c, size in
                         let cw = size.width / 2
                         let ch = size.height / 2
-                        let cubeScale = baseRadius * 0.65 * (1.0 + 0.12 * bassEnergy)
+                        let cubeScale = baseRadius * 0.72 * (1.0 + 0.14 * bassEnergy)
+                        let yaw = t * 0.60
+                        let pitch = t * 0.42
 
-                        let yaw = t * 0.55
-                        let pitch = t * 0.38
-
-                        // 6 Vertices of an Octahedron: (±1, 0, 0), (0, ±1, 0), (0, 0, ±1)
                         let rawVertices: [(Double, Double, Double)] = [
-                            ( 0,  1,  0),
-                            ( 0, -1,  0),
-                            ( 1,  0,  0),
-                            (-1,  0,  0),
-                            ( 0,  0,  1),
-                            ( 0,  0, -1)
+                            ( 0,  1,  0), ( 0, -1,  0),
+                            ( 1,  0,  0), (-1,  0,  0),
+                            ( 0,  0,  1), ( 0,  0, -1)
                         ]
 
                         let projected = rawVertices.map { (x, y, z) -> CGPoint in
@@ -2831,7 +3930,7 @@ struct CotodamaGeometricVisualizer: View {
                             var edgePath = Path()
                             edgePath.move(to: projected[i1])
                             edgePath.addLine(to: projected[i2])
-                            c.stroke(edgePath, with: .color(Color.white.opacity(0.65)), lineWidth: 1.6)
+                            c.stroke(edgePath, with: .color(Color.white.opacity(0.70)), lineWidth: isCompact ? 1.0 : 1.8)
                         }
 
                         for pt in projected {
@@ -2840,44 +3939,45 @@ struct CotodamaGeometricVisualizer: View {
                         }
                     }
 
-                    // 4. Cotodama Graphic Telemetry & Typography Frame
-                    VStack {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("COTODAMA // GEOMETRIC VISUALIZER")
-                                    .font(.system(size: 9, weight: .black, design: .monospaced))
-                                    .foregroundStyle(Color.white.opacity(0.75))
-                                Text("AIST LYRIC SYNC TECHNOLOGY // INSTRUMENTAL MODE")
-                                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(Color.white.opacity(0.35))
+                    if !isCompact {
+                        VStack {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("COTODAMA // GEOMETRIC VISUALIZER")
+                                        .font(.system(size: 10, weight: .black, design: .monospaced))
+                                        .foregroundStyle(Color.white.opacity(0.75))
+                                    Text("AIST LYRIC SYNC TECHNOLOGY")
+                                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(Color.white.opacity(0.35))
+                                }
+                                Spacer()
+                                HStack(spacing: 5) {
+                                    Circle().fill(Color.green).frame(width: 5, height: 5)
+                                    Text("HARMONICS")
+                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(Color.white.opacity(0.55))
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(Color.white.opacity(0.06), in: Capsule())
+                                .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 0.8))
                             }
+                            .padding(.horizontal, w * 0.05)
+                            .padding(.top, max(24, h * 0.05))
+
                             Spacer()
-                            HStack(spacing: 5) {
-                                Circle().fill(Color.green).frame(width: 5, height: 5)
-                                Text("GEOMETRIC HARMONICS")
-                                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(Color.white.opacity(0.45))
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Color.white.opacity(0.06), in: Capsule())
-                            .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 0.8))
-                        }
-                        .padding(.horizontal, 24)
-                        .padding(.top, 18)
 
-                        Spacer()
-
-                        // Audio Equalizer Spectrum Strip & Telemetry
-                        HStack(alignment: .bottom, spacing: 3) {
-                            ForEach(0..<24, id: \.self) { i in
-                                let barH = NowPlaying.shared.isPlaying ? max(4, CGFloat(abs(sin(t * 5.0 + Double(i) * 0.35)) * 22)) : 4
-                                Capsule()
-                                    .fill(LinearGradient(colors: [Color.white, tint.opacity(0.6)], startPoint: .top, endPoint: .bottom))
-                                    .frame(width: 3, height: barH)
+                            HStack(alignment: .bottom, spacing: 3.5) {
+                                ForEach(0..<32, id: \.self) { i in
+                                    let band = i < 10 ? lv.low : (i < 22 ? lv.mid : lv.high)
+                                    let barH = NowPlaying.shared.isPlaying ? max(4, CGFloat(band * 24 + abs(sin(t * 5.0 + Double(i) * 0.35)) * 12)) : 4
+                                    Capsule()
+                                        .fill(LinearGradient(colors: [Color.white, tint.opacity(0.7)], startPoint: .top, endPoint: .bottom))
+                                        .frame(width: 3.5, height: barH)
+                                }
                             }
+                            .padding(.bottom, max(20, h * 0.04))
                         }
-                        .padding(.bottom, 16)
                     }
                 }
             }
@@ -2995,9 +4095,8 @@ struct CotodamaEngineView: View {
         let prev = (index - 1 >= 0 && index - 1 < lines.count) ? lines[index - 1].text : ""
         let next = (index + 1 < lines.count) ? lines[index + 1].text : ""
 
-        let st = (index >= 0 && index < lines.count) ? lines[index].time : pos
-        let dur = (index + 1 < lines.count ? lines[index + 1].time : st + 5) - st
-        let progress = dur > 0 ? min(1.0, max(0.0, (pos - st) / dur)) : 0.0
+        let curWords = cur.split(separator: " ").map(String.init)
+        let progress = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: max(1, curWords.count)).spokenProgress
 
         ZStack {
             if analysis.isInstrumental {
@@ -3061,25 +4160,42 @@ struct CotodamaVisualizerThemeView: View {
 
     var body: some View {
         let cur = (index >= 0 && index < lines.count) ? lines[index].text : ""
+        let curWords = cur.split(separator: " ").map(String.init)
+        let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
 
-        ZStack {
-            CotodamaGeometricVisualizer(tint: accent, secondary: s.colors.count > 1 ? s.colors[1] : .blue, animated: animated, standalone: true)
+        GeometryReader { geo in
+            let sz = geo.size
+            let isCompact = sz.height < 150
+            let heroSize = max(12, min(42, sz.height * 0.052)) * CGFloat(s.scale)
 
-            if !cur.isEmpty {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 8) {
-                        Circle().fill(accent).frame(width: 6, height: 6)
-                        Text(cur)
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
-                            .foregroundStyle(Color.white)
-                            .lineLimit(1)
+            ZStack {
+                CotodamaGeometricVisualizer(tint: accent, secondary: s.colors.count > 1 ? s.colors[1] : .blue, animated: animated, standalone: true)
+
+                if !cur.isEmpty {
+                    VStack(spacing: isCompact ? 3 : 8) {
+                        Spacer()
+
+                        FlowLayout(spacing: isCompact ? 4 : 10) {
+                            ForEach(0..<curWords.count, id: \.self) { wi in
+                                let isLit = wi <= pacing.wordIndex
+                                let isCur = wi == pacing.wordIndex
+                                Text(s.upper ? curWords[wi].uppercased() : curWords[wi])
+                                    .font(.system(size: heroSize, weight: .bold, design: .rounded))
+                                    .foregroundStyle(isLit ? Color.white : Color.white.opacity(0.35))
+                                    .shadow(color: isCur ? accent.opacity(0.85) : Color.black.opacity(0.85), radius: isCur ? 14 : 5)
+                            }
+                        }
+                        .frame(maxWidth: sz.width * 0.88)
+                        .padding(.horizontal, isCompact ? 8 : 28)
+                        .padding(.vertical, isCompact ? 4 : 12)
+                        .background(
+                            Capsule()
+                                .fill(Color.black.opacity(0.55))
+                                .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 0.9))
+                        )
+                        .padding(.bottom, isCompact ? 8 : sz.height * 0.08)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(Color.black.opacity(0.6), in: Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 0.8))
-                    .padding(.bottom, 32)
+                    .frame(width: sz.width, height: sz.height)
                 }
             }
         }
@@ -3094,83 +4210,93 @@ struct CotodamaCanvasBackground: View {
     var animated: Bool = true
 
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
+            let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
 
-            ZStack {
-                // Fine Gallery Matte Slate Canvas Base
-                Color(red: 0.08, green: 0.082, blue: 0.09)
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
 
-                // Architectural Grid & Registration Hairlines
-                Canvas { c, size in
-                    var gridPath = Path()
-                    for y in stride(from: 30.0, to: size.height, by: 40.0) {
-                        gridPath.move(to: CGPoint(x: 16, y: y))
-                        gridPath.addLine(to: CGPoint(x: size.width - 16, y: y))
-                    }
-                    for x in stride(from: 30.0, to: size.width, by: 60.0) {
-                        gridPath.move(to: CGPoint(x: x, y: 16))
-                        gridPath.addLine(to: CGPoint(x: x, y: size.height - 16))
-                    }
-                    c.stroke(gridPath, with: .color(Color.white.opacity(0.025)), lineWidth: 0.5)
+                ZStack {
+                    // Fine Gallery Matte Slate Canvas Base
+                    Color(red: 0.08, green: 0.082, blue: 0.09)
 
-                    // Corner Registration Marks (+)
-                    let corners: [CGPoint] = [
-                        CGPoint(x: 18, y: 18),
-                        CGPoint(x: size.width - 18, y: 18),
-                        CGPoint(x: 18, y: size.height - 18),
-                        CGPoint(x: size.width - 18, y: size.height - 18)
-                    ]
-                    for pt in corners {
-                        var cross = Path()
-                        cross.move(to: CGPoint(x: pt.x - 7, y: pt.y))
-                        cross.addLine(to: CGPoint(x: pt.x + 7, y: pt.y))
-                        cross.move(to: CGPoint(x: pt.x, y: pt.y - 7))
-                        cross.addLine(to: CGPoint(x: pt.x, y: pt.y + 7))
-                        c.stroke(cross, with: .color(Color.white.opacity(0.25)), lineWidth: 0.9)
-                    }
-                }
+                    // Architectural Grid, Sweeping Laser Rule & Corner Registration Marks (+)
+                    Canvas { c, size in
+                        var gridPath = Path()
+                        for y in stride(from: 30.0, to: size.height, by: 40.0) {
+                            gridPath.move(to: CGPoint(x: 16, y: y))
+                            gridPath.addLine(to: CGPoint(x: size.width - 16, y: y))
+                        }
+                        for x in stride(from: 30.0, to: size.width, by: 60.0) {
+                            gridPath.move(to: CGPoint(x: x, y: 16))
+                            gridPath.addLine(to: CGPoint(x: x, y: size.height - 16))
+                        }
+                        c.stroke(gridPath, with: .color(Color.white.opacity(0.028)), lineWidth: 0.5)
 
-                // Ambient Radial Light
-                RadialGradient(
-                    colors: [tint.opacity(0.07), .clear],
-                    center: .center,
-                    startRadius: 0,
-                    endRadius: max(w, h) * 0.6
-                )
+                        let scanX = CGFloat((t * 85).truncatingRemainder(dividingBy: max(1, Double(size.width))))
+                        var scan = Path()
+                        scan.move(to: CGPoint(x: scanX, y: 16))
+                        scan.addLine(to: CGPoint(x: scanX, y: size.height - 16))
+                        c.stroke(scan, with: .color(tint.opacity(0.14 + 0.12 * lv.mid)), lineWidth: 1.0)
 
-                // Corner Metadata Pinned to Extreme Edges
-                VStack {
-                    HStack(alignment: .top) {
-                        Text("COTODAMA // LYRIC SYNC TECHNOLOGY")
-                            .font(.system(size: 8, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color.white.opacity(0.35))
-                        Spacer()
-                        HStack(spacing: 5) {
-                            Circle().fill(NowPlaying.shared.isPlaying ? Color.green : Color.orange)
-                                .frame(width: 4, height: 4)
-                            Text("CANVAS DUAL-BOARD")
-                                .font(.system(size: 8, weight: .bold, design: .monospaced))
-                                .foregroundStyle(Color.white.opacity(0.35))
+                        let corners: [CGPoint] = [
+                            CGPoint(x: 18, y: 18),
+                            CGPoint(x: size.width - 18, y: 18),
+                            CGPoint(x: 18, y: size.height - 18),
+                            CGPoint(x: size.width - 18, y: size.height - 18)
+                        ]
+                        for pt in corners {
+                            var cross = Path()
+                            cross.move(to: CGPoint(x: pt.x - 7, y: pt.y))
+                            cross.addLine(to: CGPoint(x: pt.x + 7, y: pt.y))
+                            cross.move(to: CGPoint(x: pt.x, y: pt.y - 7))
+                            cross.addLine(to: CGPoint(x: pt.x, y: pt.y + 7))
+                            c.stroke(cross, with: .color(Color.white.opacity(0.25 + 0.15 * lv.low)), lineWidth: 0.9)
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 14)
 
-                    Spacer()
+                    // Ambient Breathing Radial Light
+                    RadialGradient(
+                        colors: [tint.opacity(0.10 + 0.08 * lv.low), .clear],
+                        center: UnitPoint(x: 0.5 + 0.16 * sin(t * 0.3), y: 0.5 + 0.12 * cos(t * 0.25)),
+                        startRadius: 0,
+                        endRadius: max(w, h) * 0.65
+                    )
 
-                    HStack {
-                        Text("MODEL: LSC-01 // TOKYO JAPAN")
-                            .font(.system(size: 8, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Color.white.opacity(0.2))
+                    // Corner Metadata Pinned to Extreme Edges
+                    VStack {
+                        HStack(alignment: .top) {
+                            Text("COTODAMA // LYRIC SYNC TECHNOLOGY")
+                                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                .foregroundStyle(Color.white.opacity(0.35))
+                            Spacer()
+                            HStack(spacing: 5) {
+                                Circle().fill(NowPlaying.shared.isPlaying ? Color.green : Color.orange)
+                                    .frame(width: 4, height: 4)
+                                Text("CANVAS DUAL-BOARD")
+                                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(Color.white.opacity(0.35))
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 14)
+
                         Spacer()
-                        Text("AIST GRAPHIC IMPRESSION ENGINE")
-                            .font(.system(size: 8, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Color.white.opacity(0.2))
+
+                        HStack {
+                            Text("MODEL: LSC-01 // TOKYO JAPAN")
+                                .font(.system(size: 8, weight: .medium, design: .monospaced))
+                                .foregroundStyle(Color.white.opacity(0.2))
+                            Spacer()
+                            Text("AIST GRAPHIC IMPRESSION ENGINE")
+                                .font(.system(size: 8, weight: .medium, design: .monospaced))
+                                .foregroundStyle(Color.white.opacity(0.2))
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 12)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 12)
                 }
             }
         }
@@ -3187,74 +4313,78 @@ struct CotodamaCanvasView: View {
     let s: LStyle
 
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            let words = cur.split(separator: " ").map(String.init)
-            let activeIdx = words.isEmpty ? 0 : min(words.count - 1, Int(progress * Double(words.count)))
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
 
-            if words.isEmpty {
-                VStack(spacing: 16) {
-                    HStack(spacing: 8) {
-                        Rectangle().fill(accent).frame(width: 24, height: 2)
-                        Text("COTODAMA LYRIC SPEAKER")
-                            .font(.system(size: 13, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.white.opacity(0.4))
-                        Rectangle().fill(accent).frame(width: 24, height: 2)
-                    }
-                    Text("♪")
-                        .font(.system(size: min(w, h) * 0.22, weight: .ultraLight))
-                        .foregroundStyle(.white.opacity(0.25))
-                }
-                .frame(width: w, height: h)
-            } else {
-                // Partition words into screen-filling rows
-                let rowGroups = layoutWordGroups(words: words)
-                let rowCount = CGFloat(rowGroups.count)
-                let availH = h - 44
-                let targetRowH = (availH / rowCount) * 0.94
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                let words = cur.split(separator: " ").map(String.init)
+                let activeIdx = words.isEmpty ? 0 : min(words.count - 1, Int(progress * Double(words.count)))
 
-                VStack(spacing: 4) {
-                    ForEach(Array(rowGroups.enumerated()), id: \.offset) { rowIndex, rowWordIndices in
-                        let isEven = rowIndex % 2 == 0
-
-                        HStack(spacing: 12) {
-                            if !isEven && rowGroups.count > 1 {
-                                Spacer(minLength: 0)
-                            }
-
-                            ForEach(rowWordIndices, id: \.self) { wordIdx in
-                                let word = words[wordIdx]
-                                let isCur = wordIdx == activeIdx
-                                let isPast = wordIdx < activeIdx
-
-                                Text(s.upper ? word.uppercased() : word)
-                                    .font(.system(size: targetRowH * CGFloat(s.scale), weight: .black, design: .default))
-                                    .foregroundStyle(isCur ? Color.white : (isPast ? Color.white.opacity(0.85) : Color.white.opacity(0.18)))
-                                    .minimumScaleFactor(0.18)
-                                    .lineLimit(1)
-                                    .scaleEffect(isCur ? 1.04 : 1.0)
-                                    .overlay(alignment: .bottom) {
-                                        if isCur {
-                                            Rectangle()
-                                                .fill(accent)
-                                                .frame(height: max(3, targetRowH * 0.06))
-                                                .offset(y: 4)
-                                                .shadow(color: accent.opacity(0.8), radius: 6)
-                                        }
-                                    }
-                                    .animation(.spring(response: 0.22, dampingFraction: 0.7), value: activeIdx)
-                            }
-
-                            if isEven && rowGroups.count > 1 {
-                                Spacer(minLength: 0)
-                            }
+                if words.isEmpty {
+                    VStack(spacing: 16) {
+                        HStack(spacing: 8) {
+                            Rectangle().fill(accent).frame(width: 24, height: 2)
+                            Text("COTODAMA LYRIC SPEAKER")
+                                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.4))
+                            Rectangle().fill(accent).frame(width: 24, height: 2)
                         }
-                        .frame(maxWidth: .infinity, maxHeight: targetRowH)
+                        Text("♪")
+                            .font(.system(size: min(w, h) * 0.22, weight: .ultraLight))
+                            .foregroundStyle(.white.opacity(0.25))
                     }
+                    .frame(width: w, height: h)
+                } else {
+                    let rowGroups = layoutWordGroups(words: words)
+                    let rowCount = CGFloat(rowGroups.count)
+                    let availH = max(40, h - 44)
+                    let targetRowH = (availH / rowCount) * 0.94
+
+                    VStack(spacing: 4) {
+                        ForEach(Array(rowGroups.enumerated()), id: \.offset) { rowIndex, rowWordIndices in
+                            let isEven = rowIndex % 2 == 0
+
+                            HStack(spacing: max(6, w * 0.015)) {
+                                if !isEven && rowGroups.count > 1 {
+                                    Spacer(minLength: 0)
+                                }
+
+                                ForEach(rowWordIndices, id: \.self) { wordIdx in
+                                    let word = words[wordIdx]
+                                    let isCur = wordIdx == activeIdx
+                                    let isPast = wordIdx < activeIdx
+
+                                    Text(s.upper ? word.uppercased() : word)
+                                        .font(.system(size: max(12, targetRowH * 0.86) * CGFloat(s.scale), weight: .black, design: .default))
+                                        .foregroundStyle(isCur ? Color.white : (isPast ? Color.white.opacity(0.86) : Color.white.opacity(0.18)))
+                                        .minimumScaleFactor(0.18)
+                                        .lineLimit(1)
+                                        .scaleEffect(isCur ? 1.04 : 1.0)
+                                        .offset(y: isCur ? CGFloat(sin(t * 2.5) * 2) : 0)
+                                        .overlay(alignment: .bottom) {
+                                            if isCur {
+                                                Rectangle()
+                                                    .fill(accent)
+                                                    .frame(height: max(2.5, targetRowH * 0.06))
+                                                    .offset(y: 4)
+                                                    .shadow(color: accent.opacity(0.9), radius: 8)
+                                            }
+                                        }
+                                        .animation(.spring(response: 0.22, dampingFraction: 0.7), value: activeIdx)
+                                }
+
+                                if isEven && rowGroups.count > 1 {
+                                    Spacer(minLength: 0)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: targetRowH)
+                        }
+                    }
+                    .frame(width: w * 0.94, height: h * 0.90, alignment: .center)
+                    .position(x: w / 2, y: h / 2)
                 }
-                .frame(width: w - 32, height: h - 36, alignment: .center)
-                .position(x: w / 2, y: h / 2)
             }
         }
     }
@@ -3290,35 +4420,36 @@ struct CotodamaFlowBackground: View {
     var animated: Bool = true
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-            ZStack {
-                // Smoked Glass Base
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.035, green: 0.038, blue: 0.06),
-                        Color(red: 0.015, green: 0.018, blue: 0.03)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+            GeometryReader { geo in
+                let sz = geo.size
+                let d1 = max(sz.width, sz.height) * CGFloat(0.45 + 0.08 * lv.low)
+                let d2 = max(sz.width, sz.height) * CGFloat(0.40 + 0.08 * lv.mid)
+                ZStack {
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.035, green: 0.038, blue: 0.06),
+                            Color(red: 0.015, green: 0.018, blue: 0.03)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
 
-                // Ethereal Floating Liquid Light Orbs
-                let ox1 = sin(t * 0.4) * 180
-                let oy1 = cos(t * 0.35) * 100
-                Circle()
-                    .fill(c0.opacity(0.22))
-                    .frame(width: 360, height: 360)
-                    .blur(radius: 90)
-                    .offset(x: CGFloat(ox1), y: CGFloat(oy1))
+                    Circle()
+                        .fill(c0.opacity(0.26))
+                        .frame(width: d1, height: d1)
+                        .blur(radius: min(100, d1 * 0.25))
+                        .offset(x: CGFloat(sin(t * 0.4) * Double(sz.width) * 0.24), y: CGFloat(cos(t * 0.35) * Double(sz.height) * 0.18))
 
-                let ox2 = cos(t * 0.38) * 170
-                let oy2 = sin(t * 0.45) * 90
-                Circle()
-                    .fill(c1.opacity(0.18))
-                    .frame(width: 320, height: 320)
-                    .blur(radius: 80)
-                    .offset(x: CGFloat(ox2), y: CGFloat(oy2))
+                    Circle()
+                        .fill(c1.opacity(0.22))
+                        .frame(width: d2, height: d2)
+                        .blur(radius: min(90, d2 * 0.25))
+                        .offset(x: CGFloat(cos(t * 0.38) * Double(sz.width) * 0.22), y: CGFloat(sin(t * 0.45) * Double(sz.height) * 0.16))
+                }
+                .frame(width: sz.width, height: sz.height)
             }
         }
     }
@@ -3338,59 +4469,58 @@ struct CotodamaFlowView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
+            let isCompact = h < 150
 
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+                let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
 
                 ZStack {
-                    // Previous Line Dissolving Near Top
-                    if !prev.isEmpty {
+                    if !prev.isEmpty && !isCompact {
                         Text(prev)
-                            .font(.system(size: max(16, h * 0.11), weight: .light, design: .serif))
-                            .foregroundStyle(Color.white.opacity(0.22))
+                            .font(.system(size: max(14, min(32, h * 0.065)), weight: .light, design: .serif))
+                            .foregroundStyle(Color.white.opacity(0.24))
                             .multilineTextAlignment(.center)
                             .minimumScaleFactor(0.3)
                             .lineLimit(1)
                             .blur(radius: 1.0)
-                            .position(x: w / 2, y: h * 0.16)
+                            .frame(width: w * 0.86)
+                            .position(x: w / 2, y: h * 0.16 + CGFloat(sin(t * 0.7) * 4))
                     }
 
-                    // Active Hero Lyric Line: Giant Full-Screen Editorial Serif Typography
                     ZStack {
-                        // Blurred Iridescent Aura
                         Text(s.upper ? cur.uppercased() : cur)
-                            .font(.system(size: max(32, h * 0.28 * CGFloat(s.scale)), weight: .regular, design: .serif))
-                            .foregroundStyle(accent.opacity(0.55))
-                            .blur(radius: 18)
-                            .offset(y: CGFloat(sin(t * 1.5) * 4))
+                            .font(.system(size: max(18, min(110, min(w * 0.10, h * 0.22))) * CGFloat(s.scale), weight: .regular, design: .serif))
+                            .foregroundStyle(accent.opacity(0.55 + 0.20 * lv.low))
+                            .blur(radius: isCompact ? 6 : 20)
+                            .offset(y: CGFloat(sin(t * 1.5) * (isCompact ? 1.5 : 5)))
 
-                        // Luminous Foreground Text Filling as Sung
                         FillText(
                             text: s.upper ? cur.uppercased() : cur,
                             p: progress,
                             on: Color.white,
-                            off: Color.white.opacity(0.35)
+                            off: Color.white.opacity(0.36)
                         )
-                        .font(.system(size: max(32, h * 0.28 * CGFloat(s.scale)), weight: .regular, design: .serif))
+                        .font(.system(size: max(18, min(110, min(w * 0.10, h * 0.22))) * CGFloat(s.scale), weight: .regular, design: .serif))
                         .shadow(color: Color.black.opacity(0.5), radius: 8, y: 4)
-                        .offset(y: CGFloat(sin(t * 1.5) * 4))
+                        .offset(y: CGFloat(sin(t * 1.5) * (isCompact ? 1.5 : 5)))
                     }
                     .multilineTextAlignment(.center)
                     .minimumScaleFactor(0.18)
                     .lineLimit(2)
-                    .frame(width: w - 40)
+                    .frame(width: w * 0.90)
                     .position(x: w / 2, y: h * 0.50)
 
-                    // Upcoming Line Floating Near Bottom
-                    if !next.isEmpty {
+                    if !next.isEmpty && !isCompact {
                         Text(next)
-                            .font(.system(size: max(16, h * 0.11), weight: .light, design: .serif))
-                            .foregroundStyle(Color.white.opacity(0.22))
+                            .font(.system(size: max(14, min(32, h * 0.065)), weight: .light, design: .serif))
+                            .foregroundStyle(Color.white.opacity(0.24))
                             .multilineTextAlignment(.center)
                             .minimumScaleFactor(0.3)
                             .lineLimit(1)
                             .blur(radius: 1.0)
-                            .position(x: w / 2, y: h * 0.84)
+                            .frame(width: w * 0.86)
+                            .position(x: w / 2, y: h * 0.84 - CGFloat(sin(t * 0.7) * 4))
                     }
                 }
             }
@@ -3398,21 +4528,20 @@ struct CotodamaFlowView: View {
     }
 }
 
-// 3. COTODAMA KINETIC (Full-Bleed High-Energy Strobe & Inverted Block Typography)
+// 3. COTODAMA KINETIC (Full-Bleed High-Energy Kinetic Typography)
 struct CotodamaBeatBackground: View {
     var tint: Color = .white
     var animated: Bool = true
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-            let beatPulse = abs(sin(t * 3.5))
+            let beatPulse = lv.low
 
             ZStack {
-                // Stark Obsidian Canvas
                 Color(red: 0.02, green: 0.02, blue: 0.025)
 
-                // Edge-to-Edge Hairline Strobe Crosshair
                 Canvas { c, size in
                     let w = size.width, h = size.height
                     var p = Path()
@@ -3420,10 +4549,9 @@ struct CotodamaBeatBackground: View {
                     p.addLine(to: CGPoint(x: w, y: h * 0.5))
                     p.move(to: CGPoint(x: w * 0.5, y: 0))
                     p.addLine(to: CGPoint(x: w * 0.5, y: h))
-                    c.stroke(p, with: .color(Color.white.opacity(0.04 + 0.05 * beatPulse)), lineWidth: 0.8)
+                    c.stroke(p, with: .color(Color.white.opacity(0.04 + 0.07 * beatPulse)), lineWidth: 0.9)
                 }
 
-                // Geometric Corner Framing Brackets
                 VStack {
                     HStack {
                         Text("[ 01 // KINETIC STROBE ]")
@@ -3434,7 +4562,7 @@ struct CotodamaBeatBackground: View {
                             ForEach(0..<4, id: \.self) { i in
                                 Rectangle()
                                     .fill(tint.opacity(Double(i) * 0.25 + 0.25))
-                                    .frame(width: 3, height: 10 + CGFloat(sin(t * 8 + Double(i)) * 6))
+                                    .frame(width: 3, height: 10 + CGFloat(sin(t * 8 + Double(i)) * 6 + beatPulse * 8))
                             }
                         }
                     }
@@ -3470,63 +4598,76 @@ struct CotodamaBeatView: View {
     let s: LStyle
 
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            let words = cur.split(separator: " ").map(String.init)
-            let activeIdx = words.isEmpty ? 0 : min(words.count - 1, Int(progress * Double(words.count)))
-            let activeWord = words.isEmpty ? "" : words[activeIdx]
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
+            let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
 
-            ZStack {
-                VStack(spacing: 8) {
-                    // Preceding words summary (Top)
-                    if words.count > 1 && activeIdx > 0 {
-                        let prevWords = words.prefix(activeIdx).joined(separator: " ")
-                        Text(s.upper ? prevWords.uppercased() : prevWords)
-                            .font(.system(size: max(16, h * 0.12), weight: .heavy, design: .default))
-                            .foregroundStyle(Color.white.opacity(0.35))
-                            .minimumScaleFactor(0.2)
-                            .lineLimit(1)
-                            .frame(width: w - 40, alignment: .leading)
-                    } else {
-                        Spacer().frame(height: max(16, h * 0.12))
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                let isCompact = h < 150
+                let words = cur.split(separator: " ").map(String.init)
+                let activeIdx = words.isEmpty ? 0 : min(words.count - 1, Int(progress * Double(words.count)))
+                let activeWord = words.isEmpty ? "" : words[activeIdx]
+
+                VStack(spacing: isCompact ? 3 : max(10, h * 0.025)) {
+                    if !isCompact {
+                        if words.count > 1 && activeIdx > 0 {
+                            let prevWords = words.prefix(activeIdx).joined(separator: " ")
+                            Text(s.upper ? prevWords.uppercased() : prevWords)
+                                .font(.system(size: max(14, min(42, h * 0.085)), weight: .heavy, design: .default))
+                                .foregroundStyle(Color.white.opacity(0.38))
+                                .minimumScaleFactor(0.2)
+                                .lineLimit(1)
+                                .frame(width: w * 0.88, alignment: .leading)
+                        } else {
+                            Spacer().frame(height: max(14, min(42, h * 0.085)))
+                        }
                     }
 
-                    // Giant Inverted Active Word Card (Fills Screen Center)
+                    // Kinetic Animated Strobe Frame (Luminous translucent glass + hot border, never blocks artwork)
                     ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color.white)
-                            .shadow(color: Color.white.opacity(0.4), radius: 16)
+                        RoundedRectangle(cornerRadius: isCompact ? 8 : 24, style: .continuous)
+                            .fill(accent.opacity(0.22 + 0.24 * lv.low))
+                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: isCompact ? 8 : 24, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: isCompact ? 8 : 24, style: .continuous)
+                                    .stroke(LinearGradient(colors: [Color.white.opacity(0.9), accent, Color.white.opacity(0.5)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: isCompact ? 1.5 : 2.8)
+                            )
+                            .shadow(color: accent.opacity(0.65 + 0.25 * lv.low), radius: isCompact ? 6 : 28)
 
                         Text(s.upper ? activeWord.uppercased() : activeWord)
-                            .font(.system(size: max(38, h * 0.38 * CGFloat(s.scale)), weight: .black, design: .default))
-                            .foregroundStyle(Color.black)
-                            .minimumScaleFactor(0.12)
+                            .font(.system(size: max(22, min(140, h * 0.26)) * CGFloat(s.scale), weight: .black, design: .default))
+                            .foregroundStyle(Color.white)
+                            .shadow(color: Color.black.opacity(0.85), radius: 6, y: 3)
+                            .shadow(color: accent.opacity(0.85), radius: 18)
+                            .minimumScaleFactor(0.14)
                             .lineLimit(1)
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, isCompact ? 8 : 32)
                     }
-                    .frame(width: w - 32, height: max(70, h * 0.52))
-                    .scaleEffect(1.0)
-                    .animation(.spring(response: 0.16, dampingFraction: 0.62), value: activeIdx)
+                    .frame(width: w * 0.90, height: max(40, h * (isCompact ? 0.62 : 0.44)))
+                    .rotationEffect(.degrees(sin(t * 2.4) * (isCompact ? 0 : 0.8)))
+                    .animation(.spring(response: 0.18, dampingFraction: 0.65), value: activeIdx)
 
-                    // Upcoming words in phrase (Bottom)
-                    if words.count > 1 && activeIdx < words.count - 1 {
-                        let upcomingWords = words.dropFirst(activeIdx + 1).joined(separator: " ")
-                        Text(s.upper ? upcomingWords.uppercased() : upcomingWords)
-                            .font(.system(size: max(16, h * 0.12), weight: .heavy, design: .default))
-                            .foregroundStyle(Color.white.opacity(0.35))
-                            .minimumScaleFactor(0.2)
-                            .lineLimit(1)
-                            .frame(width: w - 40, alignment: .trailing)
-                    } else if !next.isEmpty {
-                        Text(next.uppercased())
-                            .font(.system(size: max(14, h * 0.09), weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color.white.opacity(0.22))
-                            .minimumScaleFactor(0.3)
-                            .lineLimit(1)
-                            .frame(width: w - 40, alignment: .center)
-                    } else {
-                        Spacer().frame(height: max(14, h * 0.09))
+                    if !isCompact {
+                        if words.count > 1 && activeIdx < words.count - 1 {
+                            let upcomingWords = words.dropFirst(activeIdx + 1).joined(separator: " ")
+                            Text(s.upper ? upcomingWords.uppercased() : upcomingWords)
+                                .font(.system(size: max(14, min(42, h * 0.085)), weight: .heavy, design: .default))
+                                .foregroundStyle(Color.white.opacity(0.38))
+                                .minimumScaleFactor(0.2)
+                                .lineLimit(1)
+                                .frame(width: w * 0.88, alignment: .trailing)
+                        } else if !next.isEmpty {
+                            Text(next.uppercased())
+                                .font(.system(size: max(13, min(28, h * 0.055)), weight: .bold, design: .monospaced))
+                                .foregroundStyle(Color.white.opacity(0.28))
+                                .minimumScaleFactor(0.3)
+                                .lineLimit(1)
+                                .frame(width: w * 0.88, alignment: .center)
+                        } else {
+                            Spacer().frame(height: max(13, min(28, h * 0.055)))
+                        }
                     }
                 }
                 .frame(width: w, height: h)
@@ -3535,23 +4676,25 @@ struct CotodamaBeatView: View {
     }
 }
 
-// 4. COTODAMA BOX (Full-Bleed Transparent LCD Speaker Cabinet & Visible Acoustic Drivers)
+// 4. COTODAMA BOX (Full-Bleed Acoustic Speaker Drivers & Real Audio Excursion)
 struct CotodamaBoxBackground: View {
     var tint: Color = .white
     var animated: Bool = true
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-            let excursion = NowPlaying.shared.isPlaying ? CGFloat(sin(t * 10) * 3.5) : 0
+            let bassExcursion = NowPlaying.shared.isPlaying ? CGFloat(lv.low * 14.0) : 0
+            let highExcursion = NowPlaying.shared.isPlaying ? CGFloat(lv.high * 6.0) : 0
 
             GeometryReader { geo in
                 let w = geo.size.width
                 let h = geo.size.height
+                let isCompact = h < 150
                 let centerX = w / 2
 
                 ZStack {
-                    // Smoked Acrylic Cabinet Base
                     LinearGradient(
                         colors: [
                             Color(red: 0.05, green: 0.055, blue: 0.07),
@@ -3562,72 +4705,82 @@ struct CotodamaBoxBackground: View {
                     )
 
                     // 1. High-Frequency Tweeter (Top Center)
-                    let tweeterR = min(w, h) * 0.18
+                    let tweeterR = min(w, h) * 0.16
                     ZStack {
                         Circle().fill(Color(white: 0.12)).frame(width: tweeterR * 2, height: tweeterR * 2)
-                        Circle().stroke(Color.white.opacity(0.14), lineWidth: 2).frame(width: tweeterR * 2, height: tweeterR * 2)
-                        Circle().fill(RadialGradient(colors: [Color(white: 0.32), Color(white: 0.08)], center: .center, startRadius: 0, endRadius: tweeterR * 0.7)).frame(width: tweeterR * 1.4, height: tweeterR * 1.4)
-                        Circle().fill(Color.white.opacity(0.25)).frame(width: tweeterR * 0.35, height: tweeterR * 0.35)
+                        Circle().stroke(Color.white.opacity(0.14 + 0.12 * lv.high), lineWidth: 2).frame(width: tweeterR * 2, height: tweeterR * 2)
+                        Circle().fill(RadialGradient(colors: [Color(white: 0.34), Color(white: 0.08)], center: .center, startRadius: 0, endRadius: tweeterR * 0.7)).frame(width: tweeterR * 1.4 + highExcursion, height: tweeterR * 1.4 + highExcursion)
+                        Circle().fill(Color.white.opacity(0.28)).frame(width: tweeterR * 0.35 + highExcursion * 0.5, height: tweeterR * 0.35 + highExcursion * 0.5)
                     }
-                    .position(x: centerX, y: h * 0.28)
+                    .position(x: centerX, y: h * 0.25)
 
                     // 2. Bass Woofer Driver (Bottom Center)
                     let wooferR = min(w, h) * 0.32
                     ZStack {
+                        // Radiating Acoustic Wave Ring
+                        Circle()
+                            .stroke(tint.opacity(0.25 * lv.low), lineWidth: 2.0)
+                            .frame(width: wooferR * 2.2 + bassExcursion * 3, height: wooferR * 2.2 + bassExcursion * 3)
+
                         Circle().fill(Color(white: 0.09)).frame(width: wooferR * 2, height: wooferR * 2)
-                        Circle().stroke(Color.white.opacity(0.12), lineWidth: 2.5).frame(width: wooferR * 2, height: wooferR * 2)
+                        Circle().stroke(Color.white.opacity(0.14 + 0.15 * lv.low), lineWidth: 2.5).frame(width: wooferR * 2, height: wooferR * 2)
 
                         ForEach(0..<4, id: \.self) { i in
                             Circle()
-                                .stroke(Color.white.opacity(0.06), lineWidth: 1.5)
-                                .frame(width: max(20, wooferR * 2 - CGFloat(i * 30) + excursion),
-                                       height: max(20, wooferR * 2 - CGFloat(i * 30) + excursion))
+                                .stroke(Color.white.opacity(0.08), lineWidth: 1.5)
+                                .frame(width: max(12, wooferR * 2 * (1.0 - CGFloat(i) * 0.20) + bassExcursion),
+                                       height: max(12, wooferR * 2 * (1.0 - CGFloat(i) * 0.20) + bassExcursion))
                         }
 
                         Circle()
-                            .fill(RadialGradient(colors: [Color(white: 0.22), Color(white: 0.06)], center: .center, startRadius: 0, endRadius: wooferR * 0.35))
-                            .frame(width: max(10, wooferR * 0.65 + excursion * 1.5), height: max(10, wooferR * 0.65 + excursion * 1.5))
+                            .fill(RadialGradient(colors: [Color(white: 0.26), Color(white: 0.06)], center: .center, startRadius: 0, endRadius: wooferR * 0.35))
+                            .frame(width: max(10, wooferR * 0.65 + bassExcursion * 1.6), height: max(10, wooferR * 0.65 + bassExcursion * 1.6))
                             .shadow(color: Color.black.opacity(0.6), radius: 6)
                     }
                     .position(x: centerX, y: h * 0.70)
 
                     // Transparent LCD Dot-Matrix Overlay
                     Canvas { c, size in
-                        let step: CGFloat = 8.0
-                        for y in stride(from: 4.0, to: size.height, by: step) {
-                            for x in stride(from: 4.0, to: size.width, by: step) {
+                        let step: CGFloat = max(6.0, min(12.0, min(size.width, size.height) * 0.02))
+                        var y: CGFloat = 4.0
+                        while y < size.height {
+                            var x: CGFloat = 4.0
+                            while x < size.width {
                                 c.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 1.2, height: 1.2)),
                                        with: .color(Color.white.opacity(0.04)))
+                                x += step
                             }
+                            y += step
                         }
                     }
 
-                    // Edge Metadata
-                    VStack {
-                        HStack {
-                            Text("COTODAMA // LYRIC SPEAKER BOX")
-                                .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                                .foregroundStyle(Color.white.opacity(0.45))
-                            Spacer()
-                            Text("TRANSPARENT LCD ACOUSTICS")
-                                .font(.system(size: 8, weight: .bold, design: .monospaced))
-                                .foregroundStyle(Color.white.opacity(0.3))
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.top, 14)
-
-                        Spacer()
-
-                        // Equalizer Strip
-                        HStack(spacing: 3) {
-                            ForEach(0..<18, id: \.self) { i in
-                                let barH = NowPlaying.shared.isPlaying ? max(4, CGFloat(abs(sin(t * 4 + Double(i) * 0.4)) * 14)) : 4
-                                Capsule()
-                                    .fill(LinearGradient(colors: [tint, tint.opacity(0.5)], startPoint: .top, endPoint: .bottom))
-                                    .frame(width: 2.5, height: barH)
+                    if !isCompact {
+                        VStack {
+                            HStack {
+                                Text("COTODAMA // LYRIC SPEAKER BOX")
+                                    .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                                    .foregroundStyle(Color.white.opacity(0.45))
+                                Spacer()
+                                Text("TRANSPARENT LCD ACOUSTICS")
+                                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(Color.white.opacity(0.3))
                             }
+                            .padding(.horizontal, 20)
+                            .padding(.top, 14)
+
+                            Spacer()
+
+                            HStack(spacing: 3) {
+                                ForEach(0..<22, id: \.self) { i in
+                                    let band = i < 7 ? lv.low : (i < 15 ? lv.mid : lv.high)
+                                    let barH = NowPlaying.shared.isPlaying ? max(4, CGFloat(band * 18 + abs(sin(t * 4 + Double(i) * 0.4)) * 8)) : 4
+                                    Capsule()
+                                        .fill(LinearGradient(colors: [tint, tint.opacity(0.5)], startPoint: .top, endPoint: .bottom))
+                                        .frame(width: 2.5, height: barH)
+                                }
+                            }
+                            .padding(.bottom, 12)
                         }
-                        .padding(.bottom, 12)
                     }
                 }
             }
@@ -3645,45 +4798,53 @@ struct CotodamaBoxView: View {
     let s: LStyle
 
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
+            let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
 
-            VStack(spacing: 12) {
-                Spacer()
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                let isCompact = h < 150
+                let heroSize = max(16, min(92, min(w * 0.09, h * 0.20))) * CGFloat(s.scale)
 
-                // Suspended LCD Floating Typography Spanning Screen
-                ZStack {
-                    Text(s.upper ? cur.uppercased() : cur)
-                        .font(.system(size: max(32, h * 0.24 * CGFloat(s.scale)), weight: .heavy, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.18))
-                        .offset(x: 2, y: 3)
+                VStack(spacing: isCompact ? 4 : 16) {
+                    Spacer(minLength: 0)
 
-                    FillText(
-                        text: s.upper ? cur.uppercased() : cur,
-                        p: progress,
-                        on: Color.white,
-                        off: Color.white.opacity(0.38)
-                    )
-                    .font(.system(size: max(32, h * 0.24 * CGFloat(s.scale)), weight: .heavy, design: .rounded))
-                    .shadow(color: Color.black.opacity(0.7), radius: 8, y: 4)
+                    ZStack {
+                        Text(s.upper ? cur.uppercased() : cur)
+                            .font(.system(size: heroSize, weight: .heavy, design: .rounded))
+                            .foregroundStyle(accent.opacity(0.24 + 0.16 * lv.low))
+                            .offset(x: 2, y: 4)
+                            .blur(radius: 3)
+
+                        FillText(
+                            text: s.upper ? cur.uppercased() : cur,
+                            p: progress,
+                            on: Color.white,
+                            off: Color.white.opacity(0.38)
+                        )
+                        .font(.system(size: heroSize, weight: .heavy, design: .rounded))
+                        .shadow(color: Color.black.opacity(0.75), radius: 8, y: 4)
+                        .offset(y: CGFloat(sin(t * 1.4) * (isCompact ? 1 : 3)))
+                    }
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.18)
+                    .lineLimit(2)
+                    .frame(width: w * 0.88)
+
+                    Spacer(minLength: 0)
+
+                    if !isCompact && !next.isEmpty {
+                        Text(next)
+                            .font(.system(size: max(13, min(28, h * 0.06)), weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color.white.opacity(0.32))
+                            .lineLimit(1)
+                            .padding(.bottom, max(20, h * 0.06))
+                    }
                 }
-                .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.18)
-                .lineLimit(2)
-                .padding(.horizontal, 32)
-
-                Spacer()
-
-                if !next.isEmpty {
-                    Text(next)
-                        .font(.system(size: max(13, h * 0.08), weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.28))
-                        .lineLimit(1)
-                        .padding(.bottom, 24)
-                }
+                .frame(width: w, height: h)
             }
-            .frame(width: w, height: h)
         }
     }
 }
@@ -3709,7 +4870,7 @@ struct LyricsView: View {
     /// Fill-style themes need smooth progress; the rest only change per word/line.
     var tick: Double {
         guard np.isPlaying else { return 1.0 }
-        let smooth: [LyricTheme] = [.cotodama, .cotodamaVisualizer, .cotodamaCanvas, .cotodamaFlow, .cotodamaBeat, .cotodamaBox, .karaoke, .poster, .typewriter, .metric, .pop, .glitch, .cinema, .stars, .cyberpunk, .quantum, .prism, .aurora, .cassette, .spotlight, .magazine, .ipod, .matrix, .horizon, .disc, .kineticNeon, .appleMaps, .imessage, .audioCorona, .kineticGrid, .zeroGravity, .hyperTunnel, .neon, .aura, .minimal, .lens, .terminal, .whisper, .zen, .bigWords]
+        let smooth: [LyricTheme] = [.cotodama, .cotodamaVisualizer, .cotodamaCanvas, .cotodamaFlow, .cotodamaBeat, .cotodamaBox, .karaoke, .poster, .typewriter, .metric, .pop, .glitch, .cinema, .stars, .cyberpunk, .quantum, .prism, .aurora, .cassette, .spotlight, .magazine, .ipod, .matrix, .horizon, .disc, .kineticNeon, .appleMaps, .imessage, .audioCorona, .kineticGrid, .zeroGravity, .hyperTunnel, .newspaper, .bookHighlight, .acidPop, .watermarkEcho, .editorialFlip, .neon, .aura, .minimal, .lens, .terminal, .whisper, .zen, .bigWords]
         let interval = PowerOptimizer.shared.isLowPowerMode ? 0.033 : 0.016
         return smooth.contains(theme) ? interval : 0.1
     }
@@ -3774,64 +4935,84 @@ struct HorizonThemeView: View {
     let s: LStyle
 
     var body: some View {
-        let cur = (index >= 0 && index < lines.count) ? lines[index].text : ""
-        let prev = (index - 1 >= 0 && index - 1 < lines.count) ? lines[index - 1].text : ""
-        let next = (index + 1 < lines.count) ? lines[index + 1].text : ""
+        TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
+            let lv = verseAudioLevels(at: ctx.date, animated: animated)
+            let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
+            let cur = (index >= 0 && index < lines.count) ? lines[index].text : ""
+            let prev = (index - 1 >= 0 && index - 1 < lines.count) ? lines[index - 1].text : ""
+            let next = (index + 1 < lines.count) ? lines[index + 1].text : ""
+            let curWords = cur.split(separator: " ").map(String.init)
+            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
 
-        VStack(spacing: 28) {
-            // Previous phrase (floating softly above)
-            if !prev.isEmpty {
-                Text(prev)
-                    .font(.system(size: 20 * CGFloat(s.scale), weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.35))
-                    .shadow(color: Color.black.opacity(0.6), radius: 6)
-                    .lineLimit(1)
-                    .transition(.opacity)
-            }
+            GeometryReader { geo in
+                let sz = geo.size
+                let isCompact = sz.height < 150
+                let curSize = max(14, min(52, sz.height * 0.056)) * CGFloat(s.scale)
+                let sideSize = max(10, min(26, sz.height * 0.028)) * CGFloat(s.scale)
 
-            // Current active phrase (bathed in luminous horizon starlight)
-            if !cur.isEmpty {
-                VStack(spacing: 10) {
-                    Text(cur)
-                        .font(.system(size: 34 * CGFloat(s.scale), weight: .bold, design: .rounded))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [Color.white, Color.white.opacity(0.92), accent.opacity(0.85)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .shadow(color: accent.opacity(0.6), radius: 18)
-                        .shadow(color: Color.black.opacity(0.7), radius: 8)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 36)
-                        .scaleEffect(1.04)
+                ZStack {
+                    // Wide glowing Horizon Aura Beam
+                    Ellipse()
+                        .fill(accent.opacity(0.18 + 0.16 * lv.low))
+                        .frame(width: sz.width * 0.92, height: isCompact ? 16 : 64)
+                        .blur(radius: isCompact ? 8 : 34)
+                        .scaleEffect(x: 1.0 + 0.06 * lv.low, y: 1.0 + 0.18 * lv.low)
 
-                    // Luminous horizontal accent pill
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [.clear, accent, Color.white, accent, .clear],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: 140, height: 2)
-                        .shadow(color: accent, radius: 6)
+                    VStack(spacing: isCompact ? 4 : max(18, sz.height * 0.04)) {
+                        if !prev.isEmpty && !isCompact {
+                            Text(prev)
+                                .font(.system(size: sideSize, weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.white.opacity(0.35))
+                                .shadow(color: Color.black.opacity(0.6), radius: 6)
+                                .lineLimit(1)
+                                .offset(y: CGFloat(sin(t * 0.8) * 3))
+                                .transition(.opacity)
+                        }
+
+                        if !cur.isEmpty {
+                            VStack(spacing: isCompact ? 4 : 14) {
+                                FlowLayout(spacing: isCompact ? 4 : 12) {
+                                    ForEach(0..<curWords.count, id: \.self) { wi in
+                                        let isLit = wi <= pacing.wordIndex
+                                        let isCurW = wi == pacing.wordIndex
+                                        Text(s.upper ? curWords[wi].uppercased() : curWords[wi])
+                                            .font(.system(size: curSize, weight: .bold, design: .rounded))
+                                            .foregroundStyle(isLit ? Color.white : Color.white.opacity(0.38))
+                                            .shadow(color: isCurW ? accent.opacity(0.90) : (isLit ? accent.opacity(0.45) : .clear), radius: isCurW ? 18 : 8)
+                                            .scaleEffect(isCurW ? 1.06 : 1.0)
+                                    }
+                                }
+                                .frame(maxWidth: sz.width * 0.88)
+
+                                // Animated Full-Spanning Celestial Horizon Bar
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [.clear, accent, Color.white, accent, .clear],
+                                            startPoint: UnitPoint(x: 0.1 + 0.15 * sin(t * 1.2), y: 0.5),
+                                            endPoint: UnitPoint(x: 0.9 - 0.15 * sin(t * 1.2), y: 0.5)
+                                        )
+                                    )
+                                    .frame(width: min(sz.width * 0.65, CGFloat(180 + 180 * lv.low)), height: isCompact ? 1.5 : 3)
+                                    .shadow(color: accent, radius: 8)
+                            }
+                            .animation(.spring(response: 0.36, dampingFraction: 0.78), value: index)
+                        }
+
+                        if !next.isEmpty && !isCompact {
+                            Text(next)
+                                .font(.system(size: sideSize, weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.white.opacity(0.35))
+                                .shadow(color: Color.black.opacity(0.6), radius: 6)
+                                .lineLimit(1)
+                                .offset(y: CGFloat(-sin(t * 0.8) * 3))
+                                .transition(.opacity)
+                        }
+                    }
+                    .frame(width: sz.width * 0.90)
+                    .position(x: sz.width * 0.5, y: sz.height * 0.5)
                 }
-                .animation(.spring(response: 0.38, dampingFraction: 0.78), value: index)
-            }
-
-            // Next phrase (waiting in celestial space below)
-            if !next.isEmpty {
-                Text(next)
-                    .font(.system(size: 20 * CGFloat(s.scale), weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.35))
-                    .shadow(color: Color.black.opacity(0.6), radius: 6)
-                    .lineLimit(1)
-                    .transition(.opacity)
             }
         }
-        .padding(.horizontal, 40)
     }
 }
