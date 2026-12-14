@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 enum AppInfo {
-    static let version = "2.5.3"
+    static let version = "2.5.4"
 }
 
 enum K {
