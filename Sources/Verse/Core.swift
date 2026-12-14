@@ -201,22 +201,23 @@ struct WordPacing {
     let spokenProgress: Double
 }
 
-/// Syllable/character-weighted word pacing that tracks real singing cadence without racing ahead or dragging through long instrumental breaks.
+/// Syllable/character-weighted word pacing that tracks real singing cadence without lagging behind vocals or dragging through pauses.
 func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, words: [String]) -> WordPacing {
     guard index >= 0, index < lines.count, !words.isEmpty else {
         return WordPacing(wordIndex: 0, wordFraction: 0, spokenProgress: 0)
     }
     let curTime = lines[index].time
-    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curTime + max(3.5, Double(words.count) * 0.65 + 1.0))
-    let lineDur = max(0.8, nextTime - curTime)
+    let charCount = words.reduce(0) { $0 + $1.count }
+    let naturalVocalDur = Double(words.count) * 0.14 + Double(charCount) * 0.044 + 0.10
+    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curTime + max(2.2, naturalVocalDur + 0.4))
+    let lineDur = max(0.55, nextTime - curTime)
     let elapsed = max(0.0, pos - curTime)
 
-    // Estimate realistic maximum vocal window for this line; only cap when a long instrumental break follows.
-    let maxVocalWindow = max(2.8, Double(words.count) * 0.72 + 0.8)
-    let spokenDur = (lineDur <= maxVocalWindow * 1.35) ? (lineDur * 0.90) : min(lineDur * 0.88, maxVocalWindow)
-    let progress = min(1.0, elapsed / max(0.25, spokenDur))
+    // Keep word cadence tightly synced to natural sung speed (~0.34-0.40s/word) and hold on the final word during breaths or instrumental gaps.
+    let spokenDur = min(lineDur * 0.80, max(0.45, naturalVocalDur))
+    let progress = min(1.0, elapsed / max(0.20, spokenDur))
 
-    let weights = words.map { max(2.2, Double($0.count) * 0.55 + 1.4) }
+    let weights = words.map { max(2.0, Double($0.count) * 0.55 + 1.3) }
     let totalWeight = max(1.0, weights.reduce(0, +))
     let targetWeight = progress * totalWeight
 
@@ -231,18 +232,18 @@ func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, words: [Stri
     return WordPacing(wordIndex: words.count - 1, wordFraction: 1.0, spokenProgress: progress)
 }
 
-/// Natural word-by-word pacing that tracks vocal cadence and holds cleanly during trailing instrumental breaks.
-func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, wordCount: Int, wordDur: Double = 0.68) -> WordPacing {
+/// Natural word-by-word pacing that tracks vocal cadence and holds cleanly during trailing breaths or instrumental breaks.
+func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, wordCount: Int, wordDur: Double = 0.36) -> WordPacing {
     guard index >= 0, index < lines.count, wordCount > 0 else {
         return WordPacing(wordIndex: 0, wordFraction: 0, spokenProgress: 0)
     }
     let curTime = lines[index].time
-    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curTime + max(3.5, Double(wordCount) * wordDur + 1.0))
-    let lineDur = max(0.8, nextTime - curTime)
+    let naturalVocalDur = Double(wordCount) * wordDur + 0.10
+    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curTime + max(2.2, naturalVocalDur + 0.4))
+    let lineDur = max(0.55, nextTime - curTime)
     let elapsed = max(0.0, pos - curTime)
-    let maxVocalWindow = max(2.8, Double(wordCount) * wordDur + 0.8)
-    let spokenDur = (lineDur <= maxVocalWindow * 1.35) ? (lineDur * 0.90) : min(lineDur * 0.88, maxVocalWindow)
-    let p = min(1.0, elapsed / max(0.25, spokenDur))
+    let spokenDur = min(lineDur * 0.80, max(0.45, naturalVocalDur))
+    let p = min(1.0, elapsed / max(0.20, spokenDur))
     let scaled = min(Double(wordCount) - 0.0001, p * Double(wordCount))
     let wi = min(wordCount - 1, max(0, Int(scaled)))
     return WordPacing(wordIndex: wi, wordFraction: scaled - Double(wi), spokenProgress: p)

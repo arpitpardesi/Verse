@@ -4,6 +4,17 @@ All notable changes to **Verse** will be documented in this file.
 
 ---
 
+## [2.5.4] - 2026-12-14
+
+### ⏱️ Universal Word-Level Sync & Latency Elimination Across All Themes
+- **Tighter Phonetic Word Pacing (`computeWordPacing`)**: Recalibrated `Core.swift` word timing from `0.68–0.72s/word` across `90%` of line intervals down to natural vocal cadence (`0.14s/word + 0.044s/char + 0.10s` capped at `lineDur * 0.80`), stopping lyrics from dragging behind sung vocals through trailing breaths and pauses.
+- **Weighted Word Pacing Across All Themes**: Upgraded all word-reactive themes in `Themes.swift`, `ReelThemes.swift`, and `LockScreen.swift` (including Daily Newspaper, Book Highlighter, Acid Pop, Frost Watermark, Editorial Flip, Kinetic Neon, Corona Orb, Kinetic Poster, Zero-Gravity, Big Words, Karaoke, Aura, Wave, Pop, Jumble, Metric, Orbit, Horizon, and COTODAMA) to pass token arrays for proportional character/syllable duration weighting.
+- **Full 60 FPS Timeline Sync for Every Theme**: Removed the 10 FPS (`0.1s`) periodic throttling in `LyricsView.tick` (`Themes.swift`) so `.bigWord`, `.wave`, `.jumble`, `.vinyl`, `.synthwave`, `.glitch`, `.orbit`, and `.echo` render at full `PowerOptimizer.shared.animationInterval` (60 FPS / 30 FPS Low Power Mode).
+- **AppleScript IPC Skew & LRC `[offset:ms]` Support**: Updated `NowPlaying.poll()` (`NowPlaying.swift`) to record the midpoint timestamp of the active player query (eliminating AppleScript round-trip lag), shortened active playback sync polling to `0.75s`, added instant optimistic position updates on seek, and added standard LRC `[offset:ms]` tag parsing in `parseLRC` (`Lyrics.swift`).
+- **Snappier Word Highlight Transitions & Live Compact Lock Card**: Tightened SwiftUI spring animations (`0.12–0.18s`) on word highlights and wrapped `LockScreenCompactCardView`, `LockScreenCompactSubtleLyricsView`, and `LockScreenCompactHorizonView` (`LockScreen.swift`) in live `TimelineView` loops so Lock Screen compact cards stay continuously synced.
+
+---
+
 ## [2.5.3] - 2026-12-05
 
 ### 🛠️ Crash Fix & Range Bounds Hardening

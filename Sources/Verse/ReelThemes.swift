@@ -36,7 +36,7 @@ struct KineticNeonCascadeView: View {
             let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let pulse = lv.low
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: words.count)
+            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: words)
             let continuousPos = Double(pacing.wordIndex) + pacing.wordFraction
 
             GeometryReader { geo in
@@ -692,7 +692,7 @@ struct AudioCoronaOrbView: View {
             let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             let spin = t * 22.0
-            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: words.count)
+            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: words)
 
             GeometryReader { geo in
                 let sz = geo.size
@@ -757,7 +757,7 @@ struct AudioCoronaOrbView: View {
                                         .shadow(color: Color.black.opacity(0.85), radius: 5, x: 0, y: 2)
                                         .modifier(CoronaWordGlow(isCurrent: isCur, accent: accent, pulse: lv.low))
                                         .scaleEffect(isCur ? 1.06 : 0.98)
-                                        .animation(.spring(response: 0.30, dampingFraction: 0.74), value: pacing.wordIndex)
+                                        .animation(.spring(response: 0.14, dampingFraction: 0.80), value: pacing.wordIndex)
                                 }
                             }
                             .frame(maxWidth: sz.width * 0.52, alignment: .leading)
@@ -909,7 +909,7 @@ struct KineticPosterGridView: View {
             let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let pulse = lv.low
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: words.count)
+            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: words)
 
             GeometryReader { geo in
                 let sz = geo.size
@@ -993,7 +993,7 @@ struct KineticPosterGridView: View {
                                         .foregroundStyle(isCur ? accent : (isPast ? Color.white : Color.white.opacity(0.30)))
                                         .shadow(color: isCur ? accent.opacity(0.85) : Color.black.opacity(0.85), radius: isCur ? 22 : 6)
                                         .scaleEffect(isCur ? 1.06 : 1.0)
-                                        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: pacing.wordIndex)
+                                        .animation(.spring(response: 0.14, dampingFraction: 0.80), value: pacing.wordIndex)
                                 }
                             }
                             .frame(maxWidth: sz.width * 0.90, alignment: .leading)
@@ -1112,7 +1112,7 @@ struct ZeroGravityWordsView: View {
             let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let pulse = lv.low
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
-            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: words.count)
+            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: words)
 
             GeometryReader { geo in
                 let sz = geo.size
@@ -1161,7 +1161,7 @@ struct ZeroGravityWordsView: View {
                             .scaleEffect(wordScale)
                             .position(pt)
                             .zIndex(isCur ? 30 : Double(i))
-                            .animation(.spring(response: 0.45, dampingFraction: 0.74), value: pacing.wordIndex)
+                            .animation(.spring(response: 0.18, dampingFraction: 0.80), value: pacing.wordIndex)
                     }
                 }
             }
@@ -1371,7 +1371,7 @@ struct NewspaperLyricsView: View {
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let words = curLine.split(separator: " ").map(String.init)
-            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: words.count)
+            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: words)
             let np = NowPlaying.shared
 
             GeometryReader { geo in
@@ -1711,7 +1711,7 @@ struct BookHighlightLyricsView: View {
         TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             let words = curLine.split(separator: " ").map(String.init)
-            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: words.count)
+            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: words)
 
             let beforeProse: String = {
                 let fillers = [
@@ -1877,7 +1877,7 @@ struct AcidPopLyricsView: View {
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             let lv = verseAudioLevels(at: ctx.date, animated: animated)
             let words = curLine.split(separator: " ").map(String.init)
-            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: words.count)
+            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: words)
 
             let lime = Color(red: 0.83, green: 0.95, blue: 0.26)
             let cobalt = Color(red: 0.0, green: 0.08, blue: 0.78)
@@ -1951,7 +1951,7 @@ struct AcidPopLyricsView: View {
                                 Text(wordText)
                                     .font(.system(size: heroSize, weight: .black, design: .default))
                                     .foregroundStyle(isCur ? curInk : (isLit ? baseInk : dimInk))
-                                    .animation(.easeOut(duration: 0.16), value: pacing.wordIndex)
+                                    .animation(.easeOut(duration: 0.10), value: pacing.wordIndex)
                             }
                         }
                         .frame(maxWidth: sz.width * 0.86)
@@ -2007,7 +2007,7 @@ struct WatermarkEchoLyricsView: View {
         TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             let words = curLine.split(separator: " ").map(String.init)
-            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: words.count)
+            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: words)
 
             GeometryReader { geo in
                 let sz = geo.size
@@ -2053,7 +2053,7 @@ struct WatermarkEchoLyricsView: View {
                                 Text(wordText)
                                     .font(.system(size: heroSize, weight: .semibold, design: .default))
                                     .foregroundStyle(isLit ? ink : ink.opacity(0.28))
-                                    .animation(.easeOut(duration: 0.18), value: pacing.wordIndex)
+                                    .animation(.easeOut(duration: 0.10), value: pacing.wordIndex)
                             }
                         }
                         .frame(maxWidth: sz.width * 0.86)
@@ -2123,7 +2123,7 @@ struct EditorialPolarityView: View {
         TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !animated || !NowPlaying.shared.isPlaying)) { ctx in
             let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
             let words = curLine.split(separator: " ").map(String.init)
-            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: words.count)
+            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: words)
             let isDarkPolarity = (index % 2 != 0)
             let lightBackdrop = Color(red: 0.93, green: 0.96, blue: 1.0)
             let lightTextGrad = LinearGradient(

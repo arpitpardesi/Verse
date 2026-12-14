@@ -22,18 +22,26 @@ func lineIndex(_ lines: [LyricLine], _ t: Double) -> Int {
 }
 
 private let lrcRegex = try! NSRegularExpression(pattern: #"\[(\d+):(\d+(?:\.\d+)?)\]"#)
+private let lrcOffsetRegex = try! NSRegularExpression(pattern: #"\[offset:\s*([+-]?\d+)\]"#, options: .caseInsensitive)
 
 func parseLRC(_ lrc: String) -> [LyricLine] {
     var out: [(Double, String)] = []
+    var lrcOffsetSec = 0.0
     for raw in lrc.components(separatedBy: .newlines) {
         let ns = raw as NSString
+        if let om = lrcOffsetRegex.firstMatch(in: raw, range: NSRange(location: 0, length: ns.length)) {
+            if let ms = Double(ns.substring(with: om.range(at: 1))) {
+                lrcOffsetSec = ms / 1000.0
+            }
+            continue
+        }
         let matches = lrcRegex.matches(in: raw, range: NSRange(location: 0, length: ns.length))
         guard let last = matches.last else { continue }
         let text = ns.substring(from: last.range.upperBound).trimmingCharacters(in: .whitespaces)
         for m in matches {
             let mins = Double(ns.substring(with: m.range(at: 1))) ?? 0
             let secs = Double(ns.substring(with: m.range(at: 2))) ?? 0
-            out.append((mins * 60 + secs, text))
+            out.append((max(0, mins * 60 + secs - lrcOffsetSec), text))
         }
     }
     return out.sorted { $0.0 < $1.0 }.enumerated().map { LyricLine(id: $0.offset, time: $0.element.0, text: $0.element.1) }

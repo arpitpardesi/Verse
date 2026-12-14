@@ -736,7 +736,7 @@ struct SyncedLyrics: View {
                 let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
                 let curWords = wordsOf(cur)
-                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: curWords)
 
                 GeometryReader { geo in
                     let sz = geo.size
@@ -889,7 +889,7 @@ struct SyncedLyrics: View {
                 let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
                 let cursorVisible = (Int(t * 2.8) % 2 == 0)
-                let charsPerSec = 28.0
+                let charsPerSec = max(36.0, Double(max(1, text(index).count)) / 1.15)
                 let elapsed = (index >= 0 && index < lines.count) ? max(0, pos - lines[index].time) : 0
 
                 GeometryReader { geo in
@@ -985,7 +985,7 @@ struct SyncedLyrics: View {
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
                 let pulse = lv.low
                 let curWords = wordsOf(cur)
-                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: curWords)
 
                 GeometryReader { geo in
                     let sz = geo.size
@@ -1169,7 +1169,7 @@ struct SyncedLyrics: View {
                 let cursorOn = Int(t * 3.0) % 2 == 0
                 let full = cur
                 let elapsed = (index >= 0 && index < lines.count) ? max(0, pos - lines[index].time) : 0
-                let typeSpeed = max(14.0, Double(full.count) / 1.8)
+                let typeSpeed = max(26.0, Double(full.count) / 1.15)
                 let shownCount = min(full.count, max(1, Int(elapsed * typeSpeed) + 1))
 
                 GeometryReader { geo in
@@ -1245,7 +1245,7 @@ struct SyncedLyrics: View {
                 let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
                 let curWords = wordsOf(cur)
-                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: curWords)
 
                 GeometryReader { geo in
                     let sz = geo.size
@@ -1304,7 +1304,7 @@ struct SyncedLyrics: View {
                 let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
                 let ws = wordsOf(cur)
-                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: ws.count)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: ws)
                 let wi = pacing.wordIndex
                 let key = index * 1000 + wi
                 let rot = jit(index, wi) * 14 * s.lean
@@ -1372,7 +1372,7 @@ struct SyncedLyrics: View {
                         }
                     }
                 }
-                .animation(.spring(response: 0.24, dampingFraction: 0.68), value: key)
+                .animation(.spring(response: 0.14, dampingFraction: 0.80), value: key)
             }
 
         case .jumble:
@@ -1380,7 +1380,7 @@ struct SyncedLyrics: View {
                 let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
                 let ws = wordsOf(cur)
-                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: ws.count)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: ws)
                 let wi = pacing.wordIndex
 
                 GeometryReader { geo in
@@ -1458,7 +1458,7 @@ struct SyncedLyrics: View {
                                 .rotationEffect(.degrees(rot))
                                 .position(pt)
                                 .zIndex(isCurW ? 20 : Double(i))
-                                .animation(.spring(response: 0.28, dampingFraction: 0.70), value: wi)
+                                .animation(.spring(response: 0.15, dampingFraction: 0.82), value: wi)
                         }
                     }
                     .id(index)
@@ -1475,7 +1475,7 @@ struct SyncedLyrics: View {
                 let nextIn = index + 1 < total ? String(format: "%.1fs", max(0, lines[index + 1].time - pos)) : "—"
                 let wps = index >= 0 ? Double(wordsOf(cur).count) / max(0.1, lineDur) : 0
                 let curWords = wordsOf(cur)
-                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: curWords)
 
                 GeometryReader { geo in
                     let sz = geo.size
@@ -1579,7 +1579,7 @@ struct SyncedLyrics: View {
                 let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
                 let ws = wordsOf(cur)
-                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: ws.count)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: ws)
                 let wi = pacing.wordIndex
 
                 GeometryReader { geo in
@@ -1607,7 +1607,7 @@ struct SyncedLyrics: View {
                         }
                         .frame(width: sz.width * 0.88)
                         .position(x: sz.width * 0.5, y: sz.height * 0.45)
-                        .animation(.spring(response: 0.25, dampingFraction: 0.72), value: wi)
+                        .animation(.spring(response: 0.15, dampingFraction: 0.82), value: wi)
                     }
                 }
             }
@@ -1618,7 +1618,7 @@ struct SyncedLyrics: View {
                 let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
                 let ws = wordsOf(cur)
-                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: ws.count)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: ws)
 
                 GeometryReader { geo in
                     let sz = geo.size
@@ -1675,7 +1675,7 @@ struct SyncedLyrics: View {
                     }
                 }
                 .id(index)
-                .animation(.spring(response: 0.28, dampingFraction: 0.68), value: pacing.wordIndex)
+                .animation(.spring(response: 0.15, dampingFraction: 0.80), value: pacing.wordIndex)
             }
 
         case .echo:
@@ -2039,7 +2039,7 @@ struct SyncedLyrics: View {
                 let lv = verseAudioLevels(at: ctx.date, animated: animated)
                 let t = animated ? ctx.date.timeIntervalSinceReferenceDate : 0
                 let ws = wordsOf(cur)
-                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: ws.count)
+                let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: ws)
                 let wi = pacing.wordIndex
                 let smoothWi = Double(wi) + pacing.wordFraction
 
@@ -2682,7 +2682,7 @@ struct SyncedLyrics: View {
                 .transition(.opacity)
 
         case .cotodamaCanvas:
-            let p = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: wordsOf(cur).count).spokenProgress
+            let p = computeWordPacing(lines: lines, index: index, pos: pos, words: wordsOf(cur)).spokenProgress
             CotodamaCanvasView(cur: cur, next: text(index + 1), index: index, progress: p, accent: s.accent, animated: animated, s: s)
                 .id(index)
                 .transition(.asymmetric(
@@ -2691,19 +2691,19 @@ struct SyncedLyrics: View {
                 ))
 
         case .cotodamaFlow:
-            let p = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: wordsOf(cur).count).spokenProgress
+            let p = computeWordPacing(lines: lines, index: index, pos: pos, words: wordsOf(cur)).spokenProgress
             CotodamaFlowView(cur: cur, prev: text(index - 1), next: text(index + 1), index: index, progress: p, accent: s.accent, animated: animated, s: s)
                 .id(index)
                 .transition(.opacity)
 
         case .cotodamaBeat:
-            let p = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: wordsOf(cur).count).spokenProgress
+            let p = computeWordPacing(lines: lines, index: index, pos: pos, words: wordsOf(cur)).spokenProgress
             CotodamaBeatView(cur: cur, next: text(index + 1), index: index, progress: p, accent: s.accent, animated: animated, s: s)
                 .id(index)
                 .transition(.scale(scale: 1.04).combined(with: .opacity))
 
         case .cotodamaBox:
-            let p = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: wordsOf(cur).count).spokenProgress
+            let p = computeWordPacing(lines: lines, index: index, pos: pos, words: wordsOf(cur)).spokenProgress
             CotodamaBoxView(cur: cur, next: text(index + 1), index: index, progress: p, accent: s.accent, animated: animated, s: s)
                 .id(index)
                 .transition(.opacity)
@@ -4078,7 +4078,7 @@ struct CotodamaEngineView: View {
         let next = (index + 1 < lines.count) ? lines[index + 1].text : ""
 
         let curWords = cur.split(separator: " ").map(String.init)
-        let progress = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: max(1, curWords.count)).spokenProgress
+        let progress = computeWordPacing(lines: lines, index: index, pos: pos, words: curWords).spokenProgress
 
         ZStack {
             if analysis.isInstrumental {
@@ -4143,7 +4143,7 @@ struct CotodamaVisualizerThemeView: View {
     var body: some View {
         let cur = (index >= 0 && index < lines.count) ? lines[index].text : ""
         let curWords = cur.split(separator: " ").map(String.init)
-        let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
+        let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: curWords)
 
         GeometryReader { geo in
             let sz = geo.size
@@ -4849,12 +4849,10 @@ struct LyricsView: View {
     @AppStorage(K.mode) private var mode = "island"
 
     var theme: LyricTheme { LyricTheme(rawValue: themeRaw) ?? .bigWords }
-    /// Fill-style themes need smooth progress; the rest only change per word/line.
+    /// Keep lyric timeline synchronized smoothly at display refresh rate across every theme.
     var tick: Double {
         guard np.isPlaying else { return 1.0 }
-        let smooth: [LyricTheme] = [.cotodama, .cotodamaVisualizer, .cotodamaCanvas, .cotodamaFlow, .cotodamaBeat, .cotodamaBox, .karaoke, .poster, .typewriter, .metric, .pop, .glitch, .cinema, .stars, .cyberpunk, .quantum, .prism, .aurora, .cassette, .spotlight, .magazine, .ipod, .matrix, .horizon, .disc, .kineticNeon, .appleMaps, .imessage, .audioCorona, .kineticGrid, .zeroGravity, .hyperTunnel, .newspaper, .bookHighlight, .acidPop, .watermarkEcho, .editorialFlip, .neon, .aura, .minimal, .lens, .terminal, .whisper, .zen, .bigWords]
-        let interval = PowerOptimizer.shared.isLowPowerMode ? 0.033 : 0.016
-        return smooth.contains(theme) ? interval : 0.1
+        return PowerOptimizer.shared.animationInterval
     }
     var style: LStyle {
         let pal = AdaptiveLyricsPalette.resolve(
@@ -4924,7 +4922,7 @@ struct HorizonThemeView: View {
             let prev = (index - 1 >= 0 && index - 1 < lines.count) ? lines[index - 1].text : ""
             let next = (index + 1 < lines.count) ? lines[index + 1].text : ""
             let curWords = cur.split(separator: " ").map(String.init)
-            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
+            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: curWords)
 
             GeometryReader { geo in
                 let sz = geo.size

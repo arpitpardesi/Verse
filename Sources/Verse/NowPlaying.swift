@@ -73,11 +73,11 @@ final class NowPlaying: ObservableObject {
 
     private func rescheduleTimer() {
         timer?.invalidate()
-        let interval: TimeInterval = isPlaying ? 1.5 : 4.0
+        let interval: TimeInterval = isPlaying ? 0.75 : 4.0
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.poll() }
         }
-        timer?.tolerance = isPlaying ? 0.3 : 1.0
+        timer?.tolerance = isPlaying ? 0.15 : 1.0
     }
 
     private let spotifyScript = """
@@ -117,13 +117,28 @@ final class NowPlaying: ObservableObject {
         return (t, p[0].lowercased().contains("playing"), num(p[5]), num(p[7]))
     }
 
+    private func queryPlayer(_ bundle: String, script: String, source: String) -> (Track, Bool, Double, Double, Date)? {
+        guard running(bundle) else { return nil }
+        let t0 = Date()
+        guard let r = run(script) else { return nil }
+        let t1 = Date()
+        let mid = Date(timeIntervalSince1970: (t0.timeIntervalSince1970 + t1.timeIntervalSince1970) * 0.5)
+        guard let x = parse(r, source: source) else { return nil }
+        return (x.0, x.1, x.2, x.3, mid)
+    }
+
     func poll() {
         let now = Date()
         let dt = min(now.timeIntervalSince(lastPoll), 2.5)
         lastPoll = now
-        var found: [(Track, Bool, Double, Double)] = []
-        if running("com.spotify.client"), let r = run(spotifyScript), let x = parse(r, source: "Spotify") { found.append(x) }
-        if running("com.apple.Music"), let r = run(musicScript), let x = parse(r, source: "Music") { found.append(x) }
+        var found: [(Track, Bool, Double, Double, Date)] = []
+        if let s = queryPlayer("com.spotify.client", script: spotifyScript, source: "Spotify") {
+            found.append(s)
+        }
+        // Only query Music if Spotify isn't actively playing so active playback position stays jitter-free
+        if !(found.first?.1 ?? false), let m = queryPlayer("com.apple.Music", script: musicScript, source: "Music") {
+            found.append(m)
+        }
         guard let pick = found.first(where: { $0.1 }) ?? found.first else {
             if track != nil {
                 track = nil
@@ -151,7 +166,7 @@ final class NowPlaying: ObservableObject {
             rescheduleTimer()
         }
         basePosition = pick.2
-        baseDate = Date()
+        baseDate = pick.4
         volume = pick.3
         Diary.shared.tick(pick.0, playing: pick.1, dt: dt)
     }
@@ -169,6 +184,8 @@ final class NowPlaying: ObservableObject {
     }
 
     func seek(to s: Double) {
+        basePosition = s
+        baseDate = Date()
         command("set player position to \(String(format: "%.2f", s))")
     }
 

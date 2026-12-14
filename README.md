@@ -72,7 +72,7 @@ Verse features bespoke editorial, print, and cinematic themes inspired by iconic
 
 ## 🎤 53 Living Canvas Lyric Themes
 
-Every theme in Verse is a **living canvas** utilizing the full display surface with smooth continuous animations, crisp non-beat-distorted typography (`computeWordPacing`), audio-reactive background glows/equalizers, and dynamic palette extraction from the current album artwork across **7 curated categories**:
+Every theme in Verse is a **living canvas** utilizing the full display surface with smooth 60 FPS continuous animations, crisp syllable-weighted word-level sync (`computeWordPacing`), audio-reactive background glows/equalizers, and dynamic palette extraction from the current album artwork across **7 curated categories**:
 
 ### 📰 Editorial & Pop Themes
 - **Daily Newspaper** (`newspaper`): Broadsheet front page with masthead, drop-cap dispatch, wire ticker, and progressive highlighter ink sweep.
@@ -389,8 +389,8 @@ Verse is built with performance, security, and battery efficiency as primary des
 Sources/Verse/
 ├── VerseApp.swift       # Application delegate, NSPanel windowing & lifecycle
 ├── Core.swift           # Notch geometry, 53 LyricTheme enums, 7 categories & syllable word pacing
-├── NowPlaying.swift     # Spotify & Apple Music AppleScript polling engine
-├── Lyrics.swift         # LRCLIB API client, LRC parser & sync store
+├── NowPlaying.swift     # Midpoint-timestamped Spotify & Apple Music engine (0.75s active sync)
+├── Lyrics.swift         # LRCLIB API client, [offset:ms]-aware LRC parser & sync store
 ├── LyricsChrome.swift   # Hover-activated floating HUD bar with quick theme stepper
 ├── Themes.swift         # 53 living canvas typography lyric themes & full-screen engines
 ├── ReelThemes.swift     # Newspaper, Book Highlighter, Acid Pop, Watermark, Editorial Flip & Reel Themes

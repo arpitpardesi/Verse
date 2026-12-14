@@ -1391,7 +1391,7 @@ struct LockScreenFullScreenView: View {
                             let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
                             let prev = (idx > 0 && idx <= lines.count) ? lines[idx - 1].text : ""
                             let next = (idx + 1 < lines.count) ? lines[idx + 1].text : ""
-                            let p = computeWordPacing(lines: lines, index: idx, pos: pos, wordCount: max(1, cur.split(separator: " ").count)).spokenProgress
+                            let p = computeWordPacing(lines: lines, index: idx, pos: pos, words: cur.split(separator: " ").map(String.init)).spokenProgress
                             CotodamaFlowView(
                                 cur: cur,
                                 prev: prev,
@@ -1405,7 +1405,7 @@ struct LockScreenFullScreenView: View {
                         case .cotodamaBeat:
                             let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
                             let next = (idx + 1 < lines.count) ? lines[idx + 1].text : ""
-                            let p = computeWordPacing(lines: lines, index: idx, pos: pos, wordCount: max(1, cur.split(separator: " ").count)).spokenProgress
+                            let p = computeWordPacing(lines: lines, index: idx, pos: pos, words: cur.split(separator: " ").map(String.init)).spokenProgress
                             CotodamaBeatView(
                                 cur: cur,
                                 next: next,
@@ -1418,7 +1418,7 @@ struct LockScreenFullScreenView: View {
                         case .cotodamaCanvas:
                             let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
                             let next = (idx + 1 < lines.count) ? lines[idx + 1].text : ""
-                            let p = computeWordPacing(lines: lines, index: idx, pos: pos, wordCount: max(1, cur.split(separator: " ").count)).spokenProgress
+                            let p = computeWordPacing(lines: lines, index: idx, pos: pos, words: cur.split(separator: " ").map(String.init)).spokenProgress
                             CotodamaCanvasView(
                                 cur: cur,
                                 next: next,
@@ -2657,11 +2657,13 @@ struct LockScreenCompactCardView: View {
                                 .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
 
                             if case .synced(let lines) = lyrics.state, !lines.isEmpty {
-                                let pos = np.position() + lyrics.totalOffset
-                                let idx = lineIndex(lines, pos)
-                                let style = LStyle(font: "rounded", scale: 0.82, align: .center, upper: false, accent: tint, colors: np.colors.isEmpty ? [tint, .blue] : np.colors)
-                                StarLyricsConstellationView(lines: lines, index: idx, pos: pos, accent: tint, animated: np.isPlaying, s: style)
-                                    .clipped()
+                                TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !np.isPlaying)) { ctx in
+                                    let pos = np.position(at: ctx.date) + lyrics.totalOffset
+                                    let idx = lineIndex(lines, pos)
+                                    let style = LStyle(font: "rounded", scale: 0.82, align: .center, upper: false, accent: tint, colors: np.colors.isEmpty ? [tint, .blue] : np.colors)
+                                    StarLyricsConstellationView(lines: lines, index: idx, pos: pos, accent: tint, animated: np.isPlaying, s: style)
+                                        .clipped()
+                                }
                             } else {
                                 LockScreenCompactSubtleLyricsView()
                             }
@@ -2703,12 +2705,14 @@ struct LockScreenCompactCardView: View {
                         lock.cycleTheme()
                     } label: {
                         if let mapped = lock.theme.asLyricTheme, case .synced(let lines) = lyrics.state, !lines.isEmpty {
-                            let pos = np.position() + lyrics.totalOffset
-                            let idx = lineIndex(lines, pos)
-                            let style = LStyle(font: "rounded", scale: 0.78, align: .center, upper: false, accent: tint, colors: np.colors.isEmpty ? [tint, .blue] : np.colors)
-                            ZStack {
-                                ThemeBackground(theme: mapped, setting: "auto", colors: style.colors, art: np.artwork, animated: np.isPlaying)
-                                SyncedLyrics(theme: mapped, lines: lines, index: idx, pos: pos, s: style, animated: np.isPlaying)
+                            TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !np.isPlaying)) { ctx in
+                                let pos = np.position(at: ctx.date) + lyrics.totalOffset
+                                let idx = lineIndex(lines, pos)
+                                let style = LStyle(font: "rounded", scale: 0.78, align: .center, upper: false, accent: tint, colors: np.colors.isEmpty ? [tint, .blue] : np.colors)
+                                ZStack {
+                                    ThemeBackground(theme: mapped, setting: "auto", colors: style.colors, art: np.artwork, animated: np.isPlaying)
+                                    SyncedLyrics(theme: mapped, lines: lines, index: idx, pos: pos, s: style, animated: np.isPlaying)
+                                }
                             }
                             .frame(width: 320, height: 240)
                             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -2839,7 +2843,7 @@ struct LockScreenSubtleLyricsView: View {
             let next2 = (index + 2 < lines.count) ? lines[index + 2].text : ""
 
             let curWords = cur.split(separator: " ").map(String.init)
-            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, wordCount: curWords.count)
+            let pacing = computeWordPacing(lines: lines, index: index, pos: pos, words: curWords)
 
             GeometryReader { geo in
                 let sz = geo.size
@@ -2956,68 +2960,70 @@ struct LockScreenCompactSubtleLyricsView: View {
                 )
 
             if case .synced(let lines) = lyrics.state, !lines.isEmpty {
-                let pos = np.position() + lyrics.totalOffset
-                let idx = lineIndex(lines, pos)
-                let prev = (idx > 0 && idx <= lines.count) ? lines[idx - 1].text : ""
-                let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
-                let next = (idx + 1 < lines.count) ? lines[idx + 1].text : ""
+                TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !np.isPlaying)) { ctx in
+                    let pos = np.position(at: ctx.date) + lyrics.totalOffset
+                    let idx = lineIndex(lines, pos)
+                    let prev = (idx > 0 && idx <= lines.count) ? lines[idx - 1].text : ""
+                    let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
+                    let next = (idx + 1 < lines.count) ? lines[idx + 1].text : ""
 
-                VStack(spacing: 12) {
-                    // Previous Line (dimmed, subtle)
-                    if !prev.isEmpty {
-                        Text(prev)
-                            .font(.system(size: 13, weight: .medium, design: .rounded))
-                            .foregroundStyle(Color.white.opacity(0.38))
-                            .lineLimit(1)
-                            .multilineTextAlignment(.center)
-                            .transition(.opacity)
-                    } else {
-                        Spacer().frame(height: 12)
+                    VStack(spacing: 12) {
+                        // Previous Line (dimmed, subtle)
+                        if !prev.isEmpty {
+                            Text(prev)
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.white.opacity(0.38))
+                                .lineLimit(1)
+                                .multilineTextAlignment(.center)
+                                .transition(.opacity)
+                        } else {
+                            Spacer().frame(height: 12)
+                        }
+
+                        // Active Line (prominent, bold, glowing with tint accent)
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(tint)
+                                .frame(width: 5, height: 5)
+                                .shadow(color: tint, radius: 4)
+
+                            Text(cur.isEmpty ? "..." : cur)
+                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                .foregroundStyle(Color.white)
+                                .shadow(color: tint.opacity(0.45), radius: 8)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .scaleEffect(1.03)
+
+                            Circle()
+                                .fill(tint)
+                                .frame(width: 5, height: 5)
+                                .shadow(color: tint, radius: 4)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            Capsule()
+                                .fill(tint.opacity(0.12))
+                                .overlay(Capsule().stroke(tint.opacity(0.25), lineWidth: 0.8))
+                        )
+                        .animation(.spring(response: 0.24, dampingFraction: 0.80), value: idx)
+
+                        // Next Line (preview)
+                        if !next.isEmpty {
+                            Text(next)
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.white.opacity(0.35))
+                                .lineLimit(1)
+                                .multilineTextAlignment(.center)
+                                .transition(.opacity)
+                        } else {
+                            Spacer().frame(height: 12)
+                        }
                     }
-
-                    // Active Line (prominent, bold, glowing with tint accent)
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(tint)
-                            .frame(width: 5, height: 5)
-                            .shadow(color: tint, radius: 4)
-
-                        Text(cur.isEmpty ? "..." : cur)
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .foregroundStyle(Color.white)
-                            .shadow(color: tint.opacity(0.45), radius: 8)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
-                            .scaleEffect(1.03)
-
-                        Circle()
-                            .fill(tint)
-                            .frame(width: 5, height: 5)
-                            .shadow(color: tint, radius: 4)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(
-                        Capsule()
-                            .fill(tint.opacity(0.12))
-                            .overlay(Capsule().stroke(tint.opacity(0.25), lineWidth: 0.8))
-                    )
-                    .animation(.spring(response: 0.35, dampingFraction: 0.78), value: idx)
-
-                    // Next Line (preview)
-                    if !next.isEmpty {
-                        Text(next)
-                            .font(.system(size: 13, weight: .medium, design: .rounded))
-                            .foregroundStyle(Color.white.opacity(0.35))
-                            .lineLimit(1)
-                            .multilineTextAlignment(.center)
-                            .transition(.opacity)
-                    } else {
-                        Spacer().frame(height: 12)
-                    }
+                    .padding(.horizontal, 18)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .padding(.horizontal, 18)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 12) {
                     if let art = np.artwork {
@@ -3064,25 +3070,27 @@ struct LockScreenCompactHorizonView: View {
             HorizonBackground(animated: np.isPlaying, tint: tint)
 
             if case .synced(let lines) = lyrics.state, !lines.isEmpty {
-                let pos = np.position() + lyrics.totalOffset
-                let idx = lineIndex(lines, pos)
-                let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
+                TimelineView(.animation(minimumInterval: PowerOptimizer.shared.animationInterval, paused: !np.isPlaying)) { ctx in
+                    let pos = np.position(at: ctx.date) + lyrics.totalOffset
+                    let idx = lineIndex(lines, pos)
+                    let cur = (idx >= 0 && idx < lines.count) ? lines[idx].text : ""
 
-                VStack(spacing: 8) {
-                    Text(cur.isEmpty ? "..." : cur)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.white)
-                        .shadow(color: tint.opacity(0.6), radius: 10)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .padding(.horizontal, 20)
+                    VStack(spacing: 8) {
+                        Text(cur.isEmpty ? "..." : cur)
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundStyle(Color.white)
+                            .shadow(color: tint.opacity(0.6), radius: 10)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .padding(.horizontal, 20)
 
-                    Capsule()
-                        .fill(tint)
-                        .frame(width: 60, height: 2)
-                        .shadow(color: tint, radius: 4)
+                        Capsule()
+                            .fill(tint)
+                            .frame(width: 60, height: 2)
+                            .shadow(color: tint, radius: 4)
+                    }
+                    .animation(.spring(response: 0.24, dampingFraction: 0.80), value: idx)
                 }
-                .animation(.spring(response: 0.35, dampingFraction: 0.78), value: idx)
             }
         }
         .frame(width: 320, height: 240)
