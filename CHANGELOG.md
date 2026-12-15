@@ -4,6 +4,17 @@ All notable changes to **Verse** will be documented in this file.
 
 ---
 
+## [2.5.5] - 2026-12-15
+
+### 🎯 Adaptive Song-Tempo Sync, Background IPC & Enhanced LRC
+- **Non-Blocking Background Player Polling (`NowPlaying.swift`)**: Moved AppleScript IPC off `@MainActor` onto a dedicated background queue (`verse.nowplaying.ipc`), eliminating the `150–200ms` main-thread UI stalls every `0.75s` that caused lyrics and word highlights to hitch and fall behind.
+- **Phase-Locked Clock Smoothing**: Added gentle drift blending (`predicted + err * 0.35` within `0.35s`, instant snap on track change/seek/resume) so variable AppleScript round-trip timing never causes words to skip forward or repeat backward.
+- **Track-Measured Vocal Cadence & Punctuation Pauses (`Lyrics.swift`, `Core.swift`)**: `parseLRC` now computes each track's actual active singing speed (`secPerChar` 40th percentile across consecutive lines) instead of using one fixed speed for both fast pop/rap tracks and slow ballads, while weighting intra-line commas/pauses and keeping tight vocal bars across `90%` of the bar without early cutoff.
+- **Enhanced LRC Per-Word Timestamps (`<mm:ss.xx>`)**: Added `LyricWord` parsing inside `parseLRC` (`Lyrics.swift`) so tracks with inline word-level timestamps drive exact real-time word sync automatically.
+- **Zero-Fade Word Pop in Big Words (`Themes.swift`)**: Tightened `.bigWord` transition scale/spring (`0.10s`) so words appear immediately legible right on cue.
+
+---
+
 ## [2.5.4] - 2026-12-14
 
 ### ⏱️ Universal Word-Level Sync & Latency Elimination Across All Themes

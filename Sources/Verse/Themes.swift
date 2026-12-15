@@ -1359,7 +1359,7 @@ struct SyncedLyrics: View {
                             .frame(maxWidth: sz.width * 0.85)
                             .position(center)
                             .id(key)
-                            .transition(.scale(scale: 0.55).combined(with: .opacity))
+                            .transition(.scale(scale: 0.90))
 
                         if !isCompact {
                             Text(text(index))

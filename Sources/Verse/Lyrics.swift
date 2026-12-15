@@ -1,9 +1,16 @@
 import Foundation
 
+struct LyricWord: Equatable {
+    let time: Double
+    let text: String
+}
+
 struct LyricLine: Identifiable, Equatable {
     let id: Int
     let time: Double
     let text: String
+    var words: [LyricWord] = []
+    var secPerChar: Double = 0.060
 }
 
 enum LyricsState: Equatable {
@@ -23,9 +30,11 @@ func lineIndex(_ lines: [LyricLine], _ t: Double) -> Int {
 
 private let lrcRegex = try! NSRegularExpression(pattern: #"\[(\d+):(\d+(?:\.\d+)?)\]"#)
 private let lrcOffsetRegex = try! NSRegularExpression(pattern: #"\[offset:\s*([+-]?\d+)\]"#, options: .caseInsensitive)
+private let lrcWordTagRegex = try! NSRegularExpression(pattern: #"<(\d+):(\d+(?:\.\d+)?)>\s*([^\s<]+)"#)
+private let lrcAnyTagRegex = try! NSRegularExpression(pattern: #"<\d+:\d+(?:\.\d+)?>"#)
 
 func parseLRC(_ lrc: String) -> [LyricLine] {
-    var out: [(Double, String)] = []
+    var rawEntries: [(Double, String, [LyricWord])] = []
     var lrcOffsetSec = 0.0
     for raw in lrc.components(separatedBy: .newlines) {
         let ns = raw as NSString
@@ -37,14 +46,62 @@ func parseLRC(_ lrc: String) -> [LyricLine] {
         }
         let matches = lrcRegex.matches(in: raw, range: NSRange(location: 0, length: ns.length))
         guard let last = matches.last else { continue }
-        let text = ns.substring(from: last.range.upperBound).trimmingCharacters(in: .whitespaces)
+        let rawBody = ns.substring(from: last.range.upperBound).trimmingCharacters(in: .whitespaces)
+
+        // Extract Enhanced LRC per-word timestamps (<mm:ss.xx>) if present
+        let bodyNS = rawBody as NSString
+        var parsedWords: [LyricWord] = []
+        let wMatches = lrcWordTagRegex.matches(in: rawBody, range: NSRange(location: 0, length: bodyNS.length))
+        for wm in wMatches {
+            let wmMin = Double(bodyNS.substring(with: wm.range(at: 1))) ?? 0
+            let wmSec = Double(bodyNS.substring(with: wm.range(at: 2))) ?? 0
+            let wText = bodyNS.substring(with: wm.range(at: 3)).trimmingCharacters(in: .whitespaces)
+            if !wText.isEmpty {
+                parsedWords.append(LyricWord(time: max(0, wmMin * 60 + wmSec - lrcOffsetSec), text: wText))
+            }
+        }
+        let cleanText = lrcAnyTagRegex.stringByReplacingMatches(
+            in: rawBody,
+            range: NSRange(location: 0, length: bodyNS.length),
+            withTemplate: ""
+        )
+        .replacingOccurrences(of: "  ", with: " ")
+        .trimmingCharacters(in: .whitespaces)
+
         for m in matches {
             let mins = Double(ns.substring(with: m.range(at: 1))) ?? 0
             let secs = Double(ns.substring(with: m.range(at: 2))) ?? 0
-            out.append((max(0, mins * 60 + secs - lrcOffsetSec), text))
+            rawEntries.append((max(0, mins * 60 + secs - lrcOffsetSec), cleanText, parsedWords))
         }
     }
-    return out.sorted { $0.0 < $1.0 }.enumerated().map { LyricLine(id: $0.offset, time: $0.element.0, text: $0.element.1) }
+
+    let sorted = rawEntries.sorted { $0.0 < $1.0 }
+    // Estimate this track's characteristic singing pace (sec per non-space char) from active vocal bars
+    var samples: [Double] = []
+    for i in 0..<max(0, sorted.count - 1) {
+        let dur = sorted[i + 1].0 - sorted[i].0
+        let txt = sorted[i].1
+        let words = txt.split(separator: " ")
+        let chars = txt.filter { !$0.isWhitespace }.count
+        if dur >= 0.9 && dur <= 5.5 && words.count >= 3 && chars >= 10 {
+            let rate = (dur * 0.88) / Double(chars)
+            if rate >= 0.030 && rate <= 0.120 {
+                samples.append(rate)
+            }
+        }
+    }
+    let trackSecPerChar: Double
+    if samples.isEmpty {
+        trackSecPerChar = 0.060
+    } else {
+        samples.sort()
+        let p40 = samples[min(samples.count - 1, Int(Double(samples.count) * 0.40))]
+        trackSecPerChar = min(0.085, max(0.046, p40))
+    }
+
+    return sorted.enumerated().map {
+        LyricLine(id: $0.offset, time: $0.element.0, text: $0.element.1, words: $0.element.2, secPerChar: trackSecPerChar)
+    }
 }
 
 @MainActor

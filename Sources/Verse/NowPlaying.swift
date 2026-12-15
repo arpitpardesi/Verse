@@ -17,6 +17,8 @@ final class NowPlaying: ObservableObject {
     private var lastPoll = Date()
     private var timer: Timer?
     private var artTask: Task<Void, Never>?
+    private var isPolling = false
+    private static let scriptQueue = DispatchQueue(label: "verse.nowplaying.ipc", qos: .userInitiated)
     private static let artCache: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()
         c.countLimit = 200
@@ -99,10 +101,13 @@ final class NowPlaying: ObservableObject {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty
     }
 
-    private func run(_ src: String) -> String? {
+    nonisolated private static func executeScript(_ src: String) -> (String?, Date) {
+        let t0 = Date()
         var err: NSDictionary?
         let out = NSAppleScript(source: src)?.executeAndReturnError(&err)
-        return err == nil ? out?.stringValue : nil
+        let t1 = Date()
+        let mid = Date(timeIntervalSince1970: (t0.timeIntervalSince1970 + t1.timeIntervalSince1970) * 0.5)
+        return (err == nil ? out?.stringValue : nil, mid)
     }
 
     private func parse(_ raw: String, source: String) -> (Track, Bool, Double, Double)? {
@@ -117,28 +122,51 @@ final class NowPlaying: ObservableObject {
         return (t, p[0].lowercased().contains("playing"), num(p[5]), num(p[7]))
     }
 
-    private func queryPlayer(_ bundle: String, script: String, source: String) -> (Track, Bool, Double, Double, Date)? {
-        guard running(bundle) else { return nil }
-        let t0 = Date()
-        guard let r = run(script) else { return nil }
-        let t1 = Date()
-        let mid = Date(timeIntervalSince1970: (t0.timeIntervalSince1970 + t1.timeIntervalSince1970) * 0.5)
-        guard let x = parse(r, source: source) else { return nil }
-        return (x.0, x.1, x.2, x.3, mid)
-    }
-
     func poll() {
+        guard !isPolling else { return }
+        let spRunning = running("com.spotify.client")
+        let muRunning = running("com.apple.Music")
+        guard spRunning || muRunning else {
+            applyPollResults([], dt: min(Date().timeIntervalSince(lastPoll), 2.5))
+            return
+        }
+
+        isPolling = true
+        let spScript = spotifyScript
+        let muScript = musicScript
         let now = Date()
         let dt = min(now.timeIntervalSince(lastPoll), 2.5)
         lastPoll = now
-        var found: [(Track, Bool, Double, Double, Date)] = []
-        if let s = queryPlayer("com.spotify.client", script: spotifyScript, source: "Spotify") {
-            found.append(s)
+
+        Self.scriptQueue.async { [weak self] in
+            var rawResults: [(String, String, Date)] = []
+            var spotifyPlaying = false
+            if spRunning {
+                let (out, mid) = Self.executeScript(spScript)
+                if let r = out {
+                    rawResults.append(("Spotify", r, mid))
+                    spotifyPlaying = r.lowercased().hasPrefix("playing||")
+                }
+            }
+            if !spotifyPlaying && muRunning {
+                let (out, mid) = Self.executeScript(muScript)
+                if let r = out {
+                    rawResults.append(("Music", r, mid))
+                }
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isPolling = false
+                let parsed = rawResults.compactMap { src, r, mid -> (Track, Bool, Double, Double, Date)? in
+                    guard let x = self.parse(r, source: src) else { return nil }
+                    return (x.0, x.1, x.2, x.3, mid)
+                }
+                self.applyPollResults(parsed, dt: dt)
+            }
         }
-        // Only query Music if Spotify isn't actively playing so active playback position stays jitter-free
-        if !(found.first?.1 ?? false), let m = queryPlayer("com.apple.Music", script: musicScript, source: "Music") {
-            found.append(m)
-        }
+    }
+
+    private func applyPollResults(_ found: [(Track, Bool, Double, Double, Date)], dt: Double) {
         guard let pick = found.first(where: { $0.1 }) ?? found.first else {
             if track != nil {
                 track = nil
@@ -165,8 +193,19 @@ final class NowPlaying: ObservableObject {
         if wasPlaying != isPlaying {
             rescheduleTimer()
         }
-        basePosition = pick.2
-        baseDate = pick.4
+
+        // Phase-locked clock discipline: snap on track/state change or seek (>0.35s), smoothly blend IPC jitter otherwise
+        let predictedAtSample = position(at: pick.4)
+        let measured = pick.2
+        if trackChanged || !wasPlaying || !pick.1 || abs(measured - predictedAtSample) > 0.35 {
+            basePosition = measured
+            baseDate = pick.4
+        } else {
+            let err = measured - predictedAtSample
+            basePosition = predictedAtSample + err * 0.35
+            baseDate = pick.4
+        }
+
         volume = pick.3
         Diary.shared.tick(pick.0, playing: pick.1, dt: dt)
     }
@@ -176,10 +215,14 @@ final class NowPlaying: ObservableObject {
     func command(_ cmd: String) {
         let app = track?.source ?? (running("com.spotify.client") ? "Spotify" : (running("com.apple.Music") ? "Music" : nil))
         guard let app = app else { return }
-        _ = run("tell application \"\(app)\" to \(cmd)")
-        poll()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-            self?.poll()
+        let script = "tell application \"\(app)\" to \(cmd)"
+        Self.scriptQueue.async { [weak self] in
+            _ = Self.executeScript(script)
+            Task { @MainActor [weak self] in
+                self?.poll()
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                self?.poll()
+            }
         }
     }
 
