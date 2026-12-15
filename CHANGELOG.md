@@ -4,6 +4,15 @@ All notable changes to **Verse** will be documented in this file.
 
 ---
 
+## [2.5.6] - 2026-12-15
+
+### 🎼 Fixed Early Word Completion Across Ballads & All Songs
+- **Removed Early Vocal Cutoff on Normal Lines (`Core.swift`)**: Previously, `computeWordPacing` clamped `spokenDur` via a short `naturalVocalDur` whenever a song line exceeded `~2.4s`, causing slower ballad/mid-tempo lines (3.5s–6.8s) to flash all remaining words 2–4 seconds early before they were sung.
+- **Full-Bar Proportional Flow (`<= 7.2s`)**: All normal sung lines (`lineDur <= 7.2s`) now flow proportionally across `90%` of their LRC line interval weighted by character count and internal punctuation pauses, only capping on extended untagged instrumental breaks (`> 7.2s`) or lone brief ad-libs (`<= 2` words over `> 3.4s`).
+- **Expanded Ballad Tempo Range (`Lyrics.swift`)**: Raised `parseLRC` track cadence tracking (`secPerChar` up to `0.180`, sampling lines up to `7.2s` at the 60th percentile) so acoustic tracks and slower ballads maintain true pace during instrumental-gap holds.
+
+---
+
 ## [2.5.5] - 2026-12-15
 
 ### 🎯 Adaptive Song-Tempo Sync, Background IPC & Enhanced LRC

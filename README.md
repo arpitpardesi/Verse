@@ -388,7 +388,7 @@ Verse is built with performance, security, and battery efficiency as primary des
 ```
 Sources/Verse/
 ├── VerseApp.swift       # Application delegate, NSPanel windowing & lifecycle
-├── Core.swift           # Notch geometry, 53 LyricTheme enums, 7 categories & syllable word pacing
+├── Core.swift           # Notch geometry, 53 LyricTheme enums, 7 categories & full-bar word pacing
 ├── NowPlaying.swift     # Non-blocking background AppleScript engine with PLL clock smoothing
 ├── Lyrics.swift         # LRCLIB client, Enhanced LRC (<mm:ss.xx>), [offset:ms] & track cadence analysis
 ├── LyricsChrome.swift   # Hover-activated floating HUD bar with quick theme stepper

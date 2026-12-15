@@ -202,7 +202,7 @@ struct WordPacing {
 }
 
 /// Adaptive syllable/character-weighted word pacing supporting Enhanced LRC word timestamps,
-/// track-measured vocal speed (`secPerChar`), and intra-line breath pause weighting.
+/// track-measured vocal speed (`secPerChar`), and proportional bar-fill across normal sung lines.
 func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, words: [String]) -> WordPacing {
     guard index >= 0, index < lines.count, !words.isEmpty else {
         return WordPacing(wordIndex: 0, wordFraction: 0, spokenProgress: 0)
@@ -210,7 +210,7 @@ func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, words: [Stri
     let line = lines[index]
     let curTime = line.time
     let charCount = words.reduce(0) { $0 + $1.count }
-    let rate = min(0.085, max(0.046, line.secPerChar))
+    let rate = min(0.180, max(0.048, line.secPerChar))
 
     // 1. Exact Enhanced LRC per-word timestamps (<mm:ss.xx>) when available and aligned with displayed words
     if line.words.count >= 2 && line.words.count == words.count {
@@ -228,7 +228,7 @@ func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, words: [Stri
         return WordPacing(wordIndex: wi, wordFraction: frac, spokenProgress: prog)
     }
 
-    // 2. Compute intra-line pause weight (e.g. commas/dashes between words indicate beat spacing)
+    // 2. Intra-line pause weights (commas/dashes between words represent beat rests)
     let pauseMarkers: Set<Character> = [",", ";", "—", "-", "?", "!", "."]
     var internalPauseCount = 0
     let weights: [Double] = words.enumerated().map { idx, word in
@@ -238,15 +238,22 @@ func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, words: [Stri
         return max(1.8, Double(word.count) * rate * 100.0 * 0.55 + 1.2 + (hasInternalPause ? 2.4 : 0.0))
     }
 
-    let naturalVocalDur = Double(words.count) * 0.10 + Double(charCount) * rate + Double(internalPauseCount) * 0.34 + 0.08
-    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curTime + max(2.2, naturalVocalDur + 0.4))
+    let naturalVocalDur = Double(words.count) * 0.12 + Double(charCount) * rate + Double(internalPauseCount) * 0.35 + 0.12
+    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curTime + max(2.8, naturalVocalDur + 0.4))
     let lineDur = max(0.50, nextTime - curTime)
     let elapsed = max(0.0, pos - curTime)
 
-    // 3. Tight vocal bars fill ~90% smoothly without truncating late syllables; sparse lines hold cleanly on final word.
-    let isTightBar = (lineDur <= max(2.4, naturalVocalDur * 1.45))
-    let spokenDur = isTightBar ? (lineDur * 0.90) : min(lineDur * 0.88, max(0.50, naturalVocalDur))
-    let progress = min(1.0, elapsed / max(0.18, spokenDur))
+    // 3. Normal sung lines (<= 7.2s) flow proportionally across 90% of their LRC bar so words never finish seconds early.
+    //    Only cap lines followed by extended untagged instrumental breaks (> 7.2s) or lone brief ad-libs (> 3.4s).
+    let spokenDur: Double
+    if lineDur > 7.2 {
+        spokenDur = min(lineDur * 0.88, max(3.0, naturalVocalDur))
+    } else if words.count <= 2 && internalPauseCount == 0 && lineDur > 3.4 {
+        spokenDur = min(lineDur * 0.85, max(2.0, naturalVocalDur))
+    } else {
+        spokenDur = lineDur * 0.90
+    }
+    let progress = min(1.0, elapsed / max(0.20, spokenDur))
 
     let totalWeight = max(1.0, weights.reduce(0, +))
     let targetWeight = progress * totalWeight
@@ -269,14 +276,20 @@ func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, wordCount: I
     }
     let line = lines[index]
     let curTime = line.time
-    let adaptedWordDur = (wordDur == 0.36) ? min(0.50, max(0.28, line.secPerChar * 6.0)) : wordDur
-    let naturalVocalDur = Double(wordCount) * adaptedWordDur + 0.08
-    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curTime + max(2.2, naturalVocalDur + 0.4))
+    let adaptedWordDur = (wordDur == 0.36) ? min(0.95, max(0.28, line.secPerChar * 6.0)) : wordDur
+    let naturalVocalDur = Double(wordCount) * adaptedWordDur + 0.12
+    let nextTime = (index + 1 < lines.count) ? lines[index + 1].time : (curTime + max(2.8, naturalVocalDur + 0.4))
     let lineDur = max(0.50, nextTime - curTime)
     let elapsed = max(0.0, pos - curTime)
-    let isTightBar = (lineDur <= max(2.4, naturalVocalDur * 1.45))
-    let spokenDur = isTightBar ? (lineDur * 0.90) : min(lineDur * 0.88, max(0.50, naturalVocalDur))
-    let p = min(1.0, elapsed / max(0.18, spokenDur))
+    let spokenDur: Double
+    if lineDur > 7.2 {
+        spokenDur = min(lineDur * 0.88, max(3.0, naturalVocalDur))
+    } else if wordCount <= 2 && lineDur > 3.4 {
+        spokenDur = min(lineDur * 0.85, max(2.0, naturalVocalDur))
+    } else {
+        spokenDur = lineDur * 0.90
+    }
+    let p = min(1.0, elapsed / max(0.20, spokenDur))
     let scaled = min(Double(wordCount) - 0.0001, p * Double(wordCount))
     let wi = min(wordCount - 1, max(0, Int(scaled)))
     return WordPacing(wordIndex: wi, wordFraction: scaled - Double(wi), spokenProgress: p)

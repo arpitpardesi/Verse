@@ -83,20 +83,20 @@ func parseLRC(_ lrc: String) -> [LyricLine] {
         let txt = sorted[i].1
         let words = txt.split(separator: " ")
         let chars = txt.filter { !$0.isWhitespace }.count
-        if dur >= 0.9 && dur <= 5.5 && words.count >= 3 && chars >= 10 {
-            let rate = (dur * 0.88) / Double(chars)
-            if rate >= 0.030 && rate <= 0.120 {
+        if dur >= 0.9 && dur <= 7.2 && words.count >= 3 && chars >= 10 {
+            let rate = (dur * 0.90) / Double(chars)
+            if rate >= 0.030 && rate <= 0.220 {
                 samples.append(rate)
             }
         }
     }
     let trackSecPerChar: Double
     if samples.isEmpty {
-        trackSecPerChar = 0.060
+        trackSecPerChar = 0.085
     } else {
         samples.sort()
-        let p40 = samples[min(samples.count - 1, Int(Double(samples.count) * 0.40))]
-        trackSecPerChar = min(0.085, max(0.046, p40))
+        let p60 = samples[min(samples.count - 1, Int(Double(samples.count) * 0.60))]
+        trackSecPerChar = min(0.180, max(0.048, p60))
     }
 
     return sorted.enumerated().map {
