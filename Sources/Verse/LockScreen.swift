@@ -1716,9 +1716,9 @@ struct StarLyricsConstellationView: View {
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: sz.width * 0.55)
                             .position(x: boundedX, y: textY)
-                            .animation(.spring(response: 0.36, dampingFraction: 0.82), value: activeWordKey)
+                            .animation(.spring(response: 0.10, dampingFraction: 0.84), value: activeWordKey)
                             .id(activeWordKey)
-                            .transition(.scale(scale: 0.92).combined(with: .opacity))
+                            .transition(.scale(scale: 0.94))
                     }
 
                     // 4. Idle / instrumental state indicator
@@ -1946,8 +1946,8 @@ struct StarLyricsConstellationView: View {
                 c.stroke(path, with: .color(Color.black.opacity(0.45)), lineWidth: 2.8)
                 c.stroke(path, with: .color(baseColor.opacity(0.42)), lineWidth: 1.2)
             } else if isConnectingToActive {
-                // DYNAMIC EXTENDING BEAM: Shoots from n0 to n1 as the active word begins!
-                let growFrac = min(1.0, max(0.0, wordFraction * 2.6))
+                // DYNAMIC EXTENDING BEAM: Snaps rapidly from n0 to n1 as the active word begins
+                let growFrac = min(1.0, max(0.15, wordFraction * 6.5))
                 let mid = CGPoint(
                     x: (n0.pt.x + n1.pt.x) * 0.5,
                     y: (n0.pt.y + n1.pt.y) * 0.5 + CGFloat(sin(Double(i) * 1.7 + t * 0.6)) * 12.0

@@ -4,6 +4,15 @@ All notable changes to **Verse** will be documented in this file.
 
 ---
 
+## [2.5.7] - 2026-12-15
+
+### ⭐ Star Theme Line-Completion Sync & Snappier Constellation Beams
+- **Balanced 78% Spoken Completion Window (`Core.swift`)**: Adjusted `computeWordPacing` so normal sung lines complete word progression ~22% before the next LRC timestamp (`lineDur * 0.78`, with ballad tempo scaling up to `4.4–7.2s`), ensuring the final word ignites right as it is sung and holds cleanly during trailing breaths instead of still stepping after the vocal phrase finishes.
+- **Laser-Fast Star Photon Beams (`Themes.swift`, `LockScreen.swift`)**: Sped up `Constellation` and `StarLyricsConstellationView` photon beam extension (`wordFraction * 6.5` starting from `0.15`) so connecting beams land directly on cue with each active word rather than trailing 350–400ms behind.
+- **Instant Star Lock Screen Word Transitions (`LockScreen.swift`)**: Tightened `StarLyricsConstellationView` active word spring/scale transitions (`0.10s`, zero opacity fade delay) and added a raw-word fallback for symbol/vocalize lines in `Constellation`.
+
+---
+
 ## [2.5.6] - 2026-12-15
 
 ### 🎼 Fixed Early Word Completion Across Ballads & All Songs

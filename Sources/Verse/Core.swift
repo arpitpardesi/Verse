@@ -243,15 +243,17 @@ func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, words: [Stri
     let lineDur = max(0.50, nextTime - curTime)
     let elapsed = max(0.0, pos - curTime)
 
-    // 3. Normal sung lines (<= 7.2s) flow proportionally across 90% of their LRC bar so words never finish seconds early.
-    //    Only cap lines followed by extended untagged instrumental breaks (> 7.2s) or lone brief ad-libs (> 3.4s).
+    // 3. Complete the spoken progression ~22% before the next line boundary so the final word ignites
+    //    as it is sung (never trailing after the phrase ends) while still honoring slow ballad tempos.
     let spokenDur: Double
     if lineDur > 7.2 {
-        spokenDur = min(lineDur * 0.88, max(3.0, naturalVocalDur))
-    } else if words.count <= 2 && internalPauseCount == 0 && lineDur > 3.4 {
-        spokenDur = min(lineDur * 0.85, max(2.0, naturalVocalDur))
+        spokenDur = min(lineDur * 0.78, max(2.8, naturalVocalDur))
+    } else if words.count <= 2 && internalPauseCount == 0 && lineDur > 3.2 {
+        spokenDur = min(lineDur * 0.76, max(1.8, naturalVocalDur))
+    } else if lineDur > 4.4 {
+        spokenDur = min(lineDur * 0.78, max(3.4, naturalVocalDur * 1.35))
     } else {
-        spokenDur = lineDur * 0.90
+        spokenDur = lineDur * 0.78
     }
     let progress = min(1.0, elapsed / max(0.20, spokenDur))
 
@@ -283,11 +285,13 @@ func computeWordPacing(lines: [LyricLine], index: Int, pos: Double, wordCount: I
     let elapsed = max(0.0, pos - curTime)
     let spokenDur: Double
     if lineDur > 7.2 {
-        spokenDur = min(lineDur * 0.88, max(3.0, naturalVocalDur))
-    } else if wordCount <= 2 && lineDur > 3.4 {
-        spokenDur = min(lineDur * 0.85, max(2.0, naturalVocalDur))
+        spokenDur = min(lineDur * 0.78, max(2.8, naturalVocalDur))
+    } else if wordCount <= 2 && lineDur > 3.2 {
+        spokenDur = min(lineDur * 0.76, max(1.8, naturalVocalDur))
+    } else if lineDur > 4.4 {
+        spokenDur = min(lineDur * 0.78, max(3.4, naturalVocalDur * 1.35))
     } else {
-        spokenDur = lineDur * 0.90
+        spokenDur = lineDur * 0.78
     }
     let p = min(1.0, elapsed / max(0.20, spokenDur))
     let scaled = min(Double(wordCount) - 0.0001, p * Double(wordCount))

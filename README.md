@@ -66,7 +66,7 @@ Verse features bespoke editorial, print, and cinematic themes inspired by iconic
 | **Full-Screen Kinetic Poster** 📐 | **Expansive Swiss Typography Grid**: Utilizes 100% of the display canvas with giant background watermark drift, multi-angle kinetic lyric columns, live 8-band audio equalizer bars, and technical coordinate HUD markers. Designed for large monitors and distraction-free ambient listening. |
 | **Zero-Gravity Word Float** 🫧 | **Zero-G Cosmic Physics**: Lyric words float and drift organically across the entire screen canvas like zero-gravity cosmic capsules. As each word is sung, it magnetically pulls to the screen center with an explosive neon flare before gently drifting outward into orbit. |
 | **Hyperdrive 3D Warp Tunnel** 🚀 | **Deep 3D Warp Field**: Sci-fi warp tunnel with radiating star streaks speeding into the distance. Sung lyrics rush forward from deep 3D Z-perspective and punch through the viewport at the vocal beat with an expansive neon shockwave. |
-| **Spacious Star Constellation** ✨ | **Expanded Celestial Geometry**: Spans 8% to 92% screen width and 14% to 85% screen height with Lock Screen clock/avatar collision avoidance. Active lyrics ignite as glowing star beacons synced with natural syllable-weighted vocal pacing and connected by luminous photon filaments and a traveling target reticle. |
+| **Spacious Star Constellation** ✨ | **Expanded Celestial Geometry**: Spans 8% to 92% screen width and 14% to 85% screen height with Lock Screen clock/avatar collision avoidance. Active lyrics ignite as glowing star beacons synced to complete within the sung phrase and connected by crisp laser-fast photon filaments and a traveling target reticle. |
 
 ---
 

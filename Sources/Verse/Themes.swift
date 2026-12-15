@@ -3360,7 +3360,8 @@ struct Constellation: View, Equatable {
                 let curLine = lines[index]
                 let realPos = animated ? (NowPlaying.shared.position(at: ctx.date) + LyricsStore.shared.totalOffset) : pos
 
-                let curWords = wordsOf(curLine.text)
+                let rawCurWords = wordsOf(curLine.text)
+                let curWords = rawCurWords.isEmpty ? curLine.text.split(separator: " ").map(String.init) : rawCurWords
                 let pacing = computeWordPacing(lines: lines, index: index, pos: realPos, words: curWords)
                 let curWordIdx = pacing.wordIndex
                 let wordFraction = pacing.wordFraction
@@ -3503,7 +3504,7 @@ struct Constellation: View, Equatable {
                             c.stroke(path, with: .color(Color.black.opacity(0.42)), lineWidth: 2.8 * CGFloat(k_scale))
                             c.stroke(path, with: .color(Color.white.opacity(0.42)), lineWidth: 1.1 * CGFloat(k_scale))
                         } else if isConnectingToActive {
-                            let growFrac = min(1.0, max(0.0, wordFraction * 2.6))
+                            let growFrac = min(1.0, max(0.15, wordFraction * 6.5))
                             let g = CGFloat(growFrac)
                             let oneMinusG = 1.0 - g
                             let currentHead = CGPoint(
